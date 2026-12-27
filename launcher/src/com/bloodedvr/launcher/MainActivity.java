@@ -15,7 +15,8 @@ public final class MainActivity extends Activity {
 
     private WebView page;
     private Launcher launcher;
-    private MediaPlayer sound;\n    private File previewFile;
+    private MediaPlayer sound;
+    private File previewFile;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
