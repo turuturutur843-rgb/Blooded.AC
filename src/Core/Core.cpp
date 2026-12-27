@@ -235,6 +235,23 @@ namespace BloodedVR {
         Setting& projectileLife = Integer("Spawning", "projectile_life", "Projectile Lifetime (Seconds)", 5, 1, 30, 1);
         Setting& projectile = Choice("Spawning", "projectile", "Projectile", 0, {"Rocket", "Egg Rocket", "Shoe Rocket", "Spear Rocket", "Grenade", "Flare", "Rebar", "Explosive Egg", "Cluster Egg", "Random", "Snowball"});
         Setting& projectileSpeed = Integer("Spawning", "projectile_speed", "Projectile Speed", 30, 5, 100, 5);
+        Setting& musicVolume = Integer("Music", "music_volume", "Music Volume %", 100, 10, 100, 10);
+        Setting& musicScale = Choice("Music", "music_scale", "Notes You Can Play", 0, {"Easy", "Major", "Minor", "Blues", "Every Note", "Slide"});
+        Setting& musicKey = Choice("Music", "music_key", "Music Key", 0, {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"});
+        Setting& musicOctaves = Integer("Music", "music_octaves", "Octaves", 2, 1, 3);
+        Setting& songInstrument = Choice("Music", "song_instrument", "Songs Play On", 2, {"Theremin", "Ukulele", "Both"});
+        Setting& songTempo = Integer("Music", "song_tempo", "Song Speed %", 100, 50, 200, 10);
+        Setting& songRepeat = Toggle("Music", "song_repeat", "Repeat Songs", false);
+        Setting& missileKind = Choice("Missiles", "missile_kind", "Missile", 0, {"Rocket", "Egg Rocket", "Shoe Rocket", "Spear Rocket"});
+        Setting& missileCount = Integer("Missiles", "missile_count", "Missiles Per Shot", 4, 1, 8);
+        Setting& missileSpeed = Integer("Missiles", "missile_speed", "Missile Speed", 25, 10, 50, 5);
+        Setting& missileRange = Integer("Missiles", "missile_range", "Lock Range (m)", 60, 20, 100, 10);
+        Setting& rockReplace = Toggle("Rock Printer", "rock_replace", "Replace Whole Asteroid", true);
+        Setting& rockFill = Integer("Rock Printer", "rock_fill", "Size On Asteroids %", 100, 30, 100, 10);
+        Setting& rockSize = Integer("Rock Printer", "rock_size", "Size In Caves (blocks)", 14, 8, 45, 1);
+        Setting& rockTurn = Choice("Rock Printer", "rock_turn", "Turn Shape", 0, {"To Me", "Right", "Away", "Left"});
+        Setting& rockLetters = Integer("Rock Printer", "rock_letters", "Letter Thickness", 4, 2, 12);
+        Setting& rockSpeed = Choice("Rock Printer", "rock_speed", "Print Speed", 1, {"Slow", "Normal", "Fast"});
 
         Setting& giveawayBags = Integer("Bag", "giveaway_bags", "Bags At Once", 1, 1, 250);
         Setting& giveawayItems = Integer("Bag", "giveaway_items", "Items In Each Bag", 30, 1, 30);
