@@ -88,6 +88,7 @@ namespace BloodedVR::BotBrain {
             {"obsidianhalls", "obsidian halls"},
             {"paperpack", "paper pack"},
             {"pinata", "pinata"},
+            {"pet", "pet"},
             {"pinkmorph", "pink morph"},
             {"pogostick", "pogo stick"},
             {"pumpkinjack", "pumpkin jack"},
