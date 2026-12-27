@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cctype>
 #include <cstdint>
 #include <deque>
 #include <exception>
@@ -22,6 +23,7 @@
 #include <random>
 #include <atomic>
 #include <string_view>
+#include <unordered_set>
 
 namespace BloodedVR::ItemMods {
     using namespace Game;
@@ -554,6 +556,42 @@ namespace BloodedVR::ItemMods {
 
         bool CanEditHeld() { return CanEdit() && Weapons::CanSeeHeldItems(); }
         bool CanReadId() { return HasMethod("GrabbableItem", "get_itemID", 0); }
+    }
+
+    void LogItemNames() {
+        if (!CanReadId()) {
+            Runtime::Notify("Item Name Logger", "The game's item ID getter is unavailable");
+            return;
+        }
+
+        std::unordered_set<std::string> logged;
+        const auto log = [&logged](const std::string& id) {
+            if (id.empty() || !logged.insert(id).second) return;
+            std::string display = id;
+            if (display.starts_with("item_")) display.erase(0, 5);
+            bool capitalize = true;
+            for (char& letter : display) {
+                if (letter == '_') {
+                    letter = ' ';
+                    capitalize = true;
+                } else if (capitalize) {
+                    letter = static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
+                    capitalize = false;
+                }
+            }
+            __android_log_print(ANDROID_LOG_INFO, "Blooded.AC.Items", "%s | %s", id.c_str(), display.c_str());
+        };
+
+        for (const std::string& id : Data::items) log(id);
+        for (UnityObject* object : Objects(ItemType())) {
+            auto* item = reinterpret_cast<::Component*>(object);
+            if (!item || !item->Alive()) continue;
+            BNM::Structures::Mono::String* id = ItemIdGetter()[item]();
+            if (id) log(id->str());
+        }
+
+        __android_log_print(ANDROID_LOG_INFO, "Blooded.AC.Items", "Logged %zu unique item IDs", logged.size());
+        Runtime::Notify("Item Name Logger", "Logged " + std::to_string(logged.size()) + " items. Check logcat: Blooded.AC.Items");
     }
 
     static void SpawnTurns(double now) {
