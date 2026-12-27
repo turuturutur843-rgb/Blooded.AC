@@ -187,6 +187,16 @@ namespace {
         ReportCost(start, inputEnd, menuStart, newFrame);
     }
 
+    bool (*oldIsMetaQuest)(int, void*) = nullptr;
+
+    bool AlwaysMetaQuest(int, void*) { return true; }
+
+    void InstallQuestCompatibilityHook() {
+        const BNM::Class platformMethods = Game::Find("AppPlatformMethods");
+        const BNM::MethodBase isMetaQuest = platformMethods.GetMethod("IsMetaQuest", 1);
+        if (isMetaQuest.IsValid()) BNM::BasicHook(isMetaQuest, AlwaysMetaQuest, oldIsMetaQuest);
+    }
+
     void OnLoaded() {
         const BNM::Class locomotion = Game::Find("GorillaLocomotion");
         if (!locomotion.IsValid()) return;
@@ -194,6 +204,7 @@ namespace {
         if (!update.IsValid()) update = locomotion.GetMethod("Update", 0);
         if (!update.IsValid()) return;
         BNM::InvokeHook(update, NewUpdate, oldUpdate);
+        InstallQuestCompatibilityHook();
         Weapons::InstallHooks();
         ItemMods::InstallHooks();
         Protection::InstallHooks();
