@@ -46,6 +46,7 @@ namespace {
     using namespace BloodedVR;
 
     void (*oldUpdate)(Game::Player*, void*) = nullptr;
+    bool (*oldSteamVRHeadsetActive)(void*) = nullptr;
     bool configLoaded = false;
     HandMenu::Buttons handButtons;
 
@@ -187,6 +188,14 @@ namespace {
         ReportCost(start, inputEnd, menuStart, newFrame);
     }
 
+    bool AlwaysSteamVRHeadsetActive(void*) { return true; }
+
+    void InstallHeadsetHook() {
+        const BNM::Class appUtils = Game::Find("AppUtils");
+        const BNM::MethodBase headsetActive = appUtils.GetMethod("IsSteamVRHeadsetActive", 0);
+        if (headsetActive.IsValid()) BNM::BasicHook(headsetActive, AlwaysSteamVRHeadsetActive, oldSteamVRHeadsetActive);
+    }
+
     void OnLoaded() {
         const BNM::Class locomotion = Game::Find("GorillaLocomotion");
         if (!locomotion.IsValid()) return;
@@ -194,6 +203,7 @@ namespace {
         if (!update.IsValid()) update = locomotion.GetMethod("Update", 0);
         if (!update.IsValid()) return;
         BNM::InvokeHook(update, NewUpdate, oldUpdate);
+        InstallHeadsetHook();
         Weapons::InstallHooks();
         ItemMods::InstallHooks();
         Protection::InstallHooks();
