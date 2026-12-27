@@ -739,7 +739,8 @@ namespace BloodedVR {
                 board.name = name;
             }
             auto samples = std::make_shared<Track>();
-            std::thread([name, path, ticket, samples] {
+            std::thread([name, path, ticket, samples, keep = samples] {
+                static_cast<void>(keep);
                 Decode(path, samples);
                 unlink(path.c_str());
                 samples->Finish();
