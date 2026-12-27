@@ -7,7 +7,6 @@ namespace MenuState {
         bool visible;
         float x;
         float y;
-        float alpha = 1.0f;
     };
 
     inline std::atomic<float> scale{1.0f};

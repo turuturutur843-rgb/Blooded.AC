@@ -66,6 +66,7 @@ namespace BloodedVR {
         std::string title;
         std::string message;
         double created;
+        bool cinematic = false;
     };
 
     namespace Registry {
@@ -85,12 +86,12 @@ namespace BloodedVR {
 
     namespace Runtime {
         void Post(std::function<void()> task);
-        void Press(Mod& mod);
-        void SetEnabled(Mod& mod, bool enabled, bool notify);
+        void Press(Mod& mod, bool fromBurgerBot = false);
+        void SetEnabled(Mod& mod, bool enabled, bool notify, bool cinematic = false);
         void DisableAll();
         void CheckSupport();
         void Tick();
-        void Notify(const std::string& title, const std::string& message);
+        void Notify(const std::string& title, const std::string& message, bool cinematic = false);
         std::vector<Toast> Toasts();
         void SetPlayers(std::vector<PlayerEntry> players);
         std::vector<PlayerEntry> Players();

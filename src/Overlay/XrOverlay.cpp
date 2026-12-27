@@ -886,7 +886,6 @@ void XrOverlay::OnFrame(XrTime display_time,
     if (!menu_visible_) MenuState::cursorOnPanel = false;
     const MenuState::Size anim = MenuState::Animate(menu_visible_);
     const bool hud = !anim.visible && MenuState::hudWanted.load();
-    XrMenuBridge::SetAnimationAlpha(anim.visible ? anim.alpha : (hud ? 1.0f : 0.0f));
     MenuState::hudMode = hud;
     if (!anim.visible && !hud) {
         hud_before_ = false;

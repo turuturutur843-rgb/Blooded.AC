@@ -27,7 +27,6 @@ namespace BloodedVR::ItemMods {
     void BeginInventionSpawn();
     void EndInventionSpawn();
     void Register();
-    void InstallHooks();
     void Tick();
     bool CanSpawn();
     bool CanEdit();
