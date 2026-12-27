@@ -139,11 +139,25 @@ namespace BloodedVR::BurgerBot {
             std::thread([text] {
                 std::string audio;
                 if (FishAudio::Ready()) {
-                    try { audio = FishAudio::Say(text); } catch (...) {}
+                    try {
+                        audio = FishAudio::Say(text);
+                        if (audio.empty()) throw std::runtime_error("Fish Audio returned an empty audio response");
+                    } catch (const std::exception& error) {
+                        const std::string message = error.what();
+                        __android_log_print(ANDROID_LOG_ERROR, "Blooded.AC", "Fish Audio TTS failed: %s", message.c_str());
+                        Runtime::Post([message] { Runtime::Notify("Fish Audio", "TTS failed: " + message); });
+                        return;
+                    } catch (...) {
+                        __android_log_print(ANDROID_LOG_ERROR, "Blooded.AC", "Fish Audio TTS failed with an unknown error");
+                        Runtime::Post([] { Runtime::Notify("Fish Audio", "TTS failed with an unknown error"); });
+                        return;
+                    }
+                } else {
+                    std::vector<std::int16_t> local = RobotVoice::Say(text);
+                    PlayGenerated(text, {}, std::move(local));
+                    return;
                 }
-                std::vector<std::int16_t> local;
-                if (audio.empty()) local = RobotVoice::Say(text);
-                PlayGenerated(text, std::move(audio), std::move(local));
+                PlayGenerated(text, std::move(audio), {});
             }).detach();
         }
 
@@ -152,15 +166,36 @@ namespace BloodedVR::BurgerBot {
             const int ticket = ++actionTicket;
             std::thread([ticket, text = std::move(text), action = std::move(action)]() mutable {
                 std::string audio;
-                if (FishAudio::Ready()) {
-                    try { audio = FishAudio::Say(text); } catch (...) {}
+                std::string errorMessage;
+                const bool useFishAudio = FishAudio::Ready();
+                if (useFishAudio) {
+                    try {
+                        audio = FishAudio::Say(text);
+                        if (audio.empty()) throw std::runtime_error("Fish Audio returned an empty audio response");
+                    } catch (const std::exception& error) {
+                        errorMessage = error.what();
+                        __android_log_print(ANDROID_LOG_ERROR, "Blooded.AC", "Fish Audio TTS failed: %s", errorMessage.c_str());
+                    } catch (...) {
+                        errorMessage = "unknown error";
+                        __android_log_print(ANDROID_LOG_ERROR, "Blooded.AC", "Fish Audio TTS failed with an unknown error");
+                    }
+                } else {
+                    std::vector<std::int16_t> local = RobotVoice::Say(text);
+                    Runtime::Post([ticket, text = std::move(text), local = std::move(local), action = std::move(action)]() mutable {
+                        if (ticket != actionTicket) return;
+                        action();
+                        PlayGenerated(text, {}, std::move(local));
+                    });
+                    return;
                 }
-                std::vector<std::int16_t> local;
-                if (audio.empty()) local = RobotVoice::Say(text);
-                Runtime::Post([ticket, text = std::move(text), audio = std::move(audio), local = std::move(local), action = std::move(action)]() mutable {
+                Runtime::Post([ticket, text = std::move(text), audio = std::move(audio), errorMessage = std::move(errorMessage), action = std::move(action)]() mutable {
                     if (ticket != actionTicket) return;
                     action();
-                    PlayGenerated(text, std::move(audio), std::move(local));
+                    if (!errorMessage.empty()) {
+                        Runtime::Notify("Fish Audio", "TTS failed: " + errorMessage);
+                        return;
+                    }
+                    PlayGenerated(text, std::move(audio), {});
                 });
             }).detach();
         }
