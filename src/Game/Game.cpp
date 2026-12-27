@@ -185,43 +185,23 @@ namespace BloodedVR::Game {
     }
 
     bool EnableDevMode() {
+        const BNM::Class actionType = Find("SetUseDevModeAction");
+        const BNM::Class baseActionType = Find("BaseAction");
         const BNM::Class appType = Find("App");
-        if (!appType.IsValid()) return false;
+        if (!actionType.IsValid() || !baseActionType.IsValid() || !appType.IsValid()) return false;
 
-        BNM::Method<void> appEnable = appType.GetMethod("EnableDevMode", 0);
-        if (appEnable.IsValid()) {
-            bool invoked = false;
-            const BNM::Exception exception = BNM::TryInvoke([&] {
-                if (appEnable._isStatic) {
-                    appEnable();
-                    invoked = true;
-                } else {
-                    static BNM::Method<Il2CppObject*> getInstance = appType.GetMethod("get_instance", 0);
-                    Il2CppObject* instance = getInstance.IsValid() ? getInstance() : nullptr;
-                    if (instance) {
-                        appEnable[instance]();
-                        invoked = true;
-                    }
-                }
-            });
-            if (invoked && !exception.IsValid()) return true;
-        }
+        Il2CppObject* action = actionType.CreateNewObjectParameters(true);
+        if (!action) return false;
 
-        static BNM::Method<Il2CppObject*> getState = appType.GetMethod("get_state", 0);
-        Il2CppObject* state = getState.IsValid() ? getState() : nullptr;
-        if (!state) return false;
+        auto* actions = baseActionType.NewArray<Il2CppObject*>(1);
+        if (!actions) return false;
+        actions->GetData()[0] = action;
 
-        const BNM::Class stateType(state);
-        BNM::Method<void> stateEnable = stateType.GetMethod("EnableDevMode", 0);
-        if (!stateEnable.IsValid()) return false;
+        static BNM::Method<void> scheduleAction = appType.GetMethod("ScheduleAction", 1);
+        if (!scheduleAction.IsValid()) return false;
 
-        bool invoked = false;
-        const BNM::Exception exception = BNM::TryInvoke([&] {
-            if (stateEnable._isStatic) stateEnable();
-            else stateEnable[state]();
-            invoked = true;
-        });
-        return invoked && !exception.IsValid();
+        const BNM::Exception exception = BNM::TryInvoke([&] { scheduleAction(actions); });
+        return !exception.IsValid();
     }
 
     void Player::Teleport(Vector3 position) {
