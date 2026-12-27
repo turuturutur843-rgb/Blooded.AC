@@ -1207,7 +1207,7 @@ namespace BloodedVR::HandMenu {
                          baseY + kDrift * std::cos(t * (0.12f + 0.3f * Seed(i, salt + 16)) + Seed(i, salt + 14) * 6.28f)};
             }
 
-            const Colour ink = Canvas::Mix(tint, kWhite, 0.45f);
+            const Colour ink = Canvas::Mix(tint, Canvas::Brightness(look.back) > 0.5f ? kBlack : kWhite, 0.45f);
             std::vector<std::pair<int, int>> drawn;
             for (int i = 0; i < kStars; ++i) {
                 int best[2] = {-1, -1};
