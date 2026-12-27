@@ -245,15 +245,15 @@ namespace BloodedVR::Game {
             Il2CppObject* view = mediator && devMenuViewField.IsValid() ? devMenuViewField[mediator].Get() : nullptr;
             if (view) SetGameObjectActive(reinterpret_cast<::Component*>(view)->GetGameObject(), enabled);
 
-            ::Transform* leftHand = local->Part("handLeft");
-            if (!leftHand || !leftHand->Alive()) return;
+            ::Transform* playerRoot = local->GetTransform();
+            if (!playerRoot || !playerRoot->Alive()) return;
 
             static constexpr const char* paths[] = {
-                "WalkieTalkieWatch/PlayerWatchView/SizeRoot/WalkieWatchV3/Canvases/Adventure_Canvas/PlayerWatchSideMenu/Interface (Dev)",
-                "WalkieTalkieWatch/PlayerWatchView/SizeRoot/WalkieWatchV3/Canvases/Adventure_Canvas/SideMenu/Interface (Dev)"
+                "LeftHand/WalkieTalkieWatch/PlayerWatchView/SizeRoot/WalkieWatchV3/Canvases/Adventure_Canvas/PlayerWatchSideMenu/Interface (Dev)",
+                "LeftHand/WalkieTalkieWatch/PlayerWatchView/SizeRoot/WalkieWatchV3/Canvases/Adventure_Canvas/SideMenu/Interface (Dev)"
             };
             for (const char* path : paths) {
-                ::Transform* target = leftHand->Find(path);
+                ::Transform* target = playerRoot->Find(path);
                 if (target && target->Alive()) SetGameObjectActive(target->GetGameObject(), enabled);
             }
         }
@@ -266,30 +266,29 @@ namespace BloodedVR::Game {
     }
 
     bool SetDevMode(bool enabled) {
-        if (enabled) {
-            if (!InstallDevModeHook()) return false;
-            devModeEnabled = true;
-        } else {
-            devModeEnabled = false;
-        }
+        if (enabled && !InstallDevModeHook()) return false;
+        const bool changed = devModeEnabled != enabled;
+        devModeEnabled = enabled;
 
         const bool flagSet = SetDeveloperFlag(enabled);
 
-        const BNM::Class actionType = Find("SetUseDevModeAction");
-        const BNM::Class baseActionType = Find("BaseAction");
-        const BNM::Class appType = Find("App");
-        if (actionType.IsValid() && baseActionType.IsValid() && appType.IsValid()) {
-            Il2CppObject* action = actionType.CreateNewObjectParameters(enabled);
-            auto* actions = baseActionType.NewArray<Il2CppObject*>(1);
-            if (action && actions) {
-                actions->GetData()[0] = action;
-                static BNM::Method<void> scheduleAction = appType.GetMethod("ScheduleAction", 1);
-                if (scheduleAction.IsValid()) BNM::TryInvoke([&] { scheduleAction(actions); });
+        if (changed) {
+            const BNM::Class actionType = Find("SetUseDevModeAction");
+            const BNM::Class baseActionType = Find("BaseAction");
+            const BNM::Class appType = Find("App");
+            if (actionType.IsValid() && baseActionType.IsValid() && appType.IsValid()) {
+                Il2CppObject* action = actionType.CreateNewObjectParameters(enabled);
+                auto* actions = baseActionType.NewArray<Il2CppObject*>(1);
+                if (action && actions) {
+                    actions->GetData()[0] = action;
+                    static BNM::Method<void> scheduleAction = appType.GetMethod("ScheduleAction", 1);
+                    if (scheduleAction.IsValid()) BNM::TryInvoke([&] { scheduleAction(actions); });
+                }
             }
+            SetVendingViews(enabled);
         }
 
         SetDevWatchObjects(enabled);
-        SetVendingViews(enabled);
         return flagSet;
     }
 
