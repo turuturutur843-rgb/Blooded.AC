@@ -1,5 +1,5 @@
 #include "RockStudio.hpp"
-#include "Core.hpp"
+#include "Core.hpp"\n\n#include <json.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -12,6 +12,45 @@
 #include <optional>
 #include <thread>
 #include <utility>
+
+namespace BloodedVR::Config {
+    namespace {
+        std::mutex rockNoteLock;
+        std::map<std::string, std::string> rockNotes;
+        bool rockNotesLoaded = false;
+
+        void LoadRockNotes() {
+            if (rockNotesLoaded) return;
+            rockNotesLoaded = true;
+            std::ifstream stream(Folder() / "rockstudio.json");
+            if (!stream) return;
+            const auto root = nlohmann::json::parse(stream, nullptr, false);
+            if (!root.is_object() || !root.contains("notes") || !root["notes"].is_object()) return;
+            for (auto it = root["notes"].begin(); it != root["notes"].end(); ++it) {
+                if (it.value().is_string()) rockNotes[it.key()] = it.value().get<std::string>();
+            }
+        }
+    }
+
+    std::string Note(const std::string& key) {
+        std::scoped_lock guard(rockNoteLock);
+        LoadRockNotes();
+        const auto found = rockNotes.find(key);
+        return found == rockNotes.end() ? std::string() : found->second;
+    }
+
+    void SetNote(const std::string& key, const std::string& value) {
+        std::scoped_lock guard(rockNoteLock);
+        LoadRockNotes();
+        rockNotes[key] = value;
+        nlohmann::json root;
+        root["notes"] = rockNotes;
+        std::error_code error;
+        std::filesystem::create_directories(Folder(), error);
+        std::ofstream stream(Folder() / "rockstudio.json", std::ios::trunc);
+        if (stream) stream << root.dump(2);
+    }
+}
 
 namespace BloodedVR::RockStudio {
     using namespace Rock;
