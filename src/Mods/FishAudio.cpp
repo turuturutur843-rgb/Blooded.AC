@@ -9,7 +9,7 @@
 namespace BloodedVR::FishAudio {
     namespace {
         constexpr Net::Address kAddress{"api.fish.audio", 443, true};
-        constexpr const char* kApiKey = "PASTE_FISH_AUDIO_API_KEY_HERE";
+        constexpr const char* kApiKey = "sk-fish-Nkb1H9Try5vcpi8eQQmLtGxGxTuuwI0fbtTSLjpi2tB0NRWIc";
         constexpr const char* kVoice = "0d472141c45549ff993bb70198a3a89e";
         constexpr const char* kModel = "s2-pro";
     }
