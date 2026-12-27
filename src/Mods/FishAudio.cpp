@@ -1,0 +1,31 @@
+#include "FishAudio.hpp"
+#include "Link.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <stdexcept>
+
+namespace BloodedVR::FishAudio {
+    namespace {
+        constexpr Net::Address kAddress{"api.fish.audio", 443, true};
+        constexpr const char* kApiKey = "PASTE_FISH_AUDIO_API_KEY_HERE";
+        constexpr const char* kVoice = "0d472141c45549ff993bb70198a3a89e";
+        constexpr const char* kModel = "s2-pro";
+    }
+
+    bool Ready() {
+        return kApiKey[0] != '\0' && std::string_view(kApiKey) != "PASTE_FISH_AUDIO_API_KEY_HERE";
+    }
+
+    std::string Say(const std::string& text) {
+        if (!Ready()) throw std::runtime_error("Fish Audio API key is not configured");
+        if (text.empty()) return {};
+        const nlohmann::json payload = {
+            {"text", text},
+            {"reference_id", kVoice},
+            {"format", "mp3"}
+        };
+        return Net::Post(kAddress, "/v1/tts", payload.dump(),
+                         std::string("Authorization: Bearer ") + kApiKey + "\r\nmodel: " + kModel + "\r\n");
+    }
+}
