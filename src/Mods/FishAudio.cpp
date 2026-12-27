@@ -1,7 +1,7 @@
 #include "FishAudio.hpp"
 #include "Link.hpp"
 
-#include <nlohmann/json.hpp>
+#include <json.hpp>
 
 #include <stdexcept>
 #include <string_view>
