@@ -261,9 +261,26 @@ namespace {
         const float round = std::min(Options::rounding.Float() * 0.7f, half.y);
         const ImVec4 upper = Mix(fill, ImVec4(1.0f, 0.36f, 0.43f, 1.0f), active ? 0.24f : 0.08f);
         const ImVec4 lower = Mix(fill, ImVec4(0.025f, 0.004f, 0.012f, 1.0f), active ? 0.34f : 0.18f);
+        const float now = static_cast<float>(ImGui::GetTime());
+        if (hovered || active) {
+            const float glow = 0.12f + 0.10f * (0.5f + 0.5f * std::sin(now * 5.5f));
+            for (int layer = 3; layer >= 1; --layer) {
+                const float pad = static_cast<float>(layer) * 2.0f;
+                draw->AddRect(ImVec2(a.x - pad, a.y - pad), ImVec2(b.x + pad, b.y + pad),
+                              ImGui::GetColorU32(Alpha(ImVec4(1.0f, 0.08f, 0.18f, 1.0f), glow / layer * alpha)), round + pad, 0, 2.0f);
+            }
+        }
         draw->AddRectFilledMultiColor(a, b, ImGui::GetColorU32(Alpha(upper, alpha)), ImGui::GetColorU32(Alpha(upper, alpha)),
                                       ImGui::GetColorU32(Alpha(lower, alpha)), ImGui::GetColorU32(Alpha(lower, alpha)));
-        draw->AddRect(a, b, ImGui::GetColorU32(Alpha(active ? ImVec4(1.0f, 0.48f, 0.54f, 0.85f) : look.accent, (hovered ? 0.9f : 0.38f) * alpha)), round, 0, hovered || active ? 2.0f : 1.0f);
+        if (hovered || active) {
+            const float sweep = std::fmod(now * (active ? 0.48f : 0.32f), 1.6f) - 0.3f;
+            const float x = a.x + (b.x - a.x) * sweep;
+            draw->PushClipRect(a, b, true);
+            draw->AddLine(ImVec2(x, a.y + 3.0f), ImVec2(x + (b.y - a.y) * 0.65f, b.y - 3.0f),
+                          ImGui::GetColorU32(Alpha(ImVec4(1.0f, 0.78f, 0.82f, 1.0f), 0.28f * alpha)), 3.0f);
+            draw->PopClipRect();
+        }
+        draw->AddRect(a, b, ImGui::GetColorU32(Alpha(active ? ImVec4(1.0f, 0.48f, 0.54f, 0.95f) : look.accent, (hovered ? 0.98f : 0.42f) * alpha)), round, 0, hovered || active ? 2.2f : 1.0f);
         ShadowText(draw, ImVec2(a.x + 14.0f, a.y), ImVec2(b.x - 14.0f, b.y), label, Alpha(Readable(fill), alpha), true);
         return pressed;
     }
@@ -347,10 +364,25 @@ namespace {
         const ImVec4 top = Mix(look.second, ImVec4(0.30f, 0.012f, 0.045f, 1.0f), 0.48f);
         const ImVec4 bottom = Mix(look.second, ImVec4(0.012f, 0.003f, 0.009f, 1.0f), 0.38f);
         draw->AddRectFilled(low, high, ImGui::GetColorU32(bottom), Options::rounding.Float());
+        draw->PushClipRect(low, high, true);
+        const float now = static_cast<float>(ImGui::GetTime());
         const float inset = std::max(Options::rounding.Float(), 8.0f);
         draw->AddRectFilledMultiColor(ImVec2(low.x + inset, low.y + inset), ImVec2(high.x - inset, high.y - inset),
                                       ImGui::GetColorU32(Alpha(top, Options::opacity.Float())), ImGui::GetColorU32(Alpha(top, Options::opacity.Float())),
                                       ImGui::GetColorU32(Alpha(bottom, Options::opacity.Float())), ImGui::GetColorU32(Alpha(bottom, Options::opacity.Float())));
+        for (int i = 0; i < 13; ++i) {
+            const float seed = static_cast<float>(i);
+            const float x = low.x + 28.0f + std::fmod(seed * 83.0f + now * (10.0f + std::fmod(seed, 4.0f) * 3.0f), std::max(high.x - low.x - 56.0f, 1.0f));
+            const float y = low.y + 35.0f + std::fmod(seed * 137.0f + now * (17.0f + std::fmod(seed, 3.0f) * 5.0f), std::max(high.y - low.y - 70.0f, 1.0f));
+            const float pulse = 0.18f + 0.22f * (0.5f + 0.5f * std::sin(now * 2.1f + seed * 1.7f));
+            const float radius = 1.5f + 1.6f * (0.5f + 0.5f * std::sin(now * 1.4f + seed));
+            draw->AddCircleFilled(ImVec2(x, y), radius * 2.8f, ImGui::GetColorU32(ImVec4(1.0f, 0.025f, 0.12f, pulse * 0.16f)), 12);
+            draw->AddCircleFilled(ImVec2(x, y), radius, ImGui::GetColorU32(ImVec4(1.0f, 0.30f, 0.38f, pulse)), 10);
+        }
+        const float beam = std::fmod(now * 0.22f, 1.7f) - 0.35f;
+        const float beamX = low.x + (high.x - low.x) * beam;
+        draw->AddLine(ImVec2(beamX, low.y + 12.0f), ImVec2(beamX + 210.0f, high.y - 12.0f),
+                      ImGui::GetColorU32(ImVec4(1.0f, 0.06f, 0.16f, 0.055f)), 42.0f);
         const float pulse = 0.72f + 0.18f * std::sin(static_cast<float>(ImGui::GetTime()) * 2.4f);
         draw->AddRect(ImVec2(low.x + 1.0f, low.y + 1.0f), ImVec2(high.x - 1.0f, high.y - 1.0f),
                       ImGui::GetColorU32(Alpha(look.accent, pulse)), Options::rounding.Float(), 0, 2.2f);
@@ -359,6 +391,11 @@ namespace {
                                       ImGui::GetColorU32(ImVec4(1.0f, 0.42f, 0.48f, 0.75f)),
                                       ImGui::GetColorU32(ImVec4(0.48f, 0.012f, 0.07f, 0.12f)),
                                       ImGui::GetColorU32(ImVec4(0.48f, 0.012f, 0.07f, 0.12f)));
+        const float shimmer = std::fmod(now * 0.42f, 1.5f) - 0.25f;
+        const float shimmerX = low.x + (high.x - low.x) * shimmer;
+        draw->AddLine(ImVec2(shimmerX, low.y + 10.0f), ImVec2(shimmerX + 120.0f, low.y + 10.0f),
+                      ImGui::GetColorU32(ImVec4(1.0f, 0.72f, 0.78f, 0.72f)), 2.0f);
+        draw->PopClipRect();
     }
 
     void DrawWidget(Row& row, int index) {
@@ -536,21 +573,103 @@ namespace {
 
     void DrawToasts(float width) {
         const auto toasts = Runtime::Toasts();
+        if (toasts.empty()) return;
+
         ImDrawList* draw = ImGui::GetForegroundDrawList();
         const double now = Runtime::Now();
         const float life = Options::notificationTime.Float();
-        float y = kMenuHeight - 20.0f;
-        for (auto toast = toasts.rbegin(); toast != toasts.rend(); ++toast) {
+        const float centreX = width * 0.5f;
+        const float centreY = kMenuHeight * 0.5f;
+        int slot = 0;
+
+        for (auto toast = toasts.rbegin(); toast != toasts.rend() && slot < 3; ++toast, ++slot) {
             const float age = static_cast<float>(now - toast->created);
-            const float alpha = std::clamp(std::min(age / 0.15f, (life - age) / 0.3f), 0.0f, 1.0f);
-            const std::string text = toast->title + ": " + toast->message;
-            const ImVec2 size = ImGui::CalcTextSize(text.c_str());
-            const float x = (width - size.x) * 0.5f;
-            const float top = y - size.y - 20.0f;
-            draw->AddRectFilled(ImVec2(x - 18.0f, top), ImVec2(x + size.x + 18.0f, y), ImGui::GetColorU32(Alpha(look.second, 0.92f * alpha)), 10.0f);
-            draw->AddRect(ImVec2(x - 18.0f, top), ImVec2(x + size.x + 18.0f, y), ImGui::GetColorU32(Alpha(look.accent, alpha)), 10.0f, 0, 2.0f);
-            draw->AddText(ImVec2(x, top + 10.0f), ImGui::GetColorU32(Alpha(look.text, alpha)), text.c_str());
-            y = top - 8.0f;
+            const float enter = std::clamp(age / 0.32f, 0.0f, 1.0f);
+            const float leave = std::clamp((life - age) / 0.42f, 0.0f, 1.0f);
+            const float alpha = std::clamp(std::min(enter, leave), 0.0f, 1.0f);
+            if (alpha <= 0.001f) continue;
+
+            const float eased = 1.0f - std::pow(1.0f - enter, 3.0f);
+            const float overshoot = 1.0f + 0.075f * std::sin(eased * kPi) * (1.0f - eased);
+            const float scale = (0.84f + 0.16f * eased) * overshoot;
+            const float slide = (1.0f - eased) * 72.0f - (1.0f - leave) * 24.0f;
+            const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(now) * 5.2f + slot * 0.8f);
+            const bool enabled = toast->title == "Enabled";
+            const bool disabled = toast->title == "Disabled";
+            const ImVec4 glow = enabled ? ImVec4(1.0f, 0.12f, 0.22f, 1.0f)
+                                        : disabled ? ImVec4(0.82f, 0.20f, 0.28f, 1.0f) : look.accent;
+            const float cardWidth = 520.0f;
+            const float cardHeight = 126.0f;
+            const float top = centreY - cardHeight * 0.5f + slide - slot * 148.0f;
+            const ImVec2 centre(centreX, top + cardHeight * 0.5f);
+            const ImVec2 half(cardWidth * 0.5f * scale, cardHeight * 0.5f * scale);
+            const ImVec2 a(centre.x - half.x, centre.y - half.y);
+            const ImVec2 b(centre.x + half.x, centre.y + half.y);
+            const float rounding = 22.0f * scale;
+
+            for (int layer = 3; layer >= 1; --layer) {
+                const float pad = static_cast<float>(layer) * 7.0f;
+                draw->AddRect(ImVec2(a.x - pad, a.y - pad), ImVec2(b.x + pad, b.y + pad),
+                              ImGui::GetColorU32(Alpha(glow, alpha * (0.075f + pulse * 0.035f))), rounding + pad, 0, 4.0f);
+            }
+
+            draw->AddRectFilledMultiColor(a, b,
+                ImGui::GetColorU32(Alpha(Mix(look.second, glow, 0.28f), 0.97f * alpha)),
+                ImGui::GetColorU32(Alpha(Mix(look.second, ImVec4(0.20f, 0.012f, 0.035f, 1.0f), 0.42f), 0.97f * alpha)),
+                ImGui::GetColorU32(Alpha(Mix(look.second, ImVec4(0.012f, 0.003f, 0.009f, 1.0f), 0.32f), 0.97f * alpha)),
+                ImGui::GetColorU32(Alpha(Mix(look.second, glow, 0.12f), 0.97f * alpha)));
+            draw->AddRect(a, b, ImGui::GetColorU32(Alpha(glow, alpha * (0.72f + pulse * 0.28f))), rounding, 0, 2.4f * scale);
+
+            const float iconRadius = 30.0f * scale;
+            const ImVec2 icon(centre.x - 205.0f * scale, centre.y);
+            draw->AddCircleFilled(icon, iconRadius + 5.0f * scale, ImGui::GetColorU32(Alpha(glow, alpha * 0.18f)), 48);
+            draw->AddCircleFilled(icon, iconRadius, ImGui::GetColorU32(Alpha(Mix(look.second, glow, 0.68f), alpha)), 48);
+            draw->AddCircle(icon, iconRadius + 8.0f * scale, ImGui::GetColorU32(Alpha(glow, alpha * 0.7f)), 48, 2.0f * scale);
+
+            if (enabled || disabled) {
+                const ImU32 mark = ImGui::GetColorU32(Alpha(ImVec4(1.0f, 0.96f, 0.97f, 1.0f), alpha));
+                if (enabled) {
+                    draw->AddLine(ImVec2(icon.x - 12.0f * scale, icon.y + 1.0f * scale), ImVec2(icon.x - 3.0f * scale, icon.y + 10.0f * scale), mark, 5.0f * scale);
+                    draw->AddLine(ImVec2(icon.x - 3.0f * scale, icon.y + 10.0f * scale), ImVec2(icon.x + 15.0f * scale, icon.y - 12.0f * scale), mark, 5.0f * scale);
+                } else {
+                    draw->AddLine(ImVec2(icon.x - 11.0f * scale, icon.y - 11.0f * scale), ImVec2(icon.x + 11.0f * scale, icon.y + 11.0f * scale), mark, 5.0f * scale);
+                    draw->AddLine(ImVec2(icon.x + 11.0f * scale, icon.y - 11.0f * scale), ImVec2(icon.x - 11.0f * scale, icon.y + 11.0f * scale), mark, 5.0f * scale);
+                }
+            } else {
+                draw->AddCircle(icon, 11.0f * scale, ImGui::GetColorU32(Alpha(look.text, alpha)), 32, 3.0f * scale);
+                draw->AddCircleFilled(ImVec2(icon.x + 12.0f * scale, icon.y - 12.0f * scale), 3.0f * scale, ImGui::GetColorU32(Alpha(look.text, alpha)));
+            }
+
+            const float ringStart = -kPi * 0.5f;
+            const float ringEnd = ringStart + 2.0f * kPi * std::clamp(age / life, 0.0f, 1.0f);
+            draw->PathArcTo(icon, iconRadius + 13.0f * scale, ringStart, std::max(ringStart + 0.01f, ringEnd), 48);
+            draw->PathStroke(ImGui::GetColorU32(Alpha(ImVec4(1.0f, 0.42f, 0.48f, 1.0f), alpha * 0.95f)), false, 3.0f * scale);
+
+            const std::string headline = enabled ? toast->message + " ENABLED" : disabled ? toast->message + " DISABLED" : toast->title;
+            const std::string detail = enabled ? "Feature activated" : disabled ? "Feature deactivated" : toast->message;
+            const ImVec2 headlineSize = ImGui::CalcTextSize(headline.c_str());
+            const ImVec2 detailSize = ImGui::CalcTextSize(detail.c_str());
+            const float textX = icon.x + 58.0f * scale;
+            const float textY = centre.y - (detail.empty() ? headlineSize.y : (headlineSize.y + detailSize.y + 8.0f) * 0.5f);
+            draw->AddText(nullptr, 31.0f * scale, ImVec2(textX, textY), ImGui::GetColorU32(Alpha(look.text, alpha)), headline.c_str());
+            if (!detail.empty()) {
+                draw->AddText(nullptr, 21.0f * scale, ImVec2(textX, textY + headlineSize.y + 8.0f * scale),
+                              ImGui::GetColorU32(Alpha(Mix(look.text, glow, 0.42f), alpha * 0.92f)), detail.c_str());
+            }
+
+            const float sweep = std::fmod(static_cast<float>(now) * 0.72f, 1.35f) - 0.18f;
+            const float sweepX = a.x + (b.x - a.x) * sweep;
+            draw->PushClipRect(a, b, true);
+            draw->AddLine(ImVec2(sweepX, a.y + 5.0f), ImVec2(sweepX + 58.0f * scale, b.y - 5.0f),
+                          ImGui::GetColorU32(Alpha(ImVec4(1.0f, 0.72f, 0.76f, 1.0f), alpha * 0.24f)), 4.0f * scale);
+            for (int spark = 0; spark < 7; ++spark) {
+                const float phase = static_cast<float>(now) * 2.2f + spark * 1.71f + slot;
+                const float sx = centre.x + std::cos(phase) * (cardWidth * 0.48f);
+                const float sy = centre.y + std::sin(phase * 1.3f) * (cardHeight * 0.38f);
+                const float radius = (1.5f + pulse * 2.0f) * scale;
+                draw->AddCircleFilled(ImVec2(sx, sy), radius, ImGui::GetColorU32(Alpha(ImVec4(1.0f, 0.48f, 0.55f, 1.0f), alpha * 0.8f)), 8);
+            }
+            draw->PopClipRect();
         }
     }
 
@@ -585,10 +704,12 @@ namespace MenuState {
         progress = std::clamp(progress + (open ? step : -step), 0.0f, 1.0f);
         if (progress <= 0.0f) return {false, 0.0f, 0.0f, 0.0f};
         const float inverse = 1.0f - progress;
-        const float eased = 1.0f - 2.70158f * inverse * inverse * inverse + 1.70158f * inverse * inverse;
+        const float back = 1.0f - 2.9f * inverse * inverse * inverse + 1.9f * inverse * inverse;
+        const float eased = open ? back : progress * progress * (3.0f - 2.0f * progress);
         const float alpha = progress * progress * (3.0f - 2.0f * progress);
         const float scale = std::max(eased, 0.015f);
-        return {true, scale, scale, alpha};
+        const float settle = 1.0f + 0.012f * std::sin(progress * kPi * 5.0f) * (1.0f - progress);
+        return {true, scale * settle, scale * settle, alpha};
     }
 }
 
