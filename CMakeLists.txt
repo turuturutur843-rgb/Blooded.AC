@@ -176,6 +176,17 @@ add_library(BloodedAC SHARED
         src/Mods/MenuUsers.cpp
         src/Mods/Mods.cpp
         src/Mods/Monsters.cpp
+        src/Mods/Missiles.cpp
+        src/Mods/Music.cpp
+        src/Mods/Instruments.cpp
+        src/Mods/Song.cpp
+        src/Mods/RockPlan.cpp
+        src/Mods/RockPrinter.cpp
+        src/Mods/RockShapes.cpp
+        src/Mods/RockSkin.cpp
+        src/Mods/RockStudio.cpp
+        src/Mods/RockWorld.cpp
+        src/Mods/Rockets.cpp
         src/Mods/Movement.cpp
         src/Mods/Prefabs.cpp
         src/Mods/Projectiles.cpp
