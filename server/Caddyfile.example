@@ -1,0 +1,4 @@
+# Replace staff.yourdomain.example with a DNS name pointing to this server.
+staff.yourdomain.example {
+    reverse_proxy 127.0.0.1:8787
+}

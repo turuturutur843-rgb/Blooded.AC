@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blooded.AC</title>
+<style>
+:root {
+    --ground: #0b0d18;
+    --card: #141829;
+    --line: #2b3252;
+    --text: #eef1ff;
+    --quiet: #9aa3c7;
+    --accent: #6b8cff;
+    --good: #5fd08a;
+    --alert: #ff6b7a;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+    background: var(--ground);
+    color: var(--text);
+    font: 500 17px/1.4 sans-serif;
+    overflow: hidden;
+    user-select: none;
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+}
+#net { position: fixed; inset: 0; width: 100%; height: 100%; }
+main { position: relative; height: 100%; display: grid; place-items: center; padding: 24px; }
+.panel {
+    width: min(680px, 100%);
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 26px 28px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: rgba(20, 24, 41, .93);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .5);
+    transition: opacity .4s, transform .4s;
+}
+.intro .panel { opacity: 0; transform: translateY(14px); }
+header { display: flex; align-items: baseline; gap: 12px; }
+h1 { font-size: 34px; font-weight: 800; line-height: 1; }
+header span { color: var(--quiet); font-size: 16px; }
+.checks { list-style: none; padding: 0; border-top: 1px solid var(--line); }
+.checks li {
+    display: grid;
+    grid-template-columns: 12px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 14px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--line);
+}
+.checks i { grid-row: 1 / 3; width: 12px; height: 12px; border-radius: 50%; background: var(--line); transition: background .25s; }
+.checks .ok i { background: var(--good); }
+.checks .bad i { background: var(--alert); }
+.checks .wait i { animation: wait .8s ease-in-out infinite alternate; }
+.checks b { grid-column: 2; font-weight: 700; }
+.checks span { grid-column: 2; color: var(--quiet); font-size: 15px; overflow-wrap: anywhere; }
+.checks .bad span { color: var(--alert); }
+.checks button { grid-column: 3; grid-row: 1 / 3; }
+@keyframes wait { to { background: var(--quiet); } }
+.log { flex: 1; min-height: 44px; max-height: 120px; overflow-y: auto; color: var(--quiet); font-size: 15px; user-select: text; }
+.log::-webkit-scrollbar { width: 8px; }
+.log::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--line); }
+.log p:last-child { color: var(--text); }
+.bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; visibility: hidden; }
+.bar.on { visibility: visible; }
+.bar div { height: 100%; width: 0; border-radius: 4px; background: var(--accent); }
+.actions { display: flex; gap: 10px; }
+button {
+    min-height: 52px;
+    padding: 0 20px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #1d2238;
+    color: var(--text);
+    font: 600 17px sans-serif;
+    white-space: nowrap;
+    transition: background .15s, border-color .15s;
+}
+button:hover { background: #262c47; border-color: var(--quiet); }
+button:active { background: #2f3656; }
+button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+button:disabled { opacity: .45; }
+#patch { flex: 1; border-color: var(--accent); background: var(--accent); color: #0b0d18; font-weight: 700; }
+#patch:hover { background: #86a1ff; }
+[hidden] { display: none; }
+@media (max-width: 720px), (max-height: 560px) {
+    main { padding: 12px; }
+    .panel { gap: 10px; padding: 16px 18px; }
+    h1 { font-size: 28px; }
+    .checks li { padding: 8px 0; }
+    button { min-height: 46px; padding: 0 13px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    * { animation: none; transition: none; }
+}
+</style>
+</head>
+<body class="intro">
+<canvas id="net" aria-hidden="true"></canvas>
+<main>
+    <section class="panel">
+        <header>
+            <h1>Blooded.AC</h1>
+            <span>Launcher</span>
+        </header>
+        <ul class="checks">
+            <li id="root" class="wait"><i></i><b>Superuser</b><span>Checking</span></li>
+            <li id="game" class="wait"><i></i><b>Animal Company</b><span>Checking</span></li>
+            <li id="menu" class="wait"><i></i><b>Newest menu on GitHub</b><span>Checking</span></li>
+            <li id="sounds" class="wait"><i></i><b>Emote sounds</b><span>Checking</span><button id="import" disabled>Import</button></li>
+        </ul>
+        <div class="log" id="log" role="log"></div>
+        <div class="bar" id="bar"><div></div></div>
+        <div class="actions">
+            <button id="refresh">Refresh</button>
+            <button id="unpatch" hidden>Unpatch</button>
+            <button id="patch" disabled>Patch</button>
+            <button id="play" hidden>Play</button>
+        </div>
+    </section>
+</main>
+<script>
+const find = id => document.getElementById(id);
+
+function check(id, part) {
+    const row = find(id);
+    row.className = part.state;
+    row.querySelector('span').textContent = part.text;
+}
+
+function show(state) {
+    check('root', state.root);
+    check('game', state.game);
+    const menu = { ...state.menu };
+    if (menu.state === 'ok' && state.patched) menu.text += state.newest ? '. You have this one' : '. You have an older one, press Update';
+    check('menu', menu);
+    check('sounds', state.sounds);
+    const ready = ['root', 'game', 'menu'].every(id => state[id].state === 'ok');
+    find('patch').textContent = state.patched ? (state.newest ? 'Patch' : 'Update') : 'Patch';
+    find('patch').disabled = state.busy || !ready;
+    find('refresh').disabled = state.busy;
+    find('import').disabled = state.busy || state.root.state !== 'ok' || state.game.state !== 'ok';
+    find('unpatch').disabled = state.busy;
+    find('play').disabled = state.busy;
+    find('unpatch').hidden = !state.patched;
+    find('play').hidden = !state.patched;
+    find('bar').classList.toggle('on', state.percent >= 0);
+    find('bar').firstElementChild.style.width = Math.max(state.percent, 0) + '%';
+    const log = find('log');
+    log.replaceChildren(...state.log.map(line => {
+        const row = document.createElement('p');
+        row.textContent = line;
+        return row;
+    }));
+    log.scrollTop = log.scrollHeight;
+}
+
+for (const id of ['refresh', 'patch', 'unpatch', 'play']) find(id).onclick = () => window.Native?.[id]();
+find('import').onclick = () => window.Native?.sounds();
+
+const net = find('net');
+const pen = net.getContext('2d');
+const reach = 170;
+let dots = [];
+let wide = 0;
+let tall = 0;
+
+function size() {
+    const sharp = Math.min(devicePixelRatio || 1, 2);
+    wide = innerWidth;
+    tall = innerHeight;
+    net.width = wide * sharp;
+    net.height = tall * sharp;
+    pen.setTransform(sharp, 0, 0, sharp, 0, 0);
+    const count = Math.max(30, Math.min(110, Math.round(wide * tall / 11000)));
+    dots = Array.from({ length: count }, () => ({
+        x: Math.random() * wide,
+        y: Math.random() * tall,
+        dx: (Math.random() - .5) * 22,
+        dy: (Math.random() - .5) * 22,
+    }));
+}
+
+function draw(step) {
+    pen.clearRect(0, 0, wide, tall);
+    for (const dot of dots) {
+        dot.x += dot.dx * step;
+        dot.y += dot.dy * step;
+        if (dot.x < 0 || dot.x > wide) dot.dx = -dot.dx;
+        if (dot.y < 0 || dot.y > tall) dot.dy = -dot.dy;
+    }
+    pen.lineWidth = 1.2;
+    for (let i = 0; i < dots.length; ++i) {
+        for (let k = i + 1; k < dots.length; ++k) {
+            const far = Math.hypot(dots[i].x - dots[k].x, dots[i].y - dots[k].y);
+            if (far > reach) continue;
+            pen.strokeStyle = `rgba(107, 140, 255, ${(1 - far / reach) * .55})`;
+            pen.beginPath();
+            pen.moveTo(dots[i].x, dots[i].y);
+            pen.lineTo(dots[k].x, dots[k].y);
+            pen.stroke();
+        }
+    }
+    pen.fillStyle = 'rgba(160, 180, 255, .9)';
+    for (const dot of dots) {
+        pen.beginPath();
+        pen.arc(dot.x, dot.y, 2.4, 0, Math.PI * 2);
+        pen.fill();
+    }
+}
+
+let before = 0;
+function tick(now) {
+    const step = Math.min((now - before) / 1000, .05);
+    before = now;
+    draw(step);
+    requestAnimationFrame(tick);
+}
+
+addEventListener('resize', () => {
+    size();
+    draw(0);
+});
+size();
+draw(0);
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(tick);
+
+addEventListener('load', () => {
+    window.Native?.ready();
+    setTimeout(() => document.body.classList.remove('intro'), 500);
+});
+</script>
+</body>
+</html>

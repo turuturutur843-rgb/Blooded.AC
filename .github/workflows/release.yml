@@ -1,0 +1,87 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/**
+      - assets/**
+      - extern/**
+      - CMakeLists.txt
+      - build.ps1
+      - launcher/**
+      - plugin-template/**
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $failed = $null
+          try {
+            $serverHost = "${{ vars.BLOODED_SERVER_HOST }}"
+            if (-not $serverHost) { $serverHost = "blooded-ac.taile72e9a.ts.net" }
+            $serverPort = "${{ vars.BLOODED_SERVER_PORT }}"
+            if (-not $serverPort) { $serverPort = "443" }
+            $serverSecure = "${{ vars.BLOODED_SERVER_SECURE }}" -ne "false"
+            .\build.ps1 -Number ([int]$env:GITHUB_RUN_NUMBER) -ServerHost $serverHost -ServerPort ([int]$serverPort) -ServerSecure:$serverSecure *>&1 | ForEach-Object { "$_" } | Tee-Object build.log
+            if ($LASTEXITCODE -ne 0) { $failed = "build.ps1 stopped with code $LASTEXITCODE" }
+          } catch {
+            $failed = "$_"
+          }
+          if ($failed) {
+            $lines = @(Select-String -Path build.log -Pattern 'error[: ]|CMake Error|FAILED' -Context 0, 4 -ErrorAction SilentlyContinue | Select-Object -First 6 | ForEach-Object { $_.Line; $_.Context.PostContext })
+            if (-not $lines) { $lines = @(Get-Content build.log -Tail 15 -ErrorAction SilentlyContinue) }
+            Write-Host ("::error::" + ((@($failed) + $lines) -join '%0A'))
+            exit 1
+          }
+
+      - name: Check
+        shell: pwsh
+        run: |
+          $nm = Join-Path $env:ANDROID_NDK_HOME 'toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
+          $symbols = & $nm -D --defined-only libBlooded.AC.so
+          if ($LASTEXITCODE -ne 0) { throw 'The build is not a valid library.' }
+          if (-not ($symbols -match ' T JNI_OnLoad$')) { throw 'JNI_OnLoad is missing.' }
+          if ((Get-Item libBlooded.AC.so).Length -lt 40MB) { throw 'The build is too small, so assets are missing.' }
+
+      - name: Pack the plugin template
+        shell: pwsh
+        run: |
+          .\plugin-template\build.ps1 -Examples
+          if ($LASTEXITCODE -ne 0) { throw 'The plugin template does not build.' }
+          $nm = Join-Path $env:ANDROID_NDK_HOME 'toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
+          foreach ($plugin in Get-ChildItem plugin-template\out\*.so) {
+            $symbols = & $nm -D --defined-only $plugin.FullName
+            if (-not ($symbols -match ' T bloodedvr_plugin_start$')) { throw "$($plugin.Name) cannot be loaded." }
+          }
+          Compress-Archive plugin-template\out\hand-lasers.so, plugin-template\out\item-fountain.so, plugin-template\out\friend-finder.so ExamplePlugins.zip
+          git archive --format=zip -o Blooded.ACPluginTemplate.zip HEAD:plugin-template
+          if ($LASTEXITCODE -ne 0) { throw 'The template could not be packed.' }
+
+      - name: Post the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          $title = "$env:MESSAGE".Split("`n")[0].Trim()
+          if (-not $title) { $title = "Build $env:GITHUB_RUN_NUMBER" }
+          gh release create "build-$env:GITHUB_RUN_NUMBER" libBlooded.AC.so Blooded.ACPluginTemplate.zip ExamplePlugins.zip --target $env:GITHUB_SHA --title $title --notes "Build the Blooded.AC launcher from launcher\build.ps1 and install it on your headset, then press Patch or Update. The launcher downloads libBlooded.AC.so from this repository. Blooded.ACPluginTemplate.zip is for making your own plugins, and ExamplePlugins.zip has three to try. Built from $env:GITHUB_SHA." --latest

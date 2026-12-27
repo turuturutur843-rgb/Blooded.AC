@@ -1,0 +1,367 @@
+#include "Canvas.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace BloodedVR::Canvas {
+    namespace {
+        constexpr float kPi = 3.14159265f;
+        constexpr int kCornerSteps = 5;
+        constexpr int kEllipsis = 0x2026;
+        constexpr float kSmallestText = 0.62f;
+
+        using Points = std::vector<std::array<float, 2>>;
+
+        Points Outline(const Rect& area, float radius) {
+            radius = std::clamp(radius, 0.0f, std::min(area.w, area.h) * 0.5f);
+            const float centres[4][2] = {{area.Right() - radius, area.y + radius},
+                                         {area.x + radius, area.y + radius},
+                                         {area.x + radius, area.Bottom() - radius},
+                                         {area.Right() - radius, area.Bottom() - radius}};
+            Points points;
+            for (int corner = 0; corner < 4; ++corner) {
+                if (radius <= 0.0f) {
+                    points.push_back({centres[corner][0], centres[corner][1]});
+                    continue;
+                }
+                for (int step = 0; step <= kCornerSteps; ++step) {
+                    const float angle = (static_cast<float>(corner) + static_cast<float>(step) / kCornerSteps) * kPi * 0.5f;
+                    points.push_back({centres[corner][0] + std::cos(angle) * radius, centres[corner][1] - std::sin(angle) * radius});
+                }
+            }
+            return points;
+        }
+
+        const Pack::Glyph* Find(const Pack::Font& font, int letter) {
+            auto found = font.glyphs.find(letter);
+            if (found == font.glyphs.end()) found = font.glyphs.find('?');
+            return found == font.glyphs.end() ? nullptr : &found->second;
+        }
+
+        std::vector<std::vector<int>> Words(const std::vector<int>& letters) {
+            std::vector<std::vector<int>> words(1);
+            for (const int letter : letters) {
+                if (letter == ' ' || letter == '\n') {
+                    if (!words.back().empty()) words.emplace_back();
+                } else {
+                    words.back().push_back(letter);
+                }
+            }
+            if (words.back().empty()) words.pop_back();
+            return words;
+        }
+    }
+
+    Colour Solid(const std::array<float, 3>& colour, float alpha) { return {colour[0], colour[1], colour[2], alpha}; }
+
+    Colour Mix(const Colour& from, const Colour& to, float amount) {
+        Colour mixed;
+        for (int i = 0; i < 4; ++i) mixed[i] = from[i] + (to[i] - from[i]) * amount;
+        return mixed;
+    }
+
+    Colour Fade(Colour colour, float alpha) {
+        colour[3] *= alpha;
+        return colour;
+    }
+
+    float Brightness(const Colour& colour) { return colour[0] * 0.299f + colour[1] * 0.587f + colour[2] * 0.114f; }
+
+    Colour Readable(const Colour& behind) { return Brightness(behind) > 0.58f ? Colour{0.06f, 0.06f, 0.08f, 1.0f} : Colour{0.98f, 0.98f, 1.0f, 1.0f}; }
+
+    void Mesh::Clear() {
+        positions.clear();
+        uvs.clear();
+        colours.clear();
+        triangles.clear();
+    }
+
+    std::vector<int> Letters(const std::string& text) {
+        std::vector<int> letters;
+        for (std::size_t i = 0; i < text.size();) {
+            const auto lead = static_cast<unsigned char>(text[i]);
+            const int extra = lead >= 0xF0 ? 3 : lead >= 0xE0 ? 2 : lead >= 0xC0 ? 1 : 0;
+            int letter = extra == 3 ? lead & 0x07 : extra == 2 ? lead & 0x0F : extra == 1 ? lead & 0x1F : lead;
+            ++i;
+            for (int k = 0; k < extra && i < text.size(); ++k, ++i) letter = letter << 6 | (static_cast<unsigned char>(text[i]) & 0x3F);
+            letters.push_back(letter);
+        }
+        return letters;
+    }
+
+    std::size_t VertexRoom(std::size_t needed) {
+        std::size_t room = 256;
+        while (room < needed) room *= 2;
+        return room;
+    }
+
+    std::size_t IndexRoom(std::size_t needed) {
+        std::size_t room = 3 * 512;
+        while (room < needed) room *= 2;
+        return room;
+    }
+
+    int Painter::Put(float x, float y, float u, float v, const Colour& colour) {
+        x = zoomX + (x - zoomX) * zoom + shiftX;
+        y = zoomY + (y - zoomY) * zoom + shiftY;
+        mesh.positions.insert(mesh.positions.end(), {(x - originX) * unit, (y - originY) * unit * (down ? -1.0f : 1.0f), depth});
+        mesh.uvs.insert(mesh.uvs.end(), {u, v});
+        mesh.colours.insert(mesh.colours.end(), {colour[0], colour[1], colour[2], colour[3] * alpha});
+        return static_cast<int>(mesh.positions.size() / 3) - 1;
+    }
+
+    void Painter::Shape(const Points& points, const Colour& colour) {
+        if (points.size() < 3) return;
+        float x = 0.0f;
+        float y = 0.0f;
+        for (const auto& point : points) {
+            x += point[0];
+            y += point[1];
+        }
+        const int centre = Put(x / static_cast<float>(points.size()), y / static_cast<float>(points.size()), colour);
+        for (const auto& point : points) Put(point[0], point[1], colour);
+        const int count = static_cast<int>(points.size());
+        for (int i = 0; i < count; ++i) mesh.triangles.insert(mesh.triangles.end(), {centre, centre + 1 + i, centre + 1 + (i + 1) % count});
+    }
+
+    void Painter::Strip(const Points& outer, const Points& inner, bool closed, const Colour& colour) {
+        const int count = static_cast<int>(std::min(outer.size(), inner.size()));
+        if (count < 2) return;
+        const int first = static_cast<int>(mesh.positions.size() / 3);
+        for (int i = 0; i < count; ++i) {
+            Put(outer[i][0], outer[i][1], colour);
+            Put(inner[i][0], inner[i][1], colour);
+        }
+        const int links = closed ? count : count - 1;
+        for (int i = 0; i < links; ++i) {
+            const int a = first + i * 2;
+            const int b = first + (i + 1) % count * 2;
+            mesh.triangles.insert(mesh.triangles.end(), {a, b, a + 1, a + 1, b, b + 1});
+        }
+    }
+
+    void Painter::Box(const Rect& area, float radius, const Colour& colour) {
+        if (area.w <= 0.0f || area.h <= 0.0f) return;
+        Shape(Outline(area, radius), colour);
+    }
+
+    void Painter::Frame(const Rect& area, float radius, float thickness, const Colour& colour) {
+        if (area.w <= thickness * 2.0f || area.h <= thickness * 2.0f) return;
+        Strip(Outline(area, radius), Outline(area.Inset(thickness), radius > 0.0f ? std::max(radius - thickness, 0.01f) : 0.0f), true, colour);
+    }
+
+    void Painter::Disc(float x, float y, float radius, const Colour& colour) { Arc(x, y, 0.0f, radius, 0.0f, kPi * 2.0f, colour); }
+
+    void Painter::Arc(float x, float y, float inner, float outer, float from, float to, const Colour& colour, float step) {
+        const float side = down ? -1.0f : 1.0f;
+        const bool whole = to - from >= kPi * 2.0f - 0.001f;
+        const int steps = std::max(static_cast<int>(std::ceil((to - from) / step)), 2);
+        Points far;
+        Points near;
+        for (int i = 0; i <= steps - (whole ? 1 : 0); ++i) {
+            const float angle = from + (to - from) * static_cast<float>(i) / static_cast<float>(steps);
+            far.push_back({x + std::cos(angle) * outer, y + std::sin(angle) * outer * side});
+            near.push_back({x + std::cos(angle) * inner, y + std::sin(angle) * inner * side});
+        }
+        if (inner > 0.0f) {
+            Strip(far, near, whole, colour);
+        } else if (whole) {
+            Shape(far, colour);
+        } else {
+            far.push_back({x, y});
+            Shape(far, colour);
+        }
+    }
+
+    void Painter::Line(float fromX, float fromY, float toX, float toY, float width, const Colour& colour) {
+        const float length = std::hypot(toX - fromX, toY - fromY);
+        if (length <= 0.0f) return;
+        const float sideX = -(toY - fromY) / length * width * 0.5f;
+        const float sideY = (toX - fromX) / length * width * 0.5f;
+        Shape({{fromX + sideX, fromY + sideY}, {toX + sideX, toY + sideY}, {toX - sideX, toY - sideY}, {fromX - sideX, fromY - sideY}}, colour);
+        for (const auto& end : {std::array<float, 2>{fromX, fromY}, std::array<float, 2>{toX, toY}}) {
+            Points cap;
+            for (int i = 0; i < 8; ++i) cap.push_back({end[0] + std::cos(kPi * 0.25f * i) * width * 0.5f, end[1] + std::sin(kPi * 0.25f * i) * width * 0.5f});
+            Shape(cap, colour);
+        }
+    }
+
+    float Painter::Measure(const std::vector<int>& letters, float scale) const {
+        float width = 0.0f;
+        for (const int letter : letters) {
+            if (const Pack::Glyph* glyph = Find(font, letter)) width += glyph->advance * scale;
+        }
+        return width;
+    }
+
+    float Painter::Width(const std::string& text, float size) const { return Measure(Letters(text), size / font.line); }
+
+    void Painter::Glyphs(const std::vector<int>& letters, float x, float baseline, float scale, const Colour& colour) {
+        const float side = down ? -1.0f : 1.0f;
+        for (const int letter : letters) {
+            const Pack::Glyph* glyph = Find(font, letter);
+            if (!glyph) continue;
+            if (glyph->box[2] > glyph->box[0]) {
+                const float left = x + glyph->box[0] * scale;
+                const float right = x + glyph->box[2] * scale;
+                const float top = baseline + glyph->box[1] * scale * side;
+                const float bottom = baseline + glyph->box[3] * scale * side;
+                const int first = Put(left, top, glyph->uv[0], glyph->uv[1], colour);
+                Put(right, top, glyph->uv[2], glyph->uv[1], colour);
+                Put(right, bottom, glyph->uv[2], glyph->uv[3], colour);
+                Put(left, bottom, glyph->uv[0], glyph->uv[3], colour);
+                mesh.triangles.insert(mesh.triangles.end(), {first, first + 1, first + 2, first, first + 2, first + 3});
+            }
+            x += glyph->advance * scale;
+        }
+    }
+
+    float Painter::Text(const Rect& area, const std::string& text, float size, const Colour& colour, Align align, int lines) {
+        std::vector<int> letters = Letters(text);
+        if (letters.empty() || area.w <= 0.0f || size <= 0.0f) return size;
+        const float side = down ? -1.0f : 1.0f;
+        std::vector<std::vector<int>> rows;
+        if (lines <= 1) {
+            const float width = Measure(letters, size / font.line);
+            if (width > area.w) size *= std::max(area.w / width, kSmallestText);
+            rows.push_back(std::move(letters));
+        } else {
+            const std::vector<std::vector<int>> words = Words(letters);
+            const float smallest = size * 0.5f;
+            while (true) {
+                const float scale = size / font.line;
+                const float space = Measure({' '}, scale);
+                rows.assign(1, {});
+                float used = 0.0f;
+                bool fits = true;
+                for (const auto& word : words) {
+                    const float width = Measure(word, scale);
+                    fits = fits && width <= area.w;
+                    if (!rows.back().empty() && used + space + width > area.w) {
+                        rows.emplace_back();
+                        used = 0.0f;
+                    }
+                    if (!rows.back().empty()) {
+                        rows.back().push_back(' ');
+                        used += space;
+                    }
+                    rows.back().insert(rows.back().end(), word.begin(), word.end());
+                    used += width;
+                }
+                fits = fits && static_cast<int>(rows.size()) <= lines && static_cast<float>(rows.size()) * size <= area.h;
+                if (fits || size <= smallest) break;
+                size *= 0.92f;
+            }
+            while (static_cast<int>(rows.size()) > lines) {
+                std::vector<int> extra = std::move(rows.back());
+                rows.pop_back();
+                rows.back().push_back(' ');
+                rows.back().insert(rows.back().end(), extra.begin(), extra.end());
+            }
+        }
+        const float scale = size / font.line;
+        for (auto& row : rows) {
+            if (Measure(row, scale) <= area.w) continue;
+            const float dots = Measure({kEllipsis}, scale);
+            while (!row.empty() && Measure(row, scale) + dots > area.w) row.pop_back();
+            row.push_back(kEllipsis);
+        }
+        const float block = static_cast<float>(rows.size()) * size;
+        const float top = area.MidY() + block * 0.5f * side;
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            const float width = Measure(rows[i], scale);
+            const float x = align == Align::Left ? area.x : align == Align::Right ? area.Right() - width : area.MidX() - width * 0.5f;
+            const float lineTop = top - static_cast<float>(i) * size * side;
+            Glyphs(rows[i], x, lineTop - font.ascent * scale * side, scale, colour);
+        }
+        return size;
+    }
+
+    void Painter::Chevron(float x, float y, float size, Way way, const Colour& colour) {
+        const float side = down ? -1.0f : 1.0f;
+        const float reach = size * 0.24f;
+        const float spread = size * 0.4f;
+        const float width = size * 0.17f;
+        float tipX = 0.0f;
+        float tipY = 0.0f;
+        float armX = 0.0f;
+        float armY = 0.0f;
+        switch (way) {
+            case Way::Right: tipX = reach; armY = spread; break;
+            case Way::Left: tipX = -reach; armY = spread; break;
+            case Way::Up: tipY = reach * side; armX = spread; break;
+            case Way::Down: tipY = -reach * side; armX = spread; break;
+        }
+        Line(x - tipX + armX, y - tipY + armY, x + tipX, y + tipY, width, colour);
+        Line(x - tipX - armX, y - tipY - armY, x + tipX, y + tipY, width, colour);
+    }
+
+    void Painter::Star(float x, float y, float radius, bool filled, const Colour& colour) {
+        const float side = down ? -1.0f : 1.0f;
+        const auto outline = [&](float size) {
+            Points points;
+            for (int i = 0; i < 10; ++i) {
+                const float angle = kPi * 0.5f + kPi * 0.2f * static_cast<float>(i);
+                const float reach = i % 2 == 0 ? size : size * 0.46f;
+                points.push_back({x + std::cos(angle) * reach, y + std::sin(angle) * reach * side});
+            }
+            return points;
+        };
+        if (filled) Shape(outline(radius), colour);
+        else Strip(outline(radius), outline(radius * 0.66f), true, colour);
+    }
+
+    void Painter::Glass(float x, float y, float size, const Colour& colour) {
+        const float side = down ? -1.0f : 1.0f;
+        const float centreX = x - size * 0.08f;
+        const float centreY = y + size * 0.08f * side;
+        Arc(centreX, centreY, size * 0.23f, size * 0.34f, 0.0f, kPi * 2.0f, colour);
+        Line(centreX + size * 0.24f, centreY - size * 0.24f * side, centreX + size * 0.46f, centreY - size * 0.46f * side, size * 0.13f, colour);
+    }
+
+    void Painter::Power(float x, float y, float size, const Colour& colour) {
+        const float side = down ? -1.0f : 1.0f;
+        Arc(x, y, size * 0.27f, size * 0.39f, kPi * 0.72f, kPi * 2.28f, colour);
+        Line(x, y + size * 0.46f * side, x, y + size * 0.06f * side, size * 0.12f, colour);
+    }
+
+    void Painter::Gear(float x, float y, float size, const Colour& colour, const Colour& hole) {
+        for (int i = 0; i < 8; ++i) {
+            const float angle = kPi * 0.25f * static_cast<float>(i);
+            const float reach = size * 0.44f;
+            Line(x + std::cos(angle) * size * 0.2f, y + std::sin(angle) * size * 0.2f, x + std::cos(angle) * reach, y + std::sin(angle) * reach, size * 0.15f, colour);
+        }
+        Disc(x, y, size * 0.33f, colour);
+        Disc(x, y, size * 0.14f, hole);
+    }
+
+    void Painter::Tick(float x, float y, float size, const Colour& colour) {
+        const float side = down ? -1.0f : 1.0f;
+        const float width = size * 0.15f;
+        Line(x - size * 0.32f, y - size * 0.02f * side, x - size * 0.08f, y - size * 0.26f * side, width, colour);
+        Line(x - size * 0.08f, y - size * 0.26f * side, x + size * 0.34f, y + size * 0.26f * side, width, colour);
+    }
+
+    void Painter::Cross(float x, float y, float size, const Colour& colour) {
+        const float reach = size * 0.3f;
+        Line(x - reach, y - reach, x + reach, y + reach, size * 0.15f, colour);
+        Line(x - reach, y + reach, x + reach, y - reach, size * 0.15f, colour);
+    }
+
+    void Painter::Crown(float x, float y, float size, const Colour& colour) {
+        const float side = down ? -1.0f : 1.0f;
+        const auto at = [&](float across, float up) { return std::array<float, 2>{x + across * size, y + up * size * side}; };
+        const Colour dark = Mix(colour, {0.0f, 0.0f, 0.0f, colour[3]}, 0.28f);
+        Shape({at(-0.42f, -0.34f), at(-0.5f, 0.26f), at(-0.12f, -0.12f), at(-0.12f, -0.34f)}, colour);
+        Shape({at(0.42f, -0.34f), at(0.5f, 0.26f), at(0.12f, -0.12f), at(0.12f, -0.34f)}, colour);
+        Shape({at(-0.26f, -0.34f), at(0.0f, 0.44f), at(0.26f, -0.34f)}, colour);
+        Shape({at(-0.42f, -0.46f), at(-0.42f, -0.3f), at(0.42f, -0.3f), at(0.42f, -0.46f)}, dark);
+        for (const auto& tip : {at(-0.5f, 0.28f), at(0.0f, 0.46f), at(0.5f, 0.28f)}) Disc(tip[0], tip[1], size * 0.07f, colour);
+    }
+
+    void Painter::Erase(float x, float y, float size, const Colour& colour, const Colour& mark) {
+        const float half = size * 0.32f;
+        Shape({{x - size * 0.5f, y}, {x - size * 0.2f, y - half}, {x + size * 0.48f, y - half}, {x + size * 0.48f, y + half}, {x - size * 0.2f, y + half}}, colour);
+        Cross(x + size * 0.12f, y, size * 0.5f, mark);
+    }
+}
