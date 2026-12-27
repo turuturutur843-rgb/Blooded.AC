@@ -24,6 +24,9 @@
 #include "Loot.hpp"
 #include "MenuUsers.hpp"
 #include "Monsters.hpp"
+#include "Missiles.hpp"
+#include "Music.hpp"
+#include "RockPrinter.hpp"
 #include "Motion.hpp"
 #include "Movement.hpp"
 #include "Prefabs.hpp"
@@ -637,6 +640,9 @@ namespace BloodedVR::Mods {
         Projectiles::Register();
         Domain::Register();
         Wings::Register();
+        Music::Register();
+        Missiles::Register();
+        RockPrinter::Register();
         Room::Register();
         BlackHole::Register();
         AirStrike::Register();
