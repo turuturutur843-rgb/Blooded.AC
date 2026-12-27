@@ -390,7 +390,7 @@ namespace BloodedVR::Pages {
             if (category == kEnabled) return ModsWhere([](const Mod& mod) { return mod.enabled.load(); });
             if (category == Category::kItemList) {
                 std::vector<Row> rows = PickRows(Options::item, "Picks this for Spawn Item");
-                rows.push_back(ActionRow("Log Item Names With Display Names", "Writes item IDs and readable display names to Android logcat", ItemMods::LogItemNames));
+                rows.push_back(ActionRow("Save Item Names With Display Names", "Saves item IDs and readable display names to Blooded.AC/item_names.txt", ItemMods::LogItemNames));
                 return rows;
             }
             if (category == Category::kMonsterList) return PickRows(Options::mob, "Picks this for Spawn Monster");
