@@ -9,9 +9,11 @@
 #include "Sound.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <vector>
 
 namespace BloodedVR::HandMenu {
     namespace {
@@ -710,7 +712,7 @@ namespace BloodedVR::HandMenu {
                 Squeeze squeeze(paint, id, slot);
                 const Rect tile{slot.MidX() - size * 0.5f, slot.MidY() - size * 0.5f, size, size};
 
-                const Colour fill = Canvas::Mix(Canvas::Mix(look.panel, tint, 0.14f + 0.2f * hovered), {0.99f, 0.95f, 0.96f, 1.0f}, grow);
+                const Colour fill = Canvas::Mix(Canvas::Mix(look.panel, tint, 0.14f + 0.2f * hovered), Canvas::Mix(tint, kBlack, 0.5f), grow);
                 if (grow > 0.02f) {
                     const float pulse = Ambient() ? 0.5f + 0.5f * Wave(0.6) : 0.5f;
                     paint.Glow(tile, 9.0f, 6.0f, Canvas::Fade(Canvas::Mix(tint, kWhite, 0.15f), (0.38f + 0.2f * pulse) * grow), 4);
@@ -718,9 +720,8 @@ namespace BloodedVR::HandMenu {
                 paint.Gradient(tile, size * 0.3f, Canvas::Mix(fill, kWhite, 0.06f), Canvas::Mix(fill, kBlack, grow > 0.5f ? 0.05f : 0.2f));
                 if (grow < 0.98f) Rim(paint, tile, size * 0.3f, Canvas::Fade(Canvas::Mix(look.accent, kWhite, hovered * 0.3f), (0.22f + 0.5f * hovered) * (1.0f - grow)));
                 Ripple(paint, id, tile);
-                const Colour ink = Canvas::Mix(Canvas::Mix(look.text, look.dim, 0.25f * (1.0f - hovered)), Canvas::Mix(tint, kBlack, 0.35f), grow);
+                const Colour ink = Canvas::Mix(Canvas::Mix(look.text, look.dim, 0.25f * (1.0f - hovered)), Canvas::Readable(Canvas::Mix(tint, kBlack, 0.5f)), grow);
                 PaintStripGlyph(paint, tab, tile, ink, fill);
-                if (grow > 0.6f) Sweep(paint, tile.Inset(1.0f), static_cast<float>(std::fmod(now + 0.3, 4.6)) / 0.7f, 0.22f * grow);
 
                 if (active) {
                     labelName = tab.name;
@@ -992,8 +993,8 @@ namespace BloodedVR::HandMenu {
             const float lift = plain ? 0.0f : Hover(kRow + slot);
             Squeeze squeeze(paint, kRow + slot, area);
             const float lit = knob.amount;
-            const Colour onTop = Canvas::Mix(hot, kWhite, 0.16f);
-            const Colour onBottom = Canvas::Mix(hot, kBlack, 0.42f);
+            const Colour onTop = Canvas::Mix(hot, kBlack, 0.5f);
+            const Colour onBottom = onTop;
             const Colour offTop = Canvas::Mix(Canvas::Mix(look.panel, look.row, 0.5f), tint, 0.07f + 0.1f * lift);
             const Colour offBottom = Canvas::Mix(look.panel, kBlack, 0.3f);
 
@@ -1007,7 +1008,6 @@ namespace BloodedVR::HandMenu {
             const Colour bottom = Canvas::Mix(offBottom, onBottom, lit);
             paint.Gradient(area, radius, plain ? Canvas::Fade(top, 0.55f) : top, plain ? Canvas::Fade(bottom, 0.55f) : bottom);
             if (!plain) {
-                paint.Box({area.x + radius, area.y + 0.7f, area.w - radius * 2.0f, 0.8f}, 0.4f, Canvas::Fade(kWhite, 0.06f + 0.16f * lit));
                 Rim(paint, area, radius, Canvas::Mix(Canvas::Fade(hot, 0.2f + 0.45f * lift), Canvas::Fade(kWhite, 0.5f), lit));
                 Ripple(paint, kRow + slot, area);
             }
@@ -1017,13 +1017,12 @@ namespace BloodedVR::HandMenu {
                     const Rect tile{area.x + 6.0f, area.y + (area.h - 22.0f) * 0.5f, 22.0f, 22.0f};
                     const float burst = OutCubic(t);
                     paint.RadialGlow(tile.MidX(), tile.MidY(), 8.0f + 58.0f * burst, Canvas::Fade(row.active ? kWhite : hot, 0.4f * (1.0f - t) * (1.0f - t)), 18);
-                    if (row.active) Sweep(paint, area, t * 1.2f, 0.34f);
                 }
-                if (lit > 0.9f) Sweep(paint, area, static_cast<float>(std::fmod(now + static_cast<double>(slot) * 0.53, 5.0)) / 0.8f, 0.16f);
             }
 
-            const Colour ink = Canvas::Mix(look.text, look.onAccent, lit);
-            const Colour quiet = Canvas::Mix(look.dim, Canvas::Fade(look.onAccent, 0.78f), lit);
+            const Colour onInk = Canvas::Readable(onTop);
+            const Colour ink = Canvas::Mix(look.text, onInk, lit);
+            const Colour quiet = Canvas::Mix(look.dim, Canvas::Fade(onInk, 0.78f), lit);
             float left = area.x + 8.0f;
             float right = area.Right() - 8.0f;
 
@@ -1035,11 +1034,11 @@ namespace BloodedVR::HandMenu {
                     PaintSwatch(paint, tile.MidX(), tile.MidY(), theme, 6.4f);
                 } else if (link || row.ask || (row.click && (!row.mod || row.fixed))) {
                     if (row.ask) paint.Text(tile, "Aa", 8.4f, hot);
-                    else PaintArrow(paint, tile.MidX() + 0.4f + 1.6f * lift, tile.MidY(), 13.0f, Canvas::Mix(hot, look.onAccent, lit));
+                    else PaintArrow(paint, tile.MidX() + 0.4f + 1.6f * lift, tile.MidY(), 13.0f, Canvas::Mix(hot, onInk, lit));
                 } else {
                     float& phase = spin.try_emplace(key, 0.0f).first->second;
                     phase += frameDelta * (0.12f + 1.1f * lit);
-                    PaintEmblem(paint, tile.MidX(), tile.MidY(), 7.2f, Hash(label), Animated() ? phase : 0.0f, Canvas::Mix(hot, look.onAccent, lit));
+                    PaintEmblem(paint, tile.MidX(), tile.MidY(), 7.2f, Hash(label), Animated() ? phase : 0.0f, Canvas::Mix(hot, onInk, lit));
                 }
                 left = tile.Right() + 7.0f;
             }
@@ -1194,75 +1193,59 @@ namespace BloodedVR::HandMenu {
             }
         }
 
+        // Slowly drifting stars. Each one is joined to its nearest neighbours while they are close,
+        // so the lines come and go as the stars move.
         void PaintSky(Painter& paint, const Rect& whole, int salt) {
-            const bool alive = Ambient();
-            const float t = alive ? static_cast<float>(std::fmod(now, 600.0)) : 0.0f;
-            const Rect clip = whole.Inset(1.5f);
-            const Colour far = Shifted(tint, 0.035f, 0.9f, 0.85f);
-            paint.RadialGlow(whole.w * (0.24f + 0.07f * std::sin(t * 0.11f)), whole.h * (0.3f + 0.1f * std::cos(t * 0.09f)), whole.w * 0.62f, Canvas::Fade(tint, 0.34f), clip, 20);
-            paint.RadialGlow(whole.w * (0.8f + 0.06f * std::cos(t * 0.1f)), whole.h * (0.72f + 0.1f * std::sin(t * 0.13f)), whole.w * 0.55f, Canvas::Fade(far, 0.3f), clip, 20);
-            paint.RadialGlow(whole.w * (0.55f + 0.1f * std::sin(t * 0.07f)), whole.h * 0.05f, whole.w * 0.36f, Canvas::Fade(Canvas::Mix(tint, kWhite, 0.25f), 0.1f), clip, 16);
-
-            if (salt == 0) {
-                const float cx = whole.w * 0.63f;
-                const float cy = whole.h * 0.66f;
-                const float turn = -0.32f;
-                for (int ring = 0; ring < 2; ++ring) {
-                    paint.Orbit(cx, cy, 118.0f + 14.0f * static_cast<float>(ring), 40.0f + 9.0f * static_cast<float>(ring), turn + 0.12f * static_cast<float>(ring), 0.7f, Canvas::Fade(look.text, 0.07f), 0.0f, 6.2831853f, 0.12f);
-                }
-                if (alive) {
-                    const float angle = t * 0.55f;
-                    for (int i = 0; i < 9; ++i) {
-                        const float a = angle - 0.07f * static_cast<float>(i);
-                        const float px = std::cos(a) * 118.0f;
-                        const float py = std::sin(a) * 40.0f;
-                        const float fade = 1.0f - static_cast<float>(i) / 9.0f;
-                        paint.Arc(cx + px * std::cos(turn) - py * std::sin(turn), cy + px * std::sin(turn) + py * std::cos(turn), 0.0f, 0.5f + 1.1f * fade, 0.0f, kPi * 2.0f, Canvas::Fade(Canvas::Mix(tint, kWhite, 0.55f), 0.7f * fade), 1.1f);
-                    }
-                    const float px = std::cos(angle) * 118.0f;
-                    const float py = std::sin(angle) * 40.0f;
-                    const float hx = cx + px * std::cos(turn) - py * std::sin(turn);
-                    const float hy = cy + px * std::sin(turn) + py * std::cos(turn);
-                    paint.RadialGlow(hx, hy, 11.0f, Canvas::Fade(Canvas::Mix(tint, kWhite, 0.5f), 0.55f), clip, 12);
-                }
+            constexpr int kStars = 24;
+            constexpr float kReach = 62.0f;
+            constexpr float kDrift = 12.0f;
+            const float t = Ambient() ? static_cast<float>(std::fmod(now, 600.0)) : 0.0f;
+            std::array<std::array<float, 2>, kStars> at{};
+            for (int i = 0; i < kStars; ++i) {
+                const float margin = kDrift + 4.0f;
+                const float baseX = margin + Seed(i, salt + 11) * (whole.w - margin * 2.0f);
+                const float baseY = margin + Seed(i, salt + 12) * (whole.h - margin * 2.0f);
+                at[i] = {baseX + kDrift * std::sin(t * (0.12f + 0.3f * Seed(i, salt + 15)) + Seed(i, salt + 13) * 6.28f),
+                         baseY + kDrift * std::cos(t * (0.12f + 0.3f * Seed(i, salt + 16)) + Seed(i, salt + 14) * 6.28f)};
             }
 
-            constexpr int kStars = 30;
+            const Colour ink = Canvas::Mix(tint, kWhite, 0.45f);
+            std::vector<std::pair<int, int>> drawn;
             for (int i = 0; i < kStars; ++i) {
-                const float x = 8.0f + Seed(i, salt + 11) * (whole.w - 16.0f);
-                const float y = 6.0f + Seed(i, salt + 12) * (whole.h - 12.0f);
-                const float twinkle = alive ? 0.5f + 0.5f * std::sin(t * (0.6f + 1.6f * Seed(i, salt + 13)) + Seed(i, salt + 14) * 6.28f) : 0.6f;
-                const float strength = (0.2f + 0.55f * Seed(i, salt + 15)) * (0.35f + 0.65f * twinkle);
-                const Colour colour = Canvas::Fade(Canvas::Mix(kWhite, tint, 0.3f * Seed(i, salt + 16)), strength);
-                if (i % 5 == 0) paint.Sparkle(x, y, 1.2f + 1.5f * twinkle * Seed(i, salt + 17), colour);
-                else paint.Arc(x, y, 0.0f, 0.5f + 0.5f * Seed(i, salt + 18), 0.0f, kPi * 2.0f, colour, 1.6f);
+                int best[2] = {-1, -1};
+                float near[2] = {kReach, kReach};
+                for (int j = 0; j < kStars; ++j) {
+                    if (j == i) continue;
+                    const float d = std::hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]);
+                    if (d < near[0]) {
+                        near[1] = near[0];
+                        best[1] = best[0];
+                        near[0] = d;
+                        best[0] = j;
+                    } else if (d < near[1]) {
+                        near[1] = d;
+                        best[1] = j;
+                    }
+                }
+                for (int k = 0; k < 2; ++k) {
+                    if (best[k] < 0) continue;
+                    const std::pair<int, int> link{std::min(i, best[k]), std::max(i, best[k])};
+                    if (std::find(drawn.begin(), drawn.end(), link) != drawn.end()) continue;
+                    drawn.push_back(link);
+                    paint.Line(at[i][0], at[i][1], at[best[k]][0], at[best[k]][1], 0.45f, Canvas::Fade(ink, 0.55f * (1.0f - near[k] / kReach)));
+                }
+            }
+            for (int i = 0; i < kStars; ++i) {
+                const float twinkle = Ambient() ? 0.8f + 0.2f * std::sin(t * (0.5f + Seed(i, salt + 17)) + Seed(i, salt + 18) * 6.28f) : 0.9f;
+                paint.Star(at[i][0], at[i][1], 1.1f + 1.7f * Seed(i, salt + 19), true, Canvas::Fade(ink, twinkle));
             }
         }
 
         void PaintShell(Painter& paint, float width, float height, int salt) {
             const Rect whole{0.0f, 0.0f, width, height};
-            paint.Gradient(whole, kCorner, Canvas::Mix(look.back, tint, 0.09f), Canvas::Mix(look.back, kBlack, Canvas::Brightness(look.back) > 0.5f ? 0.05f : 0.32f));
+            paint.Vignette(whole, kCorner, Canvas::Mix(look.back, tint, 0.3f), look.back);
             PaintSky(paint, whole, salt);
-
-            const float wash = static_cast<float>(now - washAt) / 0.9f;
-            if (Animated() && wash >= 0.0f && wash < 1.0f) {
-                const float x = tabCentre.count(activeTab) ? tabCentre[activeTab] : width * 0.5f;
-                paint.RadialGlow(x, kStripY, 30.0f + 320.0f * OutCubic(wash), Canvas::Fade(Canvas::Mix(tint, kWhite, 0.2f), 0.34f * (1.0f - wash)), whole.Inset(1.5f), 22);
-            }
-
-            const float breath = Ambient() ? 0.5f + 0.1f * Wave(0.3) : 0.55f;
-            paint.Frame(whole, kCorner, 1.3f, Canvas::Fade(tint, breath));
-            if (Ambient()) {
-                paint.Frame(whole.Inset(1.3f), kCorner - 1.3f, 2.6f, Canvas::Fade(tint, 0.07f + 0.04f * Wave(0.3, 0.25)));
-                const float head = static_cast<float>(std::fmod(now, 600.0)) * 62.0f + static_cast<float>(salt) * 90.0f;
-                for (int i = 0; i < 14; ++i) {
-                    const auto point = Perimeter(whole.Inset(0.65f), kCorner - 0.65f, head - 4.2f * static_cast<float>(i) + 4.0f * (width + height));
-                    const float fade = 1.0f - static_cast<float>(i) / 14.0f;
-                    paint.Arc(point[0], point[1], 0.0f, 0.9f + 0.9f * fade, 0.0f, kPi * 2.0f, Canvas::Fade(Canvas::Mix(tint, kWhite, 0.6f), 0.85f * fade * fade), 1.1f);
-                }
-                const auto lead = Perimeter(whole.Inset(0.65f), kCorner - 0.65f, head + 4.0f * (width + height));
-                paint.RadialGlow(lead[0], lead[1], 12.0f, Canvas::Fade(tint, 0.5f), whole.Inset(1.0f), 12);
-            }
+            paint.Frame(whole, kCorner, 1.3f, Canvas::Fade(tint, 0.45f));
         }
 
         void PaintRule(Painter& paint) {

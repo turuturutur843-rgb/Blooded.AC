@@ -64,6 +64,7 @@ namespace BloodedVR::Canvas {
         void Box(const Rect& area, float radius, const Colour& colour);
         void Gradient(const Rect& area, float radius, const Colour& top, const Colour& bottom);
         void Glow(const Rect& area, float radius, float spread, const Colour& colour, int layers = 3);
+        void Vignette(const Rect& area, float radius, const Colour& centre, const Colour& edge);
         void Frame(const Rect& area, float radius, float thickness, const Colour& colour);
         void Disc(float x, float y, float radius, const Colour& colour);
         void Arc(float x, float y, float inner, float outer, float from, float to, const Colour& colour, float step = 0.2618f);

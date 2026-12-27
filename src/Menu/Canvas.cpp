@@ -146,22 +146,43 @@ namespace BloodedVR::Canvas {
     }
 
     void Painter::Gradient(const Rect& area, float radius, const Colour& top, const Colour& bottom) {
-        if (area.w <= 0.0f || area.h <= 0.0f) return;
-        const Points outline = Outline(area, radius);
-        const auto shade = [&](float y) { return Mix(top, bottom, std::clamp((y - area.y) / area.h, 0.0f, 1.0f)); };
-        const int centre = Put(area.MidX(), area.MidY(), shade(area.MidY()));
-        for (const auto& point : outline) Put(point[0], point[1], shade(point[1]));
-        const int count = static_cast<int>(outline.size());
-        for (int i = 0; i < count; ++i) mesh.triangles.insert(mesh.triangles.end(), {centre, centre + 1 + i, centre + 1 + (i + 1) % count});
+        // Flat fill. The menu used to shade every surface top to bottom, which made it look glossy.
+        Box(area, radius, Mix(top, bottom, 0.5f));
     }
 
     void Painter::Glow(const Rect& area, float radius, float spread, const Colour& colour, int layers) {
+        return;  // no soft halos any more, the flat look doesn't use them
         if (colour[3] <= 0.001f || spread <= 0.0f || layers < 1) return;
         for (int layer = layers; layer >= 1; --layer) {
             const float t = static_cast<float>(layer) / static_cast<float>(layers);
             const float grow = spread * t;
             const float strength = (1.0f - t * 0.72f) * 1.5f / static_cast<float>(layers);
             Box({area.x - grow, area.y - grow, area.w + grow * 2.0f, area.h + grow * 2.0f}, radius + grow, Fade(colour, strength));
+        }
+    }
+
+    // Soft fill that is lightest in the middle and darkens towards the rounded edge.
+    void Painter::Vignette(const Rect& area, float radius, const Colour& centre, const Colour& edge) {
+        if (area.w <= 0.0f || area.h <= 0.0f) return;
+        constexpr int kRings = 5;
+        const Points outline = Outline(area, radius);
+        const int count = static_cast<int>(outline.size());
+        const float cx = area.MidX();
+        const float cy = area.MidY();
+        const int hub = Put(cx, cy, centre);
+        for (int ring = 1; ring <= kRings; ++ring) {
+            const float s = static_cast<float>(ring) / static_cast<float>(kRings);
+            const Colour shade = Mix(centre, edge, std::pow(s, 1.4f));
+            for (const auto& point : outline) Put(cx + (point[0] - cx) * s, cy + (point[1] - cy) * s, shade);
+        }
+        for (int i = 0; i < count; ++i) mesh.triangles.insert(mesh.triangles.end(), {hub, hub + 1 + i, hub + 1 + (i + 1) % count});
+        for (int ring = 1; ring < kRings; ++ring) {
+            const int inner = hub + 1 + (ring - 1) * count;
+            const int outer = hub + 1 + ring * count;
+            for (int i = 0; i < count; ++i) {
+                const int next = (i + 1) % count;
+                mesh.triangles.insert(mesh.triangles.end(), {inner + i, outer + i, outer + next, inner + i, outer + next, inner + next});
+            }
         }
     }
 
@@ -403,6 +424,7 @@ namespace BloodedVR::Canvas {
     }
 
     void Painter::RadialGlow(float x, float y, float radius, const Colour& colour, const Rect& clip, int segments) {
+        return;  // see Glow
         if (colour[3] <= 0.002f || radius <= 0.0f || segments < 6) return;
         constexpr int kRings = 4;
         const float side = down ? -1.0f : 1.0f;
