@@ -702,7 +702,6 @@ namespace BloodedVR::ItemMods {
 
         Mod& keepArenaMod = AddToggle(Category::kWeapons, "Keep Arena Guns", "Stops arena pistols and shotguns from disappearing", KeepArenaGuns,
                                       [] { keepArena = true; nextArenaSweep = 0.0; }, [] { keepArena = false; });
-        keepArenaMod.defaultEnabled = true;
         keepArenaMod.supported = [] { return CanReadId(); };
 
         AddButton(Category::kSpawnItems, "Random Item", "Spawns a random item with a random size and color", RandomItem).supported = CanSpawn;
