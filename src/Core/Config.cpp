@@ -15,7 +15,7 @@ namespace BloodedVR::Config {
         constexpr const char* kLegacyFolder = "SillyAC";
         constexpr const char* kOldName = "Hamburbur.AC";
         constexpr const char* kLegacyName = "Silly.AC";
-        constexpr const char* kBotName = "Burger Bot";
+        constexpr const char* kBotName = "Blood Bot";
         std::string menuName = kMenuName;
         std::string botName = kBotName;
 
@@ -133,7 +133,7 @@ namespace BloodedVR::Config {
             const std::string name = root["menu_name"].get<std::string>();
             SetMenuName(name == kOldName || name == kLegacyName ? kMenuName : name);
         }
-        if (root.contains("bot_name") && root["bot_name"].is_string()) SetBotName(root["bot_name"].get<std::string>());
+        if (root.contains("bot_name") && root["bot_name"].is_string()) { const std::string name = root["bot_name"].get<std::string>(); SetBotName(name == "Burger Bot" ? kBotName : name); }
         if (root.contains("settings") && root["settings"].is_object()) {
             const auto& values = root["settings"];
             for (const auto& setting : Registry::Settings()) {
