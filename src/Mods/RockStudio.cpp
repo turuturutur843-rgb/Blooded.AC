@@ -1,5 +1,6 @@
 #include "RockStudio.hpp"
-#include "Core.hpp"\n\n#include <json.hpp>
+#include "Core.hpp"
+#include <json.hpp>
 
 #include <algorithm>
 #include <cctype>
