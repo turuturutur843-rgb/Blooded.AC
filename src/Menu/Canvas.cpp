@@ -239,19 +239,25 @@ namespace BloodedVR::Canvas {
 
     void Painter::Glyphs(const std::vector<int>& letters, float x, float baseline, float scale, const Colour& colour) {
         const float side = down ? -1.0f : 1.0f;
+        // Heavier text: every glyph is stamped twice, a hair apart. Light text is also pushed a little
+        // towards white, dark text (on the pale themes) is left alone.
+        const float heavy = scale * font.line * 0.045f;
+        const Colour ink = Brightness(colour) > 0.35f ? Mix(colour, {1.0f, 1.0f, 1.0f, colour[3]}, 0.25f) : colour;
         for (const int letter : letters) {
             const Pack::Glyph* glyph = Find(font, letter);
             if (!glyph) continue;
             if (glyph->box[2] > glyph->box[0]) {
-                const float left = x + glyph->box[0] * scale;
-                const float right = x + glyph->box[2] * scale;
-                const float top = baseline + glyph->box[1] * scale * side;
-                const float bottom = baseline + glyph->box[3] * scale * side;
-                const int first = Put(left, top, glyph->uv[0], glyph->uv[1], colour);
-                Put(right, top, glyph->uv[2], glyph->uv[1], colour);
-                Put(right, bottom, glyph->uv[2], glyph->uv[3], colour);
-                Put(left, bottom, glyph->uv[0], glyph->uv[3], colour);
-                mesh.triangles.insert(mesh.triangles.end(), {first, first + 1, first + 2, first, first + 2, first + 3});
+                for (const float shift : {0.0f, heavy}) {
+                    const float left = x + shift + glyph->box[0] * scale;
+                    const float right = x + shift + glyph->box[2] * scale;
+                    const float top = baseline + glyph->box[1] * scale * side;
+                    const float bottom = baseline + glyph->box[3] * scale * side;
+                    const int first = Put(left, top, glyph->uv[0], glyph->uv[1], ink);
+                    Put(right, top, glyph->uv[2], glyph->uv[1], ink);
+                    Put(right, bottom, glyph->uv[2], glyph->uv[3], ink);
+                    Put(left, bottom, glyph->uv[0], glyph->uv[3], ink);
+                    mesh.triangles.insert(mesh.triangles.end(), {first, first + 1, first + 2, first, first + 2, first + 3});
+                }
             }
             x += glyph->advance * scale;
         }
