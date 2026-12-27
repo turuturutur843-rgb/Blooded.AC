@@ -25,7 +25,8 @@ namespace BloodedVR::Travel {
         constexpr float kFalling = 6.0f;
         constexpr float kDeepest = 800.0f;
         constexpr double kFallTime = 0.6;
-        constexpr std::size_t kMostSteps = 600;
+        constexpr std::size_t kMostSteps = 1800;
+        constexpr double kRewindSampleGap = 0.05;
         constexpr std::size_t kMostReturns = 20;
         constexpr std::size_t kMostGround = 12;
         constexpr std::size_t kMostWaypoints = 20;
@@ -36,7 +37,19 @@ namespace BloodedVR::Travel {
         Player* owner = nullptr;
         Vector3 last;
         float lastRise = 0.0f;
-        std::deque<Vector3> steps;
+        struct RewindFrame {
+            Vector3 position;
+            Quaternion bodyRotation;
+            Vector3 headPosition;
+            Quaternion headRotation;
+            Vector3 handPositions[2];
+            Quaternion handRotations[2];
+            bool hasBody = false;
+            bool hasHead = false;
+            bool hasHands[2] = {false, false};
+        };
+        std::deque<RewindFrame> steps;
+        double nextRewindSample = 0.0;
         std::deque<Vector3> returns;
         std::deque<Vector3> ground;
         double nextGround = 0.0;
@@ -85,8 +98,28 @@ namespace BloodedVR::Travel {
             }
             last = here;
             lastRise = velocity.y;
-            if (!rewinding && (steps.empty() || Vector3::Distance(steps.back(), here) > 0.25f)) {
-                steps.push_back(here);
+            const double now = Runtime::Now();
+            if (!rewinding && now >= nextRewindSample) {
+                nextRewindSample = now + kRewindSampleGap;
+                RewindFrame frame{};
+                frame.position = here;
+                if (::Transform* root = player->GetTransform()) {
+                    frame.bodyRotation = root->GetRotation();
+                    frame.hasBody = true;
+                }
+                if (::Transform* head = player->Head()) {
+                    frame.headPosition = head->GetPosition();
+                    frame.headRotation = head->GetRotation();
+                    frame.hasHead = true;
+                }
+                ::Transform* hands[] = {player->LeftHand(), player->RightHand()};
+                for (int side = 0; side < 2; ++side) {
+                    if (!hands[side]) continue;
+                    frame.handPositions[side] = hands[side]->GetPosition();
+                    frame.handRotations[side] = hands[side]->GetRotation();
+                    frame.hasHands[side] = true;
+                }
+                steps.push_back(frame);
                 if (steps.size() > kMostSteps) steps.pop_front();
             }
             NoteGround(here, velocity.magnitude());
@@ -149,7 +182,7 @@ namespace BloodedVR::Travel {
             if (!rewinding) nextSkip = now + 1.0;
             rewinding = true;
             const Vector3 here = BodyPosition();
-            while (!steps.empty() && (Vector3::Distance(steps.back(), here) < 0.3f || now > nextSkip)) {
+            while (!steps.empty() && (Vector3::Distance(steps.back().position, here) < 0.3f || now > nextSkip)) {
                 steps.pop_back();
                 nextSkip = now + 1.0;
             }
@@ -157,9 +190,27 @@ namespace BloodedVR::Travel {
                 SetVelocity(Vector3(0.0f, 0.0f, 0.0f));
                 return;
             }
-            const Vector3 path = steps.back() - here;
+            const RewindFrame& frame = steps.back();
+            const Vector3 path = frame.position - here;
             const float distance = path.magnitude();
-            SetVelocity(path * (std::min(Options::rewindSpeed.Float(), distance / std::max(DeltaTime(), 0.005f)) / distance));
+            if (frame.hasBody) player->GetTransform()->SetRotation(frame.bodyRotation);
+            if (frame.hasHead) {
+                if (::Transform* head = player->Head()) {
+                    head->SetPosition(frame.headPosition);
+                    head->SetRotation(frame.headRotation);
+                }
+            }
+            ::Transform* hands[] = {player->LeftHand(), player->RightHand()};
+            for (int side = 0; side < 2; ++side) {
+                if (!frame.hasHands[side] || !hands[side]) continue;
+                hands[side]->SetPosition(frame.handPositions[side]);
+                hands[side]->SetRotation(frame.handRotations[side]);
+            }
+            if (distance > 0.001f) {
+                SetVelocity(path * (std::min(Options::rewindSpeed.Float(), distance / std::max(DeltaTime(), 0.005f)) / distance));
+            } else {
+                SetVelocity(Vector3(0.0f, 0.0f, 0.0f));
+            }
         }
 
         std::mutex lock;
