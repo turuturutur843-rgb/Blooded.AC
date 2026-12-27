@@ -42,6 +42,9 @@ namespace BloodedVR::Canvas {
     enum class Align { Left, Centre, Right };
     enum class Way { Right, Left, Up, Down };
 
+    enum class Mark { Dots, Chevrons, Swap, Person, Eye, Cube, Skull, Crosshair, Smile, Door, Burger, Globe, Plug, Flask };
+    Mark MarkFor(const std::string& category);
+
     class Painter {
     public:
         Painter(Mesh& mesh, const Pack::Font& font) : mesh(mesh), font(font) {}
@@ -79,6 +82,14 @@ namespace BloodedVR::Canvas {
         void Cross(float x, float y, float size, const Colour& colour);
         void Crown(float x, float y, float size, const Colour& colour);
         void Erase(float x, float y, float size, const Colour& colour, const Colour& mark);
+
+        void RadialGlow(float x, float y, float radius, const Colour& colour, int segments = 18) { RadialGlow(x, y, radius, colour, Rect{}, segments); }
+        void RadialGlow(float x, float y, float radius, const Colour& colour, const Rect& clip, int segments = 18);
+        void GradientH(const Rect& area, float radius, const Colour& left, const Colour& right);
+        void Orbit(float x, float y, float radiusX, float radiusY, float turn, float width, const Colour& colour, float from = 0.0f, float to = 6.2831853f, float step = 0.3f);
+        void Sparkle(float x, float y, float radius, const Colour& colour);
+        void Drop(float x, float y, float size, const Colour& colour);
+        void Symbol(Mark mark, float x, float y, float size, const Colour& colour, const Colour& hole);
 
     private:
         int Put(float x, float y, float u, float v, const Colour& colour);

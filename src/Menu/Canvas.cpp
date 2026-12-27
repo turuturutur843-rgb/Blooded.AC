@@ -384,4 +384,244 @@ namespace BloodedVR::Canvas {
         Shape({{x - size * 0.5f, y}, {x - size * 0.2f, y - half}, {x + size * 0.48f, y - half}, {x + size * 0.48f, y + half}, {x - size * 0.2f, y + half}}, colour);
         Cross(x + size * 0.12f, y, size * 0.5f, mark);
     }
+
+    Mark MarkFor(const std::string& category) {
+        struct Entry {
+            const char* name;
+            Mark mark;
+        };
+        static constexpr Entry entries[] = {
+                {"Movement", Mark::Chevrons}, {"Teleport", Mark::Swap},   {"Yourself", Mark::Person},  {"Visual", Mark::Eye},
+                {"Items", Mark::Cube},        {"Monsters", Mark::Skull},  {"Weapons", Mark::Crosshair}, {"Fun", Mark::Smile},
+                {"Room", Mark::Door},         {"Burger Bot", Mark::Burger}, {"Online", Mark::Globe},    {"Plugins", Mark::Plug},
+                {"Experimental", Mark::Flask},
+        };
+        for (const Entry& entry : entries) {
+            if (category == entry.name) return entry.mark;
+        }
+        return Mark::Dots;
+    }
+
+    void Painter::RadialGlow(float x, float y, float radius, const Colour& colour, const Rect& clip, int segments) {
+        if (colour[3] <= 0.002f || radius <= 0.0f || segments < 6) return;
+        constexpr int kRings = 4;
+        const float side = down ? -1.0f : 1.0f;
+        const bool clipped = clip.w > 0.0f && clip.h > 0.0f;
+        const int centre = Put(x, y, colour);
+        for (int ring = 1; ring <= kRings; ++ring) {
+            const float reach = radius * static_cast<float>(ring) / static_cast<float>(kRings);
+            for (int i = 0; i < segments; ++i) {
+                const float angle = kPi * 2.0f * static_cast<float>(i) / static_cast<float>(segments);
+                float px = x + std::cos(angle) * reach;
+                float py = y + std::sin(angle) * reach * side;
+                if (clipped) {
+                    px = std::clamp(px, clip.x, clip.Right());
+                    py = std::clamp(py, clip.y, clip.Bottom());
+                }
+                const float distance = std::min(std::hypot(px - x, py - y) / radius, 1.0f);
+                const float falloff = std::pow(1.0f - distance, 1.7f);
+                Put(px, py, Fade(colour, falloff));
+            }
+        }
+        for (int i = 0; i < segments; ++i) {
+            const int next = (i + 1) % segments;
+            mesh.triangles.insert(mesh.triangles.end(), {centre, centre + 1 + i, centre + 1 + next});
+        }
+        for (int ring = 1; ring < kRings; ++ring) {
+            const int inner = centre + 1 + (ring - 1) * segments;
+            const int outer = centre + 1 + ring * segments;
+            for (int i = 0; i < segments; ++i) {
+                const int next = (i + 1) % segments;
+                mesh.triangles.insert(mesh.triangles.end(), {inner + i, outer + i, outer + next, inner + i, outer + next, inner + next});
+            }
+        }
+    }
+
+    void Painter::GradientH(const Rect& area, float radius, const Colour& left, const Colour& right) {
+        if (area.w <= 0.0f || area.h <= 0.0f) return;
+        const Points outline = Outline(area, radius);
+        const auto shade = [&](float x) { return Mix(left, right, std::clamp((x - area.x) / area.w, 0.0f, 1.0f)); };
+        const int centre = Put(area.MidX(), area.MidY(), shade(area.MidX()));
+        for (const auto& point : outline) Put(point[0], point[1], shade(point[0]));
+        const int count = static_cast<int>(outline.size());
+        for (int i = 0; i < count; ++i) mesh.triangles.insert(mesh.triangles.end(), {centre, centre + 1 + i, centre + 1 + (i + 1) % count});
+    }
+
+    void Painter::Orbit(float x, float y, float radiusX, float radiusY, float turn, float width, const Colour& colour, float from, float to, float step) {
+        const float side = down ? -1.0f : 1.0f;
+        const bool whole = to - from >= kPi * 2.0f - 0.001f;
+        const int steps = std::max(static_cast<int>(std::ceil((to - from) / step)), 3);
+        const float cosine = std::cos(turn);
+        const float sine = std::sin(turn);
+        Points outer;
+        Points inner;
+        for (int i = 0; i <= steps - (whole ? 1 : 0); ++i) {
+            const float angle = from + (to - from) * static_cast<float>(i) / static_cast<float>(steps);
+            for (int edge = 0; edge < 2; ++edge) {
+                const float grow = edge == 0 ? width * 0.5f : -width * 0.5f;
+                const float px = std::cos(angle) * (radiusX + grow);
+                const float py = std::sin(angle) * (radiusY + grow);
+                (edge == 0 ? outer : inner).push_back({x + px * cosine - py * sine, y + (px * sine + py * cosine) * side});
+            }
+        }
+        Strip(outer, inner, whole, colour);
+    }
+
+    void Painter::Sparkle(float x, float y, float radius, const Colour& colour) {
+        const float waist = radius * 0.22f;
+        Shape({{x, y - radius}, {x + waist, y - waist}, {x + radius, y}, {x + waist, y + waist}, {x, y + radius}, {x - waist, y + waist}, {x - radius, y}, {x - waist, y - waist}}, colour);
+    }
+
+    void Painter::Drop(float x, float y, float size, const Colour& colour) {
+        const float side = down ? -1.0f : 1.0f;
+        const auto at = [&](float across, float up) { return std::array<float, 2>{x + across * size, y + up * size * side}; };
+        Points points{at(0.0f, 0.5f)};
+        constexpr int kSteps = 14;
+        for (int i = 0; i <= kSteps; ++i) {
+            const float angle = kPi / 6.0f - (kPi * 2.0f * 2.0f / 3.0f) * static_cast<float>(i) / kSteps;
+            points.push_back(at(std::cos(angle) * 0.32f, -0.14f + std::sin(angle) * 0.32f));
+        }
+        Shape(points, colour);
+    }
+
+    void Painter::Symbol(Mark mark, float x, float y, float size, const Colour& colour, const Colour& hole) {
+        const float side = down ? -1.0f : 1.0f;
+        const auto at = [&](float across, float up) { return std::array<float, 2>{x + across * size, y + up * size * side}; };
+        const auto rect = [&](float left, float top, float right, float bottom) {
+            const auto a = at(left, top);
+            const auto b = at(right, bottom);
+            return Rect{std::min(a[0], b[0]), std::min(a[1], b[1]), std::abs(b[0] - a[0]), std::abs(b[1] - a[1])};
+        };
+        const auto line = [&](float x0, float y0, float x1, float y1, float width, const Colour& ink) {
+            const auto a = at(x0, y0);
+            const auto b = at(x1, y1);
+            Line(a[0], a[1], b[0], b[1], size * width, ink);
+        };
+        switch (mark) {
+            case Mark::Chevrons:
+                Chevron(x, at(0.0f, 0.17f)[1], size * 0.95f, Way::Up, colour);
+                Chevron(x, at(0.0f, -0.17f)[1], size * 0.95f, Way::Up, colour);
+                break;
+            case Mark::Swap:
+                line(-0.4f, 0.17f, 0.4f, 0.17f, 0.12f, colour);
+                line(0.4f, 0.17f, 0.2f, 0.34f, 0.12f, colour);
+                line(0.4f, 0.17f, 0.2f, 0.0f, 0.12f, colour);
+                line(0.4f, -0.17f, -0.4f, -0.17f, 0.12f, colour);
+                line(-0.4f, -0.17f, -0.2f, 0.0f, 0.12f, colour);
+                line(-0.4f, -0.17f, -0.2f, -0.34f, 0.12f, colour);
+                break;
+            case Mark::Person: {
+                const auto head = at(0.0f, 0.2f);
+                Disc(head[0], head[1], size * 0.17f, colour);
+                Points body;
+                for (int i = 0; i <= 8; ++i) {
+                    const float angle = kPi * static_cast<float>(i) / 8.0f;
+                    body.push_back(at(std::cos(angle) * 0.34f, -0.42f + std::sin(angle) * 0.46f));
+                }
+                Shape(body, colour);
+                break;
+            }
+            case Mark::Eye: {
+                Points almond;
+                for (int i = 0; i <= 10; ++i) {
+                    const float u = -1.0f + 0.2f * static_cast<float>(i);
+                    almond.push_back(at(u * 0.5f, 0.27f * (1.0f - u * u)));
+                }
+                for (int i = 9; i >= 1; --i) {
+                    const float u = -1.0f + 0.2f * static_cast<float>(i);
+                    almond.push_back(at(u * 0.5f, -0.27f * (1.0f - u * u)));
+                }
+                Shape(almond, colour);
+                const auto middle = at(0.0f, 0.0f);
+                Disc(middle[0], middle[1], size * 0.15f, hole);
+                Disc(middle[0], middle[1], size * 0.07f, colour);
+                break;
+            }
+            case Mark::Cube: {
+                Points hex;
+                for (int i = 0; i < 6; ++i) {
+                    const float angle = kPi / 6.0f + kPi / 3.0f * static_cast<float>(i);
+                    hex.push_back(at(std::cos(angle) * 0.45f, std::sin(angle) * 0.45f));
+                }
+                Shape(hex, colour);
+                const auto middle = at(0.0f, 0.0f);
+                for (const int corner : {1, 3, 5}) Line(middle[0], middle[1], hex[static_cast<std::size_t>(corner)][0], hex[static_cast<std::size_t>(corner)][1], size * 0.07f, hole);
+                break;
+            }
+            case Mark::Skull: {
+                const auto head = at(0.0f, 0.1f);
+                Disc(head[0], head[1], size * 0.34f, colour);
+                Box(rect(-0.2f, -0.05f, 0.2f, -0.42f), size * 0.05f, colour);
+                for (const float across : {-0.14f, 0.14f}) {
+                    const auto eye = at(across, 0.08f);
+                    Disc(eye[0], eye[1], size * 0.09f, hole);
+                }
+                line(-0.07f, -0.22f, -0.07f, -0.42f, 0.05f, hole);
+                line(0.07f, -0.22f, 0.07f, -0.42f, 0.05f, hole);
+                break;
+            }
+            case Mark::Crosshair: {
+                const auto middle = at(0.0f, 0.0f);
+                Arc(middle[0], middle[1], size * 0.25f, size * 0.35f, 0.0f, kPi * 2.0f, colour);
+                line(0.0f, 0.5f, 0.0f, 0.2f, 0.1f, colour);
+                line(0.0f, -0.5f, 0.0f, -0.2f, 0.1f, colour);
+                line(0.5f, 0.0f, 0.2f, 0.0f, 0.1f, colour);
+                line(-0.5f, 0.0f, -0.2f, 0.0f, 0.1f, colour);
+                Disc(middle[0], middle[1], size * 0.07f, colour);
+                break;
+            }
+            case Mark::Smile: {
+                const auto middle = at(0.0f, 0.0f);
+                Disc(middle[0], middle[1], size * 0.46f, colour);
+                for (const float across : {-0.16f, 0.16f}) {
+                    const auto eye = at(across, 0.14f);
+                    Disc(eye[0], eye[1], size * 0.06f, hole);
+                }
+                Arc(middle[0], at(0.0f, -0.02f)[1], size * 0.18f, size * 0.26f, kPi * 1.18f, kPi * 1.82f, hole);
+                break;
+            }
+            case Mark::Door: {
+                Box(rect(-0.3f, 0.46f, 0.3f, -0.46f), size * 0.06f, colour);
+                Box(rect(-0.17f, 0.33f, 0.17f, -0.46f), size * 0.03f, hole);
+                const auto knob = at(0.09f, -0.06f);
+                Disc(knob[0], knob[1], size * 0.05f, colour);
+                break;
+            }
+            case Mark::Burger: {
+                const auto top = at(0.0f, 0.0f);
+                Arc(top[0], top[1], 0.0f, size * 0.44f, 0.0f, kPi, colour);
+                Box(rect(-0.46f, -0.07f, 0.46f, -0.17f), size * 0.05f, colour);
+                Box(rect(-0.4f, -0.24f, 0.4f, -0.38f), size * 0.07f, colour);
+                break;
+            }
+            case Mark::Globe: {
+                const auto middle = at(0.0f, 0.0f);
+                Arc(middle[0], middle[1], size * 0.36f, size * 0.45f, 0.0f, kPi * 2.0f, colour);
+                Orbit(middle[0], middle[1], size * 0.17f, size * 0.4f, 0.0f, size * 0.07f, colour);
+                line(-0.4f, 0.0f, 0.4f, 0.0f, 0.07f, colour);
+                break;
+            }
+            case Mark::Plug:
+                Box(rect(-0.3f, 0.02f, 0.3f, -0.36f), size * 0.1f, colour);
+                Box(rect(-0.2f, 0.46f, -0.1f, 0.0f), size * 0.03f, colour);
+                Box(rect(0.1f, 0.46f, 0.2f, 0.0f), size * 0.03f, colour);
+                Box(rect(-0.05f, -0.34f, 0.05f, -0.5f), size * 0.02f, colour);
+                break;
+            case Mark::Flask: {
+                Shape({at(-0.12f, 0.46f), at(0.12f, 0.46f), at(0.12f, 0.14f), at(0.44f, -0.38f), at(-0.44f, -0.38f), at(-0.12f, 0.14f)}, colour);
+                Shape({at(-0.3f, -0.12f), at(0.3f, -0.12f), at(0.34f, -0.2f), at(-0.34f, -0.2f)}, hole);
+                const auto one = at(-0.1f, -0.28f);
+                const auto two = at(0.12f, -0.3f);
+                Disc(one[0], one[1], size * 0.05f, hole);
+                Disc(two[0], two[1], size * 0.04f, hole);
+                break;
+            }
+            case Mark::Dots:
+                for (const float across : {-0.28f, 0.0f, 0.28f}) {
+                    const auto dot = at(across, 0.0f);
+                    Disc(dot[0], dot[1], size * 0.08f, colour);
+                }
+                break;
+        }
+    }
 }

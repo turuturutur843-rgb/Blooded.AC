@@ -1,5 +1,6 @@
 #include "HandMenu.hpp"
 #include "Canvas.hpp"
+#include "Categories.hpp"
 #include "Core.hpp"
 #include "Online.hpp"
 #include "Pages.hpp"
@@ -31,29 +32,35 @@ namespace BloodedVR::HandMenu {
         const std::string kEnabled = "Enabled Mods";
 
         constexpr float kUnit = 0.001f;
-        constexpr float kWidth = 340.0f;
-        constexpr float kHeight = 236.0f;
-        constexpr float kKeysHeight = 174.0f;
+        constexpr float kWidth = 392.0f;
+        constexpr float kHeight = 248.0f;
+        constexpr float kKeysHeight = 176.0f;
         constexpr float kKeysGap = 8.0f;
         constexpr float kGripOverlap = 0.008f;
         constexpr float kTowardsFace = 0.03f;
-        constexpr float kEdge = 8.0f;
-        constexpr float kHeader = 36.0f;
-        constexpr float kSideWidth = 84.0f;
-        constexpr float kListX = kEdge + kSideWidth + 6.0f;
-        constexpr float kListWidth = kWidth - kListX - kEdge;
-        constexpr float kListY = 42.0f;
-        constexpr float kRowHeight = 21.4f;
-        constexpr float kRowPitch = 23.8f;
-        constexpr int kRows = 7;
-        constexpr int kTabs = 9;
-        constexpr float kTabPitch = 21.3f;
-        constexpr float kTabHeight = 19.0f;
-        constexpr float kFooterY = kListY + kRows * kRowPitch + 1.0f;
-        constexpr float kFooterHeight = 19.0f;
-        constexpr float kKeyWidth = 29.6f;
-        constexpr float kKeyHeight = 22.0f;
+        constexpr float kEdge = 10.0f;
+        constexpr float kCorner = 16.0f;
+        constexpr float kStripY = 47.0f;
+        constexpr float kTabSize = 19.0f;
+        constexpr float kTabBig = 29.0f;
+        constexpr float kTabGap = 2.8f;
+        constexpr float kArrow = 14.0f;
+        constexpr int kTabCap = 16;
+        constexpr float kTitleY = 74.0f;
+        constexpr float kGridY = 106.0f;
+        constexpr int kColumns = 3;
+        constexpr int kLines = 3;
+        constexpr int kPerPage = kColumns * kLines;
+        constexpr float kCardGap = 6.0f;
+        constexpr float kCardWidth = (kWidth - kEdge * 2.0f - kCardGap * (kColumns - 1)) / kColumns;
+        constexpr float kCardHeight = 35.0f;
+        constexpr float kCardPitch = 40.0f;
+        constexpr float kFooterY = kGridY + kLines * kCardPitch - 2.0f;
+        constexpr float kFooterHeight = 17.0f;
+        constexpr int kDots = 8;
         constexpr float kKeyGap = 3.0f;
+        constexpr float kKeyWidth = (kWidth - kEdge * 2.0f - kKeyGap * 9.0f) / 10.0f;
+        constexpr float kKeyHeight = 22.0f;
         constexpr float kKeysTop = 42.0f;
         constexpr float kTouch = 2.0f;
         constexpr float kRelease = 9.0f;
@@ -64,9 +71,6 @@ namespace BloodedVR::HandMenu {
 
         enum Id {
             kBack = 1,
-            kFavourite,
-            kEnabledMods,
-            kSettings,
             kFind,
             kLeave,
             kPageLast,
@@ -83,6 +87,8 @@ namespace BloodedVR::HandMenu {
             kLess = 300,
             kMore = 400,
             kKey = 500,
+            kStar = 600,
+            kDot = 700,
         };
 
         enum class Phase { Closed, Opening, Open, Closing };
@@ -126,12 +132,23 @@ namespace BloodedVR::HandMenu {
         int hovered[2] = {-1, -1};
         double hoverTickAt[2] = {-10.0, -10.0};
 
-        struct Glide {
-            bool placed = false;
-            float y = 0.0f;
-            float alpha = 0.0f;
+        enum class Glyph { Mark, Power, Star, Gear };
+        struct Tab {
+            std::string name;
+            Glyph glyph = Glyph::Mark;
+            Canvas::Mark mark = Canvas::Mark::Dots;
         };
-        Glide tabGlide;
+        std::vector<Tab> strip;
+        std::map<std::string, float> tabGrow;
+        std::map<std::string, float> tabCentre;
+        std::map<std::string, float> spin;
+        std::string activeTab;
+        double popAt = -10.0;
+        double washAt = -10.0;
+        Colour tint{1.0f, 0.12f, 0.22f, 1.0f};
+        bool tintPlaced = false;
+        float backShown = 0.0f;
+        float runningShown = 0.0f;
 
         bool attachedLeft = true;
         bool floating = false;
@@ -265,16 +282,26 @@ namespace BloodedVR::HandMenu {
 
         int PageCount(std::size_t count, std::size_t perPage) { return std::max(1, static_cast<int>((count + perPage - 1) / perPage)); }
 
-        int TabsPerPage() { return static_cast<int>(tabs.size()) > kTabs ? kTabs - 1 : kTabs; }
+        int TabsPerPage() { return static_cast<int>(strip.size()) > kTabCap ? kTabCap - 3 : static_cast<int>(strip.size()); }
 
         void Say(const std::string& text, double seconds = 6.0) {
             hint = text;
             hintUntil = now + seconds;
         }
 
+        void BuildStrip() {
+            strip.clear();
+            strip.push_back({kEnabled, Glyph::Power, Canvas::Mark::Dots});
+            const std::vector<std::string> listed = Pages::Categories();
+            if (std::find(listed.begin(), listed.end(), Pages::kFavourites) != listed.end()) strip.push_back({Pages::kFavourites, Glyph::Star, Canvas::Mark::Dots});
+            for (const std::string& name : tabs) strip.push_back({name, Glyph::Mark, Canvas::MarkFor(name)});
+            strip.push_back({Pages::kSettings, Glyph::Gear, Canvas::Mark::Dots});
+        }
+
         void Refresh() {
             nextRefresh = now + 0.2;
             tabs = TabNames();
+            BuildStrip();
             rows = CurrentRows();
             if (category == Pages::kFavourites && rows.empty()) {
                 category = Home();
@@ -283,8 +310,8 @@ namespace BloodedVR::HandMenu {
                 Pages::Remember(category);
                 rows = CurrentRows();
             }
-            page = std::clamp(page, 0, PageCount(rows.size(), kRows) - 1);
-            tabPage = std::clamp(tabPage, 0, PageCount(tabs.size(), static_cast<std::size_t>(TabsPerPage())) - 1);
+            page = std::clamp(page, 0, PageCount(rows.size(), kPerPage) - 1);
+            tabPage = std::clamp(tabPage, 0, PageCount(strip.size(), static_cast<std::size_t>(std::max(TabsPerPage(), 1))) - 1);
         }
 
         void StartTransition(int way) {
@@ -295,6 +322,7 @@ namespace BloodedVR::HandMenu {
         void SetCategory(std::string next, bool remember = true) {
             if (next == Pages::kMain) next = Home();
             pageMemory[category] = page;
+            if (!category.empty() && Pages::Top(next) != Pages::Top(category)) washAt = now;
             if (remember) history.push_back(next);
             const bool back = !remember;
             category = next;
@@ -307,8 +335,9 @@ namespace BloodedVR::HandMenu {
             StartTransition(back ? -1 : 1);
             titleStart = now;
             titleWay = back ? -1 : 1;
-            const auto tab = std::find(tabs.begin(), tabs.end(), Pages::Top(category));
-            if (tab != tabs.end()) tabPage = static_cast<int>(tab - tabs.begin()) / TabsPerPage();
+            const std::string top = Pages::Top(category);
+            const auto tab = std::find_if(strip.begin(), strip.end(), [&](const Tab& entry) { return entry.name == top; });
+            if (tab != strip.end()) tabPage = static_cast<int>(tab - strip.begin()) / std::max(TabsPerPage(), 1);
         }
 
         void OpenTop(const std::string& name) {
@@ -331,7 +360,7 @@ namespace BloodedVR::HandMenu {
         }
 
         void TurnPage(int step) {
-            const int count = PageCount(rows.size(), kRows);
+            const int count = PageCount(rows.size(), kPerPage);
             if (count < 2) return;
             page = (page + step + count) % count;
             switches.clear();
@@ -339,7 +368,7 @@ namespace BloodedVR::HandMenu {
         }
 
         void TurnTabs(int step) {
-            const int count = PageCount(tabs.size(), static_cast<std::size_t>(TabsPerPage()));
+            const int count = PageCount(strip.size(), static_cast<std::size_t>(std::max(TabsPerPage(), 1)));
             tabPage = (tabPage + step + count) % count;
         }
 
@@ -386,7 +415,7 @@ namespace BloodedVR::HandMenu {
                 const float press = Pressed(id);
                 const float lift = Hover(id);
                 amount = std::max(std::max(press, 0.0f), lift * 0.38f);
-                paint.zoom = zoom * (1.0f - 0.07f * press + 0.02f * lift);
+                paint.zoom = zoom * (1.0f - 0.08f * press + 0.032f * lift);
                 paint.zoomX = area.MidX();
                 paint.zoomY = area.MidY();
             }
@@ -447,25 +476,6 @@ namespace BloodedVR::HandMenu {
             paint.Box({left, area.y + 1.2f, right - left, area.h - 2.4f}, std::min(5.0f, (right - left) * 0.5f), Canvas::Fade(wave, fade));
         }
 
-        void Shine(Painter& paint, const Rect& area, float offset) {
-            if (!Ambient()) return;
-            constexpr float kPeriod = 4.2f;
-            constexpr float kSweep = 0.8f;
-            const float t = static_cast<float>(std::fmod(now + static_cast<double>(offset), static_cast<double>(kPeriod))) / kSweep;
-            if (t < 0.0f || t >= 1.0f) return;
-            const float centre = area.x - 6.0f + (area.w + 12.0f) * Smooth(t);
-            constexpr int kSlices = 5;
-            constexpr float kSlice = 3.0f;
-            for (int i = 0; i < kSlices; ++i) {
-                const float u = (static_cast<float>(i) - (kSlices - 1) * 0.5f) / (kSlices * 0.5f);
-                const float x = centre + (static_cast<float>(i) - (kSlices - 1) * 0.5f) * kSlice;
-                const float edge = std::clamp(std::min(x - area.x, area.Right() - x) / 9.0f, 0.0f, 1.0f);
-                const float strength = (1.0f - std::abs(u)) * edge * 0.26f;
-                if (strength <= 0.003f) continue;
-                paint.Box({x - kSlice * 0.5f, area.y + 1.6f, kSlice, area.h - 3.2f}, 0.0f, Canvas::Fade({1.0f, 1.0f, 1.0f, 1.0f}, strength));
-            }
-        }
-
         void Listen(int board, int id, const Rect& area, std::function<void()> press, std::string tip = {}, bool repeat = false, Mod* favourite = nullptr) {
             Widget widget;
             widget.id = id;
@@ -480,162 +490,281 @@ namespace BloodedVR::HandMenu {
 
         Colour Lit(const Colour& fill, float amount) { return Canvas::Mix(fill, look.accent, amount * 0.55f); }
 
-        void Icon(Painter& paint, int id, const Rect& area, bool chosen, bool usable, std::function<void()> press, const std::string& tip, const std::function<void(const Colour&)>& draw) {
-            const float arrive = Arrival(id, Pace(), 0.26f);
-            Entrance entrance(paint, Smooth(arrive * 1.7f), 0.0f, -(1.0f - OutBack(arrive, 2.4f)) * 9.0f);
-            Squeeze squeeze(paint, id, area);
-            const float selected = Chosen(id, chosen);
-            const Colour fill = Canvas::Mix(Lit(look.row, squeeze.amount), look.accent, selected);
-            if (usable && selected > 0.02f) paint.Glow(area, 6.0f, 3.2f, Canvas::Fade(look.accent, 0.32f * selected), 3);
-            Gloss(paint, area, 6.0f, usable ? fill : Canvas::Fade(fill, 0.4f));
-            if (usable) Ripple(paint, id, area);
-            draw(usable ? Canvas::Mix(look.text, look.onAccent, selected) : Canvas::Fade(look.dim, 0.6f));
-            if (usable) Listen(0, id, area, std::move(press), tip);
+        constexpr Colour kWhite{1.0f, 1.0f, 1.0f, 1.0f};
+        constexpr Colour kBlack{0.0f, 0.0f, 0.0f, 1.0f};
+
+        Colour Hsv(float hue, float saturation, float value, float alpha) {
+            hue -= std::floor(hue);
+            const float k = hue * 6.0f;
+            const auto channel = [&](float offset) {
+                const float f = std::fmod(k + offset, 6.0f);
+                return value * (1.0f - saturation * std::clamp(std::min(f, 4.0f - f), 0.0f, 1.0f));
+            };
+            return {channel(5.0f), channel(3.0f), channel(1.0f), alpha};
         }
 
-        void PaintHeader(Painter& paint) {
-            const std::string top = Pages::Top(category);
-            const Rect back{kEdge, 7.0f, 24.0f, 22.0f};
-            Icon(paint, kBack, back, false, CanReturn(), Return, "", [&](const Colour& ink) { paint.Chevron(back.MidX() - 1.0f, back.MidY(), 15.0f, Way::Left, ink); });
-
-            const float textX = back.Right() + 7.0f;
-            const std::string title = category == kSearch ? (query.empty() ? "Search" : "Search: " + query) : Pages::Label(category);
-            {
-                const float since = Animated() ? static_cast<float>(now - titleStart) / (0.26f * Pace()) : 1.0f;
-                const float t = OutCubic(since);
-                Entrance entrance(paint, Smooth(since * 1.4f), (1.0f - t) * 9.0f * static_cast<float>(titleWay), 0.0f);
-                paint.Text({textX, 5.0f, 112.0f, 9.0f}, Path(), 7.6f, look.dim, Align::Left);
-                paint.Text({textX, 14.0f, 112.0f, 16.0f}, title, 13.5f, look.text, Align::Left);
+        Colour Shifted(const Colour& colour, float hueShift, float saturation, float value) {
+            const float high = std::max({colour[0], colour[1], colour[2]});
+            const float low = std::min({colour[0], colour[1], colour[2]});
+            const float span = high - low;
+            float hue = 0.0f;
+            if (span > 0.0001f) {
+                if (high == colour[0]) hue = std::fmod((colour[1] - colour[2]) / span + 6.0f, 6.0f);
+                else if (high == colour[1]) hue = (colour[2] - colour[0]) / span + 2.0f;
+                else hue = (colour[0] - colour[1]) / span + 4.0f;
+                hue /= 6.0f;
             }
+            const float sat = high <= 0.0001f ? 0.0f : span / high;
+            return Hsv(hue + hueShift, std::clamp(sat * saturation, 0.0f, 1.0f), std::clamp(high * value, 0.0f, 1.0f), 1.0f);
+        }
+
+        Colour TintFor(int index) {
+            constexpr float shifts[] = {0.0f, -0.018f, 0.012f, -0.034f, 0.02f, -0.05f, 0.03f, -0.024f, 0.008f, -0.042f, 0.024f, -0.012f, -0.058f, 0.016f, -0.03f, 0.004f};
+            const float shift = shifts[static_cast<std::size_t>(std::max(index, 0)) % 16];
+            return Shifted(look.accent, shift, 1.0f, 0.95f);
+        }
+
+        std::string Lower(std::string text) {
+            for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return text;
+        }
+
+        unsigned Hash(const std::string& text) {
+            unsigned value = 2166136261u;
+            for (const char c : text) value = (value ^ static_cast<unsigned char>(c)) * 16777619u;
+            return value;
+        }
+
+        std::string Subtitle(const std::string& name) {
+            static const std::map<std::string, std::string> known = {
+                    {kEnabled, "Everything that is running"},
+                    {Pages::kFavourites, "Mods you starred"},
+                    {Pages::kSettings, "Make the menu yours"},
+                    {kSearch, "Every mod and setting"},
+                    {"Movement", "Fly, run, jump and climb"},
+                    {"Teleport", "Waypoints and players"},
+                    {"Yourself", "Your body, rig and looks"},
+                    {"Visual", "ESP, lighting and view range"},
+                    {"Items", "Spawn, edit and loot items"},
+                    {"Monsters", "Spawn and control monsters"},
+                    {"Weapons", "Guns, powers and effects"},
+                    {"Fun", "Emotes, sounds and wings"},
+                    {"Room", "Your room and who is in it"},
+                    {"Online", "Other menu users and shared builds"},
+                    {"Plugins", "Add-ons from other people"},
+                    {"Experimental", "Unfinished, may break things"},
+            };
+            const auto found = known.find(name);
+            if (found != known.end()) return found->second;
+            if (name == Category::kBurgerBot) return "Your voice-controlled bot";
+            const std::string parent = Pages::Parent(name);
+            return parent == Pages::kMain ? "" : "In " + Pages::Label(parent);
+        }
+
+        void Sweep(Painter& paint, const Rect& area, float t, float power) {
+            if (t < 0.0f || t >= 1.0f || power <= 0.0f) return;
+            const float centre = area.x - 8.0f + (area.w + 16.0f) * OutCubic(t);
+            constexpr int kSlices = 7;
+            constexpr float kSlice = 3.2f;
+            for (int i = 0; i < kSlices; ++i) {
+                const float u = (static_cast<float>(i) - (kSlices - 1) * 0.5f) / (kSlices * 0.5f);
+                const float x = centre + (static_cast<float>(i) - (kSlices - 1) * 0.5f) * kSlice;
+                const float edge = std::clamp(std::min(x - area.x, area.Right() - x) / 8.0f, 0.0f, 1.0f);
+                const float strength = (1.0f - std::abs(u)) * edge * power * (1.0f - t * 0.6f);
+                if (strength <= 0.004f) continue;
+                paint.Box({x - kSlice * 0.5f, area.y + 1.4f, kSlice, area.h - 2.8f}, 0.0f, Canvas::Fade(kWhite, strength));
+            }
+        }
+
+        void Rim(Painter& paint, const Rect& area, float radius, const Colour& colour) {
+            paint.Frame(area, radius, 0.9f, colour);
+        }
+
+        Rect TabSlot(float x, float centre, float size) { return {x, centre - size * 0.5f, size, size}; }
+
+        void PaintLogo(Painter& paint, float x, float y) {
+            const float pulse = Ambient() ? 0.5f + 0.5f * Wave(0.45) : 0.5f;
+            paint.RadialGlow(x, y + 1.0f, 15.0f, Canvas::Fade(look.accent, 0.28f + 0.16f * pulse), 14);
+            paint.Drop(x, y, 17.0f, Canvas::Mix(look.accent, kWhite, 0.06f));
+            paint.Drop(x - 1.5f, y + 1.4f, 5.0f, Canvas::Fade(kWhite, 0.45f));
+        }
+
+        void PaintTopBar(Painter& paint) {
+            {
+                const float arrive = Arrival(0, Pace(), 0.3f);
+                Entrance entrance(paint, Smooth(arrive * 1.6f), -(1.0f - OutCubic(arrive)) * 10.0f, 0.0f);
+                PaintLogo(paint, kEdge + 8.0f, 20.0f);
+                paint.Text({kEdge + 21.0f, 10.0f, 110.0f, 20.0f}, Config::MenuName(), 11.0f, look.text, Align::Left);
+            }
+
+            const float arrive = Arrival(2, Pace(), 0.3f);
+            Entrance entrance(paint, Smooth(arrive * 1.6f), 0.0f, -(1.0f - OutBack(arrive, 2.0f)) * 8.0f);
+
+            const Rect power{kWidth - kEdge - 22.0f, 9.0f, 22.0f, 22.0f};
+            const bool sure = now < leaveUntil;
+            {
+                Squeeze squeeze(paint, kLeave, power);
+                const float flash = sure ? 0.5f + 0.5f * Wave(3.0) : 0.0f;
+                if (sure) paint.Glow(power, 11.0f, 4.0f, Canvas::Fade(look.accent, 0.4f + 0.3f * flash), 3);
+                paint.Box(power, 11.0f, sure ? look.accent : Canvas::Mix(Canvas::Fade(kBlack, 0.4f), look.accent, squeeze.amount * 0.5f));
+                Rim(paint, power, 11.0f, Canvas::Fade(look.accent, sure ? 0.9f : 0.28f + 0.4f * squeeze.amount));
+                Ripple(paint, kLeave, power);
+                paint.Power(power.MidX(), power.MidY(), 13.0f, sure ? look.onAccent : look.text);
+            }
+            Listen(0, kLeave, power,
+                   [] {
+                       if (now < leaveUntil) {
+                           leaveUntil = 0.0;
+                           Scene::Disconnect();
+                           return;
+                       }
+                       leaveUntil = now + 3.0;
+                       Say("Press again to leave the room", 3.0);
+                   });
+
+            const Rect find{power.x - 6.0f - 100.0f, 9.0f, 100.0f, 22.0f};
+            {
+                Squeeze squeeze(paint, kFind, find);
+                const bool open = category == kSearch;
+                const float focus = open ? 0.5f + 0.5f * Wave(0.9) : 0.0f;
+                if (open || squeeze.amount > 0.02f) paint.Glow(find, 11.0f, 4.0f, Canvas::Fade(look.accent, 0.14f + 0.2f * std::max(focus, squeeze.amount)), 3);
+                paint.Box(find, 11.0f, Canvas::Mix(Canvas::Fade(kBlack, 0.4f), look.accent, squeeze.amount * 0.25f));
+                Rim(paint, find, 11.0f, Canvas::Fade(look.accent, open ? 0.85f : 0.24f + 0.4f * squeeze.amount));
+                Ripple(paint, kFind, find);
+                paint.Glass(find.x + 11.0f, find.MidY(), 12.0f, open ? look.accent : look.dim);
+                const std::string shown = open && !query.empty() ? query : "Search mods";
+                paint.Text({find.x + 20.0f, find.y, find.w - 28.0f, find.h}, shown, 7.8f, open && !query.empty() ? look.text : look.dim, Align::Left);
+            }
+            Listen(0, kFind, find, [] { OpenKeyboard(Typing::Search); });
 
             const bool update = Online::Outdated();
-            const Rect chip{154.0f, 10.0f, 52.0f, 16.0f};
-            {
-                const float chipArrive = Arrival(7, Pace(), 0.26f);
-                Entrance chipEntrance(paint, Smooth(chipArrive * 1.7f), 0.0f, -(1.0f - OutBack(chipArrive, 2.4f)) * 9.0f);
-                if (update && Ambient()) paint.Glow(chip, 8.0f, 3.0f, Canvas::Fade(look.accent, 0.22f + 0.14f * Wave(0.65)), 3);
-                paint.Box(chip, 8.0f, update ? look.accent : look.panel);
-                const bool owner = Online::Role() == Online::kOwner;
-                if (owner) paint.Crown(chip.x + 9.0f, chip.MidY(), 9.5f, {1.0f, 0.8f, 0.15f, 1.0f});
-                paint.Text(owner ? Rect{chip.x + 16.0f, chip.y, chip.w - 19.0f, chip.h} : chip.Inset(3.0f), Version(), 7.6f, update ? look.onAccent : look.dim);
-            }
+            const Rect chip{find.x - 6.0f - 54.0f, 12.0f, 54.0f, 16.0f};
+            if (update && Ambient()) paint.Glow(chip, 8.0f, 3.0f, Canvas::Fade(look.accent, 0.22f + 0.14f * Wave(0.65)), 3);
+            paint.Box(chip, 8.0f, update ? look.accent : Canvas::Fade(kBlack, 0.38f));
+            if (!update) Rim(paint, chip, 8.0f, Canvas::Fade(look.accent, 0.2f));
+            const bool owner = Online::Role() == Online::kOwner;
+            if (owner) paint.Crown(chip.x + 9.0f, chip.MidY(), 9.5f, {1.0f, 0.8f, 0.15f, 1.0f});
+            paint.Text(owner ? Rect{chip.x + 16.0f, chip.y, chip.w - 19.0f, chip.h} : chip.Inset(3.0f), Version(), 7.4f, update ? look.onAccent : look.dim);
+        }
 
-            float x = kWidth - kEdge - 22.0f * 5.0f - 2.6f * 4.0f;
-            const auto next = [&x] {
-                const Rect area{x, 7.0f, 22.0f, 22.0f};
-                x += 24.6f;
-                return area;
-            };
-            const Rect star = next();
-            Icon(paint, kFavourite, star, top == Pages::kFavourites, true,
-                 [] {
-                     if (Pages::Rows(Pages::kFavourites).empty()) Say("No favorites yet. Hold your grip and press a mod to add it");
-                     else OpenTop(Pages::kFavourites);
-                 },
-                 "Favorite mods", [&](const Colour& ink) { paint.Star(star.MidX(), star.MidY() + 0.4f, 7.2f, true, ink); });
-            const Rect tick = next();
-            Icon(paint, kEnabledMods, tick, top == kEnabled, true, [] { OpenTop(kEnabled); }, "Mods that are on", [&](const Colour& ink) { paint.Tick(tick.MidX(), tick.MidY(), 17.0f, ink); });
-            const Rect gear = next();
-            const bool settings = top == Pages::kSettings;
-            Icon(paint, kSettings, gear, settings, true, [] { OpenTop(Pages::kSettings); }, "Settings",
-                 [&](const Colour& ink) { paint.Gear(gear.MidX(), gear.MidY(), 17.0f, ink, Canvas::Mix(look.row, look.accent, Chosen(kSettings, settings))); });
-            const Rect glass = next();
-            Icon(paint, kFind, glass, category == kSearch, true, [] { OpenKeyboard(Typing::Search); }, "Search every mod and setting",
-                 [&](const Colour& ink) { paint.Glass(glass.MidX(), glass.MidY(), 15.0f, ink); });
-            const Rect power = next();
-            const bool sure = now < leaveUntil;
-            Icon(paint, kLeave, power, sure, true,
-                 [] {
-                     if (now < leaveUntil) {
-                         leaveUntil = 0.0;
-                         Scene::Disconnect();
-                         return;
-                     }
-                     leaveUntil = now + 3.0;
-                     Say("Press again to leave the room", 3.0);
-                 },
-                 "", [&](const Colour& ink) { paint.Power(power.MidX(), power.MidY(), 16.0f, ink); });
+        void PaintStripGlyph(Painter& paint, const Tab& tab, const Rect& area, const Colour& ink, const Colour& hole) {
+            const float size = area.w * 0.66f;
+            switch (tab.glyph) {
+                case Glyph::Power: paint.Power(area.MidX(), area.MidY(), size, ink); break;
+                case Glyph::Star: paint.Star(area.MidX(), area.MidY() + 0.3f, size * 0.46f, true, ink); break;
+                case Glyph::Gear: paint.Gear(area.MidX(), area.MidY(), size, ink, hole); break;
+                case Glyph::Mark: paint.Symbol(tab.mark, area.MidX(), area.MidY(), size, ink, hole); break;
+            }
         }
 
         void PaintTabs(Painter& paint) {
             const int perPage = TabsPerPage();
+            const bool paged = static_cast<int>(strip.size()) > perPage;
             const std::string top = Pages::Top(category);
             int visible = 0;
-            int chosenSlot = -1;
             for (int i = 0; i < perPage; ++i) {
-                const std::size_t index = static_cast<std::size_t>(tabPage * perPage + i);
-                if (index >= tabs.size()) break;
+                if (static_cast<std::size_t>(tabPage * perPage + i) >= strip.size()) break;
                 ++visible;
-                if (tabs[index] == top) chosenSlot = i;
             }
 
-            const float targetY = kListY + static_cast<float>(std::max(chosenSlot, 0)) * kTabPitch;
-            if (chosenSlot >= 0 && (!tabGlide.placed || !Animated())) {
-                tabGlide.y = targetY;
-                tabGlide.alpha = 1.0f;
-                tabGlide.placed = true;
-            } else if (chosenSlot >= 0) {
-                tabGlide.y = Approach(tabGlide.y, targetY, 17.0f);
-                tabGlide.alpha = Approach(tabGlide.alpha, 1.0f, 14.0f);
-            } else {
-                tabGlide.alpha = Animated() ? Approach(tabGlide.alpha, 0.0f, 14.0f) : 0.0f;
+            const float arrowSpace = paged ? 2.0f * (kArrow + kTabGap) : 0.0f;
+            const float packed = static_cast<float>(visible) * kTabSize + static_cast<float>(std::max(visible - 1, 0)) * kTabGap + (kTabBig - kTabSize);
+            float x = (kWidth - packed - arrowSpace) * 0.5f + (paged ? kArrow + kTabGap : 0.0f);
+            const Rect plate{kEdge, kStripY - 17.0f, kWidth - kEdge * 2.0f, 34.0f};
+            {
+                const float arrive = Arrival(1, Pace(), 0.3f);
+                Entrance entrance(paint, Smooth(arrive * 1.6f), 0.0f, 0.0f);
+                paint.Box(plate, 12.0f, Canvas::Fade(kBlack, 0.3f));
+                Rim(paint, plate, 12.0f, Canvas::Fade(look.accent, 0.12f));
             }
 
-            const auto tabArea = [](int i) { return Rect{kEdge, kListY + static_cast<float>(i) * kTabPitch, kSideWidth, kTabHeight}; };
-            const auto tabEntrance = [&](Painter& target, int i) {
-                const float arrive = Arrival(i, Pace(), 0.26f);
-                return Entrance(target, Smooth(arrive * 1.6f), -(1.0f - OutBack(arrive, 1.6f)) * 12.0f, 0.0f);
+            std::string labelName;
+            float labelX = 0.0f;
+            float labelPower = 0.0f;
+            std::string hoverName;
+            float hoverX = 0.0f;
+            float hoverPower = 0.0f;
+
+            for (int i = 0; i < visible; ++i) {
+                const Tab& tab = strip[static_cast<std::size_t>(tabPage * perPage + i)];
+                const bool active = tab.name == top;
+                float& grow = tabGrow.try_emplace(tab.name, active ? 1.0f : 0.0f).first->second;
+                grow = Animated() ? Approach(grow, active ? 1.0f : 0.0f, 15.0f) : (active ? 1.0f : 0.0f);
+                if (active && activeTab != tab.name) {
+                    activeTab = tab.name;
+                    popAt = now;
+                }
+                const float width = kTabSize + (kTabBig - kTabSize) * grow;
+                const int id = kTab + i;
+                const float hovered = Hover(id) * (1.0f - grow);
+                const float since = static_cast<float>(now - popAt);
+                const float bounce = active && Animated() && since < 0.7f ? std::exp(-6.0f * since) * std::cos(15.0f * since) : 0.0f;
+                const float size = width * (1.0f + 0.14f * bounce + 0.06f * hovered);
+                const float bob = active && Ambient() ? 0.55f * Wave(0.35) : 0.0f;
+                const float rise = -1.6f * hovered - 1.5f * grow + bob;
+                const Rect slot{x, kStripY - width * 0.5f, width, width};
+                tabCentre[tab.name] = slot.MidX();
+
+                const float arrive = Arrival(3 + i, Pace(), 0.3f);
+                Entrance entrance(paint, Smooth(arrive * 1.8f), 0.0f, -(1.0f - OutBack(arrive, 2.6f)) * 14.0f + rise);
+                Squeeze squeeze(paint, id, slot);
+                const Rect tile{slot.MidX() - size * 0.5f, slot.MidY() - size * 0.5f, size, size};
+
+                const Colour fill = Canvas::Mix(Canvas::Mix(look.panel, tint, 0.14f + 0.2f * hovered), {0.99f, 0.95f, 0.96f, 1.0f}, grow);
+                if (grow > 0.02f) {
+                    const float pulse = Ambient() ? 0.5f + 0.5f * Wave(0.6) : 0.5f;
+                    paint.Glow(tile, 9.0f, 6.0f, Canvas::Fade(Canvas::Mix(tint, kWhite, 0.15f), (0.38f + 0.2f * pulse) * grow), 4);
+                }
+                paint.Gradient(tile, size * 0.3f, Canvas::Mix(fill, kWhite, 0.06f), Canvas::Mix(fill, kBlack, grow > 0.5f ? 0.05f : 0.2f));
+                if (grow < 0.98f) Rim(paint, tile, size * 0.3f, Canvas::Fade(Canvas::Mix(look.accent, kWhite, hovered * 0.3f), (0.22f + 0.5f * hovered) * (1.0f - grow)));
+                Ripple(paint, id, tile);
+                const Colour ink = Canvas::Mix(Canvas::Mix(look.text, look.dim, 0.25f * (1.0f - hovered)), Canvas::Mix(tint, kBlack, 0.35f), grow);
+                PaintStripGlyph(paint, tab, tile, ink, fill);
+                if (grow > 0.6f) Sweep(paint, tile.Inset(1.0f), static_cast<float>(std::fmod(now + 0.3, 4.6)) / 0.7f, 0.22f * grow);
+
+                if (active) {
+                    labelName = tab.name;
+                    labelX = slot.MidX();
+                    labelPower = grow;
+                }
+                if (hovered > 0.3f) {
+                    hoverName = tab.name;
+                    hoverX = slot.MidX();
+                    hoverPower = hovered;
+                }
+                const std::string target = tab.name;
+                Listen(0, id, slot.Inset(-1.0f), [target] { OpenTop(target); });
+                x += width + kTabGap;
+            }
+
+            const auto name = [](const std::string& text) {
+                if (text == kEnabled) return std::string("Enabled");
+                if (text == Pages::kFavourites) return std::string("Favorites");
+                return Pages::Label(text);
             };
-
-            for (int i = 0; i < visible; ++i) {
-                const Rect area = tabArea(i);
-                Entrance entrance = tabEntrance(paint, i);
-                Squeeze squeeze(paint, kTab + i, area);
-                Gloss(paint, area, 6.0f, Lit(look.panel, squeeze.amount));
+            const float fade = 1.0f - hoverPower * 0.85f;
+            if (!labelName.empty() && fade > 0.02f) paint.Text({labelX - 36.0f, kStripY + kTabBig * 0.5f + 2.5f, 72.0f, 8.0f}, name(labelName), 6.8f, Canvas::Fade(look.text, 0.9f * labelPower * fade));
+            if (!hoverName.empty()) {
+                const float width = std::min(paint.Width(name(hoverName), 6.8f) + 10.0f, 80.0f);
+                const Rect tip{std::clamp(hoverX - width * 0.5f, kEdge, kWidth - kEdge - width), kStripY + kTabBig * 0.5f + 1.5f, width, 10.0f};
+                paint.Box(tip, 5.0f, Canvas::Fade(kBlack, 0.7f * hoverPower));
+                paint.Text(tip, name(hoverName), 6.8f, Canvas::Fade(look.text, hoverPower));
             }
 
-            if (tabGlide.alpha > 0.01f) {
-                const float delta = targetY - tabGlide.y;
-                const float stretch = std::clamp(std::abs(delta) * 0.45f, 0.0f, 10.0f);
-                const Rect pill{kEdge, tabGlide.y - (delta < 0.0f ? stretch : 0.0f), kSideWidth, kTabHeight + stretch};
-                const float arrive = Arrival(std::max(chosenSlot, 0), Pace(), 0.26f);
-                Entrance entrance(paint, Smooth(arrive * 1.6f) * tabGlide.alpha, -(1.0f - OutBack(arrive, 1.6f)) * 12.0f, 0.0f);
-                paint.Glow(pill, 6.0f, 3.4f, Canvas::Fade(look.accent, 0.3f), 3);
-                GlossAccent(paint, pill, 6.0f, look.accent);
-                Shine(paint, pill, 0.0f);
+            if (!paged) return;
+            const int count = PageCount(strip.size(), static_cast<std::size_t>(perPage));
+            const Rect last{plate.x + 3.0f, kStripY - kArrow * 0.5f, kArrow, kArrow};
+            const Rect next{plate.Right() - 3.0f - kArrow, kStripY - kArrow * 0.5f, kArrow, kArrow};
+            const Rect areas[2] = {last, next};
+            const int ids[2] = {kTabsLast, kTabsNext};
+            for (int side = 0; side < 2; ++side) {
+                Squeeze squeeze(paint, ids[side], areas[side]);
+                paint.Box(areas[side], 6.0f, Lit(Canvas::Fade(kBlack, 0.35f), squeeze.amount));
+                Ripple(paint, ids[side], areas[side]);
+                paint.Chevron(areas[side].MidX(), areas[side].MidY(), 11.0f, side == 0 ? Way::Left : Way::Right, look.text);
+                const int step = side == 0 ? -1 : 1;
+                Listen(0, ids[side], areas[side], [step] { TurnTabs(step); }, count > 1 ? "More categories" : "");
             }
-
-            for (int i = 0; i < visible; ++i) {
-                const std::string name = tabs[static_cast<std::size_t>(tabPage * perPage + i)];
-                const Rect area = tabArea(i);
-                const float coverage = std::clamp(1.0f - std::abs(tabGlide.y - area.y) / kTabPitch, 0.0f, 1.0f) * tabGlide.alpha;
-                Entrance entrance = tabEntrance(paint, i);
-                Squeeze squeeze(paint, kTab + i, area);
-                Ripple(paint, kTab + i, area);
-                const float lift = Hover(kTab + i) * (1.0f - coverage);
-                if (lift > 0.01f) paint.Box({area.x + 1.6f, area.y + 4.0f, 2.0f, area.h - 8.0f}, 1.0f, Canvas::Fade(look.accent, lift));
-                paint.Text({area.x + 7.0f + 2.5f * lift, area.y, area.w - 14.0f, area.h}, Pages::Label(name), 8.8f, Canvas::Mix(look.text, look.onAccent, coverage), Align::Left);
-                Listen(0, kTab + i, area, [name] { OpenTop(name); });
-            }
-            if (perPage == kTabs) return;
-            const float y = kListY + static_cast<float>(perPage) * kTabPitch;
-            const float half = (kSideWidth - 3.0f) * 0.5f;
-            const Rect up{kEdge, y, half, kTabHeight};
-            const Rect down{kEdge + half + 3.0f, y, half, kTabHeight};
-            {
-                Squeeze squeeze(paint, kTabsLast, up);
-                Gloss(paint, up, 6.0f, Lit(look.row, squeeze.amount));
-                Ripple(paint, kTabsLast, up);
-                paint.Chevron(up.MidX(), up.MidY() - 1.0f, 13.0f, Way::Up, look.text);
-            }
-            {
-                Squeeze squeeze(paint, kTabsNext, down);
-                Gloss(paint, down, 6.0f, Lit(look.row, squeeze.amount));
-                Ripple(paint, kTabsNext, down);
-                paint.Chevron(down.MidX(), down.MidY() + 1.0f, 13.0f, Way::Down, look.text);
-            }
-            Listen(0, kTabsLast, up, [] { TurnTabs(-1); }, "More categories");
-            Listen(0, kTabsNext, down, [] { TurnTabs(1); }, "More categories");
         }
 
         float Reveal(int order, float& slide, float& rise, float& grow) {
@@ -647,11 +776,12 @@ namespace BloodedVR::HandMenu {
             const float pace = Pace();
             const float since = static_cast<float>(now - transitionStart);
             if (kind == 0) {
-                const float raw = (since - 0.026f * pace * static_cast<float>(order)) / (0.22f * pace);
-                const float spring = OutBack(raw, 1.9f);
-                slide = (1.0f - spring) * 11.0f * static_cast<float>(transitionWay);
-                grow = 0.94f + 0.06f * spring;
-                return Smooth(raw * 1.5f);
+                const float raw = (since - 0.034f * pace * static_cast<float>(order)) / (0.26f * pace);
+                const float spring = OutBack(raw, 2.1f);
+                slide = (1.0f - spring) * 10.0f * static_cast<float>(transitionWay);
+                rise = (1.0f - spring) * 7.0f;
+                grow = 0.9f + 0.1f * spring;
+                return Smooth(raw * 1.6f);
             }
             const float t = Smooth(since / (0.18f * pace));
             if (kind == 1) rise = (1.0f - OutCubic(since / (0.2f * pace))) * 12.0f * static_cast<float>(transitionWay);
@@ -681,35 +811,137 @@ namespace BloodedVR::HandMenu {
             float amount = 0.0f;
             float travel = 0.0f;
             float swing = 0.0f;
+            float since = 99.0f;
         };
 
         Switch Knob(const std::string& key, bool on) {
             auto found = switches.find(key);
             if (found == switches.end()) found = switches.emplace(key, std::pair{on, -10.0}).first;
             if (found->second.first != on) found->second = {on, now};
-            const float p = Animated() ? std::clamp(static_cast<float>(now - found->second.second) / 0.28f, 0.0f, 1.0f) : 1.0f;
-            const float colour = Smooth(p * 1.7f);
-            const float move = OutBack(p, 1.5f);
+            const float elapsed = static_cast<float>(now - found->second.second);
+            const float p = Animated() ? std::clamp(elapsed / 0.3f, 0.0f, 1.0f) : 1.0f;
+            const float colour = Smooth(p * 1.6f);
             Switch result;
             result.amount = on ? colour : 1.0f - colour;
-            result.travel = on ? move : 1.0f - move;
+            result.travel = on ? OutBack(p, 1.5f) : 1.0f - OutBack(p, 1.5f);
             result.swing = std::sin(p * kPi);
+            result.since = Animated() ? elapsed : 99.0f;
             return result;
         }
 
-        void PaintSwatch(Painter& paint, float x, float y, int theme) {
+        void PaintSwatch(Painter& paint, float x, float y, int theme, float radius) {
             const Palette::Look sample = Palette::Of(theme);
-            paint.Disc(x, y, 6.2f, look.dim);
-            paint.Disc(x, y, 5.4f, sample.back);
-            paint.Arc(x, y, 0.0f, 5.4f, -1.5708f, 1.5708f, sample.accent);
+            paint.Disc(x, y, radius + 0.8f, look.dim);
+            paint.Disc(x, y, radius, sample.back);
+            paint.Arc(x, y, 0.0f, radius, -1.5708f, 1.5708f, sample.accent);
         }
 
-        void PaintRow(Painter& paint, int slot, const Row& row, float base) {
-            const Rect area{kListX, kListY + static_cast<float>(slot) * kRowPitch, kListWidth, kRowHeight};
+        void PaintEmblem(Painter& paint, float x, float y, float radius, unsigned seed, float spin, const Colour& ink) {
+            const float turn = static_cast<float>(seed % 628) * 0.01f + spin;
+            const float width = radius * 0.2f;
+            switch ((seed >> 5) % 4) {
+                case 0:
+                    paint.Orbit(x, y, radius, radius * 0.42f, turn, width, ink);
+                    paint.Orbit(x, y, radius, radius * 0.42f, turn + kPi / 3.0f, width, ink);
+                    paint.Orbit(x, y, radius, radius * 0.42f, turn + kPi * 2.0f / 3.0f, width, ink);
+                    paint.Disc(x, y, radius * 0.2f, ink);
+                    break;
+                case 1:
+                    paint.Orbit(x, y, radius, radius * 0.55f, turn, width, ink);
+                    paint.Disc(x + std::cos(turn * 2.0f) * radius * 0.7f, y + std::sin(turn * 2.0f) * radius * 0.7f, radius * 0.17f, ink);
+                    paint.Disc(x, y, radius * 0.24f, ink);
+                    break;
+                case 2: {
+                    std::vector<std::array<float, 2>> outer;
+                    std::vector<std::array<float, 2>> inner;
+                    for (int i = 0; i < 6; ++i) {
+                        const float angle = turn + kPi / 3.0f * static_cast<float>(i);
+                        outer.push_back({x + std::cos(angle) * radius, y + std::sin(angle) * radius});
+                        inner.push_back({x + std::cos(angle) * radius * 0.76f, y + std::sin(angle) * radius * 0.76f});
+                    }
+                    for (int i = 0; i < 6; ++i) {
+                        const std::size_t next = static_cast<std::size_t>((i + 1) % 6);
+                        const std::size_t at = static_cast<std::size_t>(i);
+                        paint.Shape({outer[at], outer[next], inner[next], inner[at]}, ink);
+                    }
+                    paint.Disc(x, y, radius * 0.2f, ink);
+                    break;
+                }
+                default:
+                    paint.Orbit(x, y, radius * 0.95f, radius * 0.95f, 0.0f, width, ink, turn, turn + kPi * 1.5f);
+                    paint.Orbit(x, y, radius * 0.5f, radius * 0.5f, 0.0f, width, ink, -turn, -turn + kPi * 1.5f);
+                    paint.Disc(x, y, radius * 0.14f, ink);
+                    break;
+            }
+        }
+
+        void PaintArrow(Painter& paint, float x, float y, float size, const Colour& ink) {
+            paint.Line(x - size * 0.34f, y, x + size * 0.3f, y, size * 0.13f, ink);
+            paint.Chevron(x + size * 0.12f, y, size * 0.95f, Way::Right, ink);
+        }
+
+        void PaintStar(Painter& paint, int id, const Rect& area, Mod& mod, bool lit, float hot) {
+            const bool on = mod.favourite.load();
+            const float lift = Hover(id);
+            const float pop = Pressed(id);
+            const float radius = (on ? 4.9f : 4.5f) * (1.0f + 0.35f * std::max(pop, 0.0f) + 0.12f * lift);
+            const Colour mark = lit ? look.onAccent : look.accent;
+            if (on) {
+                paint.RadialGlow(area.MidX(), area.MidY(), 10.0f, Canvas::Fade(mark, 0.28f + 0.14f * lift), 10);
+                paint.Star(area.MidX(), area.MidY() + 0.3f, radius, true, mark);
+            } else {
+                paint.Star(area.MidX(), area.MidY() + 0.3f, radius, false, Canvas::Fade(lit ? look.onAccent : look.dim, 0.5f + 0.4f * std::max(lift, hot)));
+            }
+            Listen(0, id, area, [&mod] {
+                mod.favourite = !mod.favourite.load();
+                Config::MarkDirty();
+                Say(mod.favourite.load() ? "Added to favorites" : "Removed from favorites", 3.0);
+            });
+        }
+
+        std::string Fit(const Painter& paint, const std::string& text, float size, float width, int lines) {
+            std::vector<std::string> words;
+            std::string word;
+            for (const char c : text) {
+                if (c == ' ' || c == '\n') {
+                    if (!word.empty()) words.push_back(word);
+                    word.clear();
+                } else {
+                    word += c;
+                }
+            }
+            if (!word.empty()) words.push_back(word);
+            std::vector<std::string> rowsOut(1);
+            for (std::size_t i = 0; i < words.size(); ++i) {
+                const std::string joined = rowsOut.back().empty() ? words[i] : rowsOut.back() + " " + words[i];
+                if (!rowsOut.back().empty() && paint.Width(joined, size) > width) {
+                    if (static_cast<int>(rowsOut.size()) == lines) {
+                        std::string tail = rowsOut.back() + " " + words[i];
+                        while (!tail.empty() && paint.Width(tail + "\xE2\x80\xA6", size) > width) {
+                            const std::size_t cut = tail.find_last_of(' ');
+                            tail = cut == std::string::npos ? std::string() : tail.substr(0, cut);
+                        }
+                        rowsOut.back() = tail.empty() ? rowsOut.back() + "\xE2\x80\xA6" : tail + "\xE2\x80\xA6";
+                        break;
+                    }
+                    rowsOut.push_back(words[i]);
+                } else {
+                    rowsOut.back() = joined;
+                }
+            }
+            std::string result;
+            for (const std::string& line : rowsOut) result += (result.empty() ? "" : " ") + line;
+            return result;
+        }
+
+        void PaintCard(Painter& paint, int slot, const Row& row, float base) {
+            const int column = slot % kColumns;
+            const int line = slot / kColumns;
+            const Rect area{kEdge + static_cast<float>(column) * (kCardWidth + kCardGap), kGridY + static_cast<float>(line) * kCardPitch, kCardWidth, kCardHeight};
             float slide = 0.0f;
             float rise = 0.0f;
             float grow = 1.0f;
-            const float seen = Reveal(slot, slide, rise, grow);
+            const float seen = Reveal(column + line, slide, rise, grow);
             if (seen <= 0.0f) return;
             paint.alpha = base * seen;
             paint.shiftX = slide;
@@ -721,161 +953,334 @@ namespace BloodedVR::HandMenu {
             const bool link = !row.target.empty();
             const bool plain = !steps && !toggle && !link && !row.ask && !row.click;
             const std::string label = Clean(row);
-            const float middle = area.MidY();
-            float left = area.x + 9.0f;
+            const std::string key = category + "/" + label;
+            const Colour hot = Canvas::Mix(look.accent, tint, 0.4f);
+            const float radius = 8.0f;
 
             if (steps) {
-                Gloss(paint, area, 6.0f, look.row);
                 Setting* setting = row.setting;
-                const Rect less{area.Right() - 116.0f, area.y + 2.2f, 20.0f, area.h - 4.4f};
-                const Rect more{area.Right() - 22.2f, area.y + 2.2f, 20.0f, area.h - 4.4f};
-                paint.Text({left, area.y, less.x - left - 5.0f, area.h}, label, 9.2f, look.text, Align::Left);
+                const Rect less{area.x + 6.0f, area.Bottom() - 6.0f - 14.0f, 22.0f, 14.0f};
+                const Rect more{area.Right() - 6.0f - 22.0f, less.y, 22.0f, 14.0f};
+                const float lift = std::max(Hover(kLess + slot), Hover(kMore + slot)) * 0.5f;
+                paint.Gradient(area, radius, Canvas::Mix(look.row, kWhite, 0.03f), Canvas::Mix(look.panel, kBlack, 0.12f));
+                Rim(paint, area, radius, Canvas::Fade(look.accent, 0.14f + 0.3f * lift));
+                paint.Text({area.x + 8.0f, area.y + 4.0f, area.w - 16.0f, 11.0f}, label, 8.2f, look.text, Align::Left);
                 const int ids[2] = {kLess + slot, kMore + slot};
                 const Rect areas[2] = {less, more};
                 for (int side = 0; side < 2; ++side) {
                     Squeeze squeeze(paint, ids[side], areas[side]);
-                    Gloss(paint, areas[side], 5.0f, Lit(look.panel, squeeze.amount));
+                    paint.Box(areas[side], 5.0f, Lit(Canvas::Fade(kBlack, 0.35f), squeeze.amount));
                     Ripple(paint, ids[side], areas[side]);
-                    paint.Chevron(areas[side].MidX(), middle, 12.0f, side == 0 ? Way::Left : Way::Right, look.text);
+                    paint.Chevron(areas[side].MidX(), areas[side].MidY(), 10.0f, side == 0 ? Way::Left : Way::Right, look.text);
                     const int direction = side == 0 ? -1 : 1;
-                    Listen(0, ids[side], areas[side], [setting, direction] { setting->Step(direction); }, row.tooltip, true);
+                    Listen(0, ids[side], areas[side], [setting, direction] { setting->Step(direction); }, "", true);
                 }
                 const std::string value = setting->Text();
-                auto bump = bumps.find(label);
-                if (bump == bumps.end()) bump = bumps.emplace(label, std::pair{value, -10.0}).first;
+                auto bump = bumps.find(key);
+                if (bump == bumps.end()) bump = bumps.emplace(key, std::pair{value, -10.0}).first;
                 else if (bump->second.first != value) bump->second = {value, now};
-                const float since = Animated() ? static_cast<float>(now - bump->second.second) / 0.32f : 1.0f;
+                const float since = Animated() ? static_cast<float>(now - bump->second.second) / 0.34f : 1.0f;
                 const float pulse = since >= 0.0f && since < 1.0f ? std::sin(since * kPi) : 0.0f;
-                const Rect text{less.Right() + 3.0f, area.y, more.x - less.Right() - 6.0f, area.h};
-                Grow pop(paint, text, 1.0f + 0.22f * pulse);
-                paint.Text(text, value, 9.2f, Canvas::Mix(look.accent, look.text, pulse * 0.75f));
+                const Rect text{less.Right() + 3.0f, less.y, more.x - less.Right() - 6.0f, less.h};
+                if (pulse > 0.01f) paint.RadialGlow(text.MidX(), text.MidY(), 22.0f * pulse + 6.0f, Canvas::Fade(hot, 0.35f * pulse), 12);
+                Grow pop(paint, text, 1.0f + 0.2f * pulse);
+                paint.Text(text, value, 8.8f, Canvas::Mix(hot, look.text, 0.35f + 0.4f * (1.0f - pulse)), Align::Centre);
                 return;
             }
 
-            const float lift = Hover(kRow + slot);
-            const Switch knob = toggle ? Knob(label, row.active) : Switch{};
+            const Switch knob = toggle ? Knob(key, row.active) : Switch{};
+            const float lift = plain ? 0.0f : Hover(kRow + slot);
             Squeeze squeeze(paint, kRow + slot, area);
-            Colour fill = Canvas::Mix(look.row, look.accent, 0.2f * knob.amount);
-            if (plain) fill = Canvas::Fade(look.row, 0.5f);
-            if (!plain && lift > 0.02f) paint.Glow(area, 6.0f, 3.0f, Canvas::Fade(look.accent, 0.22f * lift), 3);
-            Gloss(paint, area, 6.0f, Lit(fill, squeeze.amount));
-            if (knob.amount > 0.02f) paint.Frame(area, 6.0f, 1.0f, Canvas::Fade(look.accent, 0.4f * knob.amount));
-            if (!plain) Ripple(paint, kRow + slot, area);
-            if (knob.amount > 0.6f) Shine(paint, area, static_cast<float>(slot) * 0.43f);
-            if (!plain && lift > 0.02f) paint.Box({area.x + 2.0f, area.y + 4.5f, 2.2f, area.h - 9.0f}, 1.1f, Canvas::Fade(look.accent, lift));
-            left += 2.5f * lift;
-            if (row.mod && row.mod->favourite.load()) {
-                paint.Star(left + 4.0f, middle + 0.3f, 4.6f, true, look.accent);
-                left += 13.0f;
+            const float lit = knob.amount;
+            const Colour onTop = Canvas::Mix(hot, kWhite, 0.16f);
+            const Colour onBottom = Canvas::Mix(hot, kBlack, 0.42f);
+            const Colour offTop = Canvas::Mix(Canvas::Mix(look.panel, look.row, 0.5f), tint, 0.07f + 0.1f * lift);
+            const Colour offBottom = Canvas::Mix(look.panel, kBlack, 0.3f);
+
+            if (lit > 0.02f) {
+                const float breath = Ambient() ? 0.5f + 0.5f * Wave(0.32, static_cast<double>(slot) * 0.17) : 0.5f;
+                paint.Glow(area, radius, 5.0f, Canvas::Fade(hot, (0.26f + 0.12f * breath) * lit), 3);
+            } else if (lift > 0.02f) {
+                paint.Glow(area, radius, 4.0f, Canvas::Fade(hot, 0.2f * lift), 3);
             }
-            float right = area.Right() - 8.0f;
+            const Colour top = Canvas::Mix(offTop, onTop, lit);
+            const Colour bottom = Canvas::Mix(offBottom, onBottom, lit);
+            paint.Gradient(area, radius, plain ? Canvas::Fade(top, 0.55f) : top, plain ? Canvas::Fade(bottom, 0.55f) : bottom);
+            if (!plain) {
+                paint.Box({area.x + radius, area.y + 0.7f, area.w - radius * 2.0f, 0.8f}, 0.4f, Canvas::Fade(kWhite, 0.06f + 0.16f * lit));
+                Rim(paint, area, radius, Canvas::Mix(Canvas::Fade(hot, 0.2f + 0.45f * lift), Canvas::Fade(kWhite, 0.5f), lit));
+                Ripple(paint, kRow + slot, area);
+            }
             if (toggle) {
-                const Rect track{right - 26.0f, middle - 6.4f, 26.0f, 12.8f};
-                if (knob.amount > 0.02f) paint.Glow(track, 6.4f, 3.0f, Canvas::Fade(look.accent, 0.34f * knob.amount), 3);
-                paint.Box(track, 6.4f, Canvas::Mix(Canvas::Mix(look.row, look.text, 0.28f), look.accent, knob.amount));
-                const float reach = std::clamp(knob.travel, -0.12f, 1.12f);
-                const float radius = 4.5f;
-                const float stretch = 2.6f * knob.swing;
-                const float squash = 1.0f - 0.1f * knob.swing;
-                const float centre = Mix(track.x + 6.4f, track.Right() - 6.4f, reach);
-                paint.Box({centre - radius - stretch * 0.5f, middle - radius * squash, radius * 2.0f + stretch, radius * 2.0f * squash}, radius * squash, Canvas::Mix(look.text, look.onAccent, knob.amount));
-                right = track.x - 6.0f;
+                if (knob.since < 0.6f) {
+                    const float t = knob.since / 0.6f;
+                    const Rect tile{area.x + 6.0f, area.y + (area.h - 22.0f) * 0.5f, 22.0f, 22.0f};
+                    const float burst = OutCubic(t);
+                    paint.RadialGlow(tile.MidX(), tile.MidY(), 8.0f + 58.0f * burst, Canvas::Fade(row.active ? kWhite : hot, 0.4f * (1.0f - t) * (1.0f - t)), 18);
+                    if (row.active) Sweep(paint, area, t * 1.2f, 0.34f);
+                }
+                if (lit > 0.9f) Sweep(paint, area, static_cast<float>(std::fmod(now + static_cast<double>(slot) * 0.53, 5.0)) / 0.8f, 0.16f);
+            }
+
+            const Colour ink = Canvas::Mix(look.text, look.onAccent, lit);
+            const Colour quiet = Canvas::Mix(look.dim, Canvas::Fade(look.onAccent, 0.78f), lit);
+            float left = area.x + 8.0f;
+            float right = area.Right() - 8.0f;
+
+            if (!plain) {
+                const Rect tile{area.x + 6.0f, area.y + (area.h - 22.0f) * 0.5f, 22.0f, 22.0f};
+                paint.Box(tile, 7.0f, Canvas::Mix(Canvas::Mix(Canvas::Fade(kBlack, 0.34f), hot, 0.1f + 0.14f * lift), Canvas::Fade(kWhite, 0.2f), lit));
                 const int theme = category == Pages::kThemes || category == kSearch ? Palette::Find(row.label) : -1;
                 if (theme >= 0) {
-                    PaintSwatch(paint, right - 6.0f, middle, theme);
-                    right -= 18.0f;
+                    PaintSwatch(paint, tile.MidX(), tile.MidY(), theme, 6.4f);
+                } else if (link || row.ask || (row.click && (!row.mod || row.fixed))) {
+                    if (row.ask) paint.Text(tile, "Aa", 8.4f, hot);
+                    else PaintArrow(paint, tile.MidX() + 0.4f + 1.6f * lift, tile.MidY(), 13.0f, Canvas::Mix(hot, look.onAccent, lit));
+                } else {
+                    float& phase = spin.try_emplace(key, 0.0f).first->second;
+                    phase += frameDelta * (0.12f + 1.1f * lit);
+                    PaintEmblem(paint, tile.MidX(), tile.MidY(), 7.2f, Hash(label), Animated() ? phase : 0.0f, Canvas::Mix(hot, look.onAccent, lit));
                 }
-            } else if (link) {
-                paint.Chevron(right - 4.0f + 3.0f * lift, middle, 11.0f, Way::Right, Canvas::Mix(look.dim, look.accent, lift));
-                right -= 14.0f;
-            } else if (row.ask) {
-                const Rect chip{right - 22.0f, middle - 6.0f, 22.0f, 12.0f};
-                paint.Box(chip, 4.0f, look.panel);
-                paint.Text(chip, "Abc", 6.6f, look.dim);
-                right = chip.x - 6.0f;
+                left = tile.Right() + 7.0f;
             }
-            paint.Text({left, area.y, right - left, area.h}, label, 9.2f, plain ? look.dim : look.text, Align::Left);
-            if (!plain) Listen(0, kRow + slot, area, [choice = row] { Choose(choice); }, row.tooltip, false, row.mod);
-            else if (!row.tooltip.empty()) Listen(0, kRow + slot, area, [] {}, row.tooltip);
+            if (row.mod) right -= 13.0f;
+            const Rect words{left, area.y, right - left, area.h};
+            const std::string note = row.tooltip;
+            if (plain) {
+                paint.Text(area.Inset(7.0f), label, 8.0f, look.dim, Align::Left, 2);
+            } else if (note.empty()) {
+                paint.Text({words.x, area.y + 4.0f, words.w, area.h - 8.0f}, label, 8.8f, ink, Align::Left, 2);
+            } else {
+                paint.Text({words.x, area.y + 4.5f, words.w, 10.5f}, label, 8.8f, ink, Align::Left);
+                const float room = area.Right() - 7.0f - words.x;
+                paint.Text({words.x, area.y + 16.0f, room, 15.0f}, Fit(paint, note, 6.3f, room - 1.0f, 2), 6.3f, quiet, Align::Left, 2);
+            }
+            if (!plain) Listen(0, kRow + slot, area, [choice = row] { Choose(choice); }, "", false, row.mod);
+            if (row.mod && !plain) PaintStar(paint, kStar + slot, {area.Right() - 17.0f, area.y + 2.0f, 15.0f, 15.0f}, *row.mod, lit > 0.5f, lift);
+            if (plain && !row.tooltip.empty()) Listen(0, kRow + slot, area, [] {}, row.tooltip);
+        }
+
+        void PaintHeading(Painter& paint) {
+            const bool back = CanReturn();
+            backShown = Animated() ? Approach(backShown, back ? 1.0f : 0.0f, 16.0f) : (back ? 1.0f : 0.0f);
+            const float titleX = kEdge + 26.0f * backShown;
+            const std::string title = category == kSearch ? (query.empty() ? "Search" : "Search: " + query) : Pages::Label(category);
+            const float since = Animated() ? static_cast<float>(now - titleStart) / (0.3f * Pace()) : 1.0f;
+            const float t = OutBack(since, 1.6f);
+            {
+                Entrance entrance(paint, Smooth(since * 1.5f), (1.0f - t) * 12.0f * static_cast<float>(titleWay), 0.0f);
+                paint.Text({titleX, kTitleY, 230.0f, 19.0f}, title, 16.5f, look.text, Align::Left);
+                const float width = std::min(paint.Width(title, 16.5f), 230.0f);
+                const float bar = (Animated() ? OutCubic(since * 1.2f) : 1.0f) * std::min(width, 40.0f);
+                paint.GradientH({titleX, kTitleY + 20.0f, bar, 1.6f}, 0.8f, Canvas::Fade(tint, 0.95f), Canvas::Fade(tint, 0.0f));
+            }
+            {
+                const float late = Animated() ? Smooth((static_cast<float>(now - titleStart) - 0.07f) / (0.28f * Pace())) : 1.0f;
+                Entrance entrance(paint, late, (1.0f - late) * 8.0f * static_cast<float>(titleWay), 0.0f);
+                const std::string sub = Subtitle(category);
+                if (category == kSearch && !rows.empty()) paint.Text({titleX, kTitleY + 23.0f, 250.0f, 9.0f}, std::to_string(rows.size()) + (rows.size() == 1 ? " result" : " results"), 7.2f, look.dim, Align::Left);
+                else paint.Text({titleX, kTitleY + 23.0f, 250.0f, 9.0f}, sub, 7.2f, look.dim, Align::Left);
+            }
+
+            if (backShown > 0.02f) {
+                const Rect area{kEdge, kTitleY + 1.0f, 20.0f, 20.0f};
+                Entrance entrance(paint, backShown, -(1.0f - backShown) * 8.0f, 0.0f);
+                Squeeze squeeze(paint, kBack, area);
+                paint.Box(area, 10.0f, Canvas::Mix(Canvas::Fade(kBlack, 0.4f), look.accent, squeeze.amount * 0.5f));
+                Rim(paint, area, 10.0f, Canvas::Fade(look.accent, 0.25f + 0.4f * squeeze.amount));
+                Ripple(paint, kBack, area);
+                paint.Chevron(area.MidX() - 1.0f, area.MidY(), 12.0f, Way::Left, look.text);
+                if (back) Listen(0, kBack, area, Return);
+            }
+
+            bool mods = false;
+            int running = 0;
+            for (const Row& row : rows) {
+                if (!row.mod) continue;
+                mods = true;
+                if (row.active) ++running;
+            }
+            if (!mods) return;
+            const float counted = Animated() ? Approach(runningShown, static_cast<float>(running), 12.0f) : static_cast<float>(running);
+            runningShown = counted;
+            const std::string text = std::to_string(running) + " on";
+            const float width = paint.Width(text, 7.4f) + 24.0f;
+            const Rect chip{kWidth - kEdge - width, kTitleY + 2.0f, width, 16.0f};
+            const float glow = std::clamp(counted, 0.0f, 1.0f);
+            if (glow > 0.02f) paint.Glow(chip, 8.0f, 3.0f, Canvas::Fade(tint, 0.26f * glow), 3);
+            paint.Box(chip, 8.0f, Canvas::Mix(Canvas::Fade(kBlack, 0.4f), tint, 0.5f * glow));
+            Rim(paint, chip, 8.0f, Canvas::Fade(tint, 0.2f + 0.5f * glow));
+            const float beat = Ambient() && running > 0 ? 0.6f + 0.4f * Wave(1.1) : 0.6f;
+            paint.Disc(chip.x + 8.5f, chip.MidY(), 2.0f + 0.5f * beat * glow, Canvas::Mix(look.dim, kWhite, glow));
+            paint.Text({chip.x + 14.0f, chip.y, chip.w - 17.0f, chip.h}, text, 7.4f, Canvas::Mix(look.dim, look.text, glow), Align::Left);
         }
 
         void PaintList(Painter& paint, float base) {
-            for (int i = 0; i < kRows; ++i) {
-                const std::size_t index = static_cast<std::size_t>(page * kRows + i);
+            for (int i = 0; i < kPerPage; ++i) {
+                const std::size_t index = static_cast<std::size_t>(page * kPerPage + i);
                 if (index >= rows.size()) break;
-                PaintRow(paint, i, rows[index], base);
+                PaintCard(paint, i, rows[index], base);
             }
             paint.alpha = base;
             paint.shiftX = 0.0f;
             paint.shiftY = 0.0f;
             if (!rows.empty()) return;
             const std::string empty = category != kSearch ? "Nothing here yet" : query.empty() ? "Type to search every mod and setting" : "Nothing matches \"" + query + "\"";
-            paint.Text({kListX, kListY, kListWidth, kRows * kRowPitch}, empty, 9.5f, look.dim, Align::Centre, 3);
+            const float cx = kWidth * 0.5f;
+            const float cy = kGridY + 36.0f;
+            const float bob = Ambient() ? 2.0f * Wave(0.4) : 0.0f;
+            paint.RadialGlow(cx, cy + bob, 34.0f, Canvas::Fade(tint, 0.2f), 16);
+            paint.Drop(cx, cy + bob, 22.0f, Canvas::Fade(tint, 0.85f));
+            paint.Text({kEdge + 20.0f, cy + 24.0f, kWidth - kEdge * 2.0f - 40.0f, 24.0f}, empty, 8.8f, look.dim, Align::Centre, 2);
         }
 
         void PaintFooter(Painter& paint) {
-            const int count = PageCount(rows.size(), kRows);
-            const Rect last{kWidth - kEdge - 76.0f, kFooterY, 22.0f, kFooterHeight};
-            const Rect next{kWidth - kEdge - 22.0f, kFooterY, 22.0f, kFooterHeight};
+            const int count = PageCount(rows.size(), kPerPage);
+            const Rect forward{kWidth - kEdge - 22.0f, kFooterY, 22.0f, kFooterHeight};
             const bool many = count > 1;
+            const float dotsWidth = many ? (count <= kDots ? static_cast<float>(count) * 9.0f + 6.0f : 46.0f) : 0.0f;
+            const Rect back{kWidth - kEdge - 44.0f - dotsWidth - 4.0f, kFooterY, 22.0f, kFooterHeight};
             const int ids[2] = {kPageLast, kPageNext};
-            const Rect areas[2] = {last, next};
-            for (int side = 0; side < 2; ++side) {
-                Squeeze squeeze(paint, ids[side], areas[side]);
-                Gloss(paint, areas[side], 6.0f, many ? Lit(look.row, squeeze.amount) : Canvas::Fade(look.row, 0.4f));
-                if (many) Ripple(paint, ids[side], areas[side]);
-                paint.Chevron(areas[side].MidX(), areas[side].MidY(), 12.0f, side == 0 ? Way::Left : Way::Right, many ? look.text : Canvas::Fade(look.dim, 0.6f));
-                const int step = side == 0 ? -1 : 1;
-                if (many) Listen(0, ids[side], areas[side], [step] { TurnPage(step); });
+            const Rect areas[2] = {back, forward};
+            if (many) {
+                for (int side = 0; side < 2; ++side) {
+                    Squeeze squeeze(paint, ids[side], areas[side]);
+                    paint.Box(areas[side], 8.0f, Lit(Canvas::Fade(kBlack, 0.38f), squeeze.amount));
+                    Rim(paint, areas[side], 8.0f, Canvas::Fade(look.accent, 0.2f + 0.4f * squeeze.amount));
+                    Ripple(paint, ids[side], areas[side]);
+                    paint.Chevron(areas[side].MidX(), areas[side].MidY(), 11.0f, side == 0 ? Way::Left : Way::Right, look.text);
+                    const int step = side == 0 ? -1 : 1;
+                    Listen(0, ids[side], areas[side], [step] { TurnPage(step); });
+                }
+                const float span = back.Right() + 2.0f;
+                if (count <= kDots) {
+                    float x = span + 3.0f;
+                    for (int i = 0; i < count; ++i) {
+                        const float on = Chosen(kDot + i, i == page);
+                        const float width = 3.6f + 6.0f * on;
+                        paint.Box({x, kFooterY + kFooterHeight * 0.5f - 1.8f, width, 3.6f}, 1.8f, Canvas::Mix(Canvas::Fade(look.dim, 0.5f), tint, on));
+                        x += width + 3.0f;
+                    }
+                } else {
+                    paint.Text({span, kFooterY, dotsWidth, kFooterHeight}, std::to_string(page + 1) + " / " + std::to_string(count), 7.8f, look.dim);
+                }
             }
-            paint.Text({last.Right() + 2.0f, kFooterY, next.x - last.Right() - 4.0f, kFooterHeight}, std::to_string(page + 1) + " / " + std::to_string(count), 8.4f, look.dim);
             std::string line = now < hintUntil ? hint : "";
             if (line.empty() && Online::Outdated()) line = "Update available: open the Blooded.AC Launcher and press Update";
-            paint.Text({kListX + 2.0f, kFooterY, last.x - kListX - 8.0f, kFooterHeight}, line, 7.6f, look.dim, Align::Left, 2);
+            const float fade = hint.empty() || now >= hintUntil ? 1.0f : Smooth(static_cast<float>(hintUntil - now) / 0.4f);
+            paint.Text({kEdge + 2.0f, kFooterY, (many ? back.x : kWidth - kEdge) - kEdge - 8.0f, kFooterHeight}, line, 7.2f, Canvas::Fade(look.dim, fade), Align::Left, 2);
         }
 
-        void PaintMotes(Painter& paint, float width, float height, int salt) {
-            if (!Ambient()) return;
-            constexpr int kMotes = 9;
-            for (int i = 0; i < kMotes; ++i) {
-                const float speed = 0.03f + 0.04f * Seed(i, salt + 1);
-                const float phase = Cycle(speed, Seed(i, salt + 2));
-                const float sway = std::sin(Cycle(0.08f + 0.1f * Seed(i, salt + 3), Seed(i, salt + 4)) * 2.0f * kPi) * 7.0f;
-                const float x = 12.0f + Seed(i, salt + 5) * (width - 24.0f) + sway;
-                const float y = height - 5.0f - phase * (height - 10.0f);
-                const float radius = 0.9f + Seed(i, salt + 6) * 1.6f;
-                const float fade = std::sin(phase * kPi);
-                paint.Arc(x, y, 0.0f, radius, 0.0f, kPi * 2.0f, Canvas::Fade(look.accent, 0.24f * fade * fade), 0.9f);
+        std::array<float, 2> Perimeter(const Rect& rect, float radius, float s) {
+            const float horizontal = rect.w - radius * 2.0f;
+            const float vertical = rect.h - radius * 2.0f;
+            const float arc = kPi * 0.5f * radius;
+            const float lengths[8] = {horizontal, arc, vertical, arc, horizontal, arc, vertical, arc};
+            float total = 0.0f;
+            for (const float length : lengths) total += length;
+            s = std::fmod(s, total);
+            int part = 0;
+            while (part < 7 && s > lengths[part]) s -= lengths[part++];
+            const float f = lengths[part] > 0.0f ? s / lengths[part] : 0.0f;
+            switch (part) {
+                case 0: return {rect.x + radius + horizontal * f, rect.y};
+                case 1: return {rect.Right() - radius + std::sin(f * kPi * 0.5f) * radius, rect.y + radius - std::cos(f * kPi * 0.5f) * radius};
+                case 2: return {rect.Right(), rect.y + radius + vertical * f};
+                case 3: return {rect.Right() - radius + std::cos(f * kPi * 0.5f) * radius, rect.Bottom() - radius + std::sin(f * kPi * 0.5f) * radius};
+                case 4: return {rect.Right() - radius - horizontal * f, rect.Bottom()};
+                case 5: return {rect.x + radius - std::sin(f * kPi * 0.5f) * radius, rect.Bottom() - radius + std::cos(f * kPi * 0.5f) * radius};
+                case 6: return {rect.x, rect.Bottom() - radius - vertical * f};
+                default: return {rect.x + radius - std::cos(f * kPi * 0.5f) * radius, rect.y + radius - std::sin(f * kPi * 0.5f) * radius};
+            }
+        }
+
+        void PaintSky(Painter& paint, const Rect& whole, int salt) {
+            const bool alive = Ambient();
+            const float t = alive ? static_cast<float>(std::fmod(now, 600.0)) : 0.0f;
+            const Rect clip = whole.Inset(1.5f);
+            const Colour far = Shifted(tint, 0.035f, 0.9f, 0.85f);
+            paint.RadialGlow(whole.w * (0.24f + 0.07f * std::sin(t * 0.11f)), whole.h * (0.3f + 0.1f * std::cos(t * 0.09f)), whole.w * 0.62f, Canvas::Fade(tint, 0.34f), clip, 20);
+            paint.RadialGlow(whole.w * (0.8f + 0.06f * std::cos(t * 0.1f)), whole.h * (0.72f + 0.1f * std::sin(t * 0.13f)), whole.w * 0.55f, Canvas::Fade(far, 0.3f), clip, 20);
+            paint.RadialGlow(whole.w * (0.55f + 0.1f * std::sin(t * 0.07f)), whole.h * 0.05f, whole.w * 0.36f, Canvas::Fade(Canvas::Mix(tint, kWhite, 0.25f), 0.1f), clip, 16);
+
+            if (salt == 0) {
+                const float cx = whole.w * 0.63f;
+                const float cy = whole.h * 0.66f;
+                const float turn = -0.32f;
+                for (int ring = 0; ring < 2; ++ring) {
+                    paint.Orbit(cx, cy, 118.0f + 14.0f * static_cast<float>(ring), 40.0f + 9.0f * static_cast<float>(ring), turn + 0.12f * static_cast<float>(ring), 0.7f, Canvas::Fade(look.text, 0.07f), 0.0f, 6.2831853f, 0.12f);
+                }
+                if (alive) {
+                    const float angle = t * 0.55f;
+                    for (int i = 0; i < 9; ++i) {
+                        const float a = angle - 0.07f * static_cast<float>(i);
+                        const float px = std::cos(a) * 118.0f;
+                        const float py = std::sin(a) * 40.0f;
+                        const float fade = 1.0f - static_cast<float>(i) / 9.0f;
+                        paint.Arc(cx + px * std::cos(turn) - py * std::sin(turn), cy + px * std::sin(turn) + py * std::cos(turn), 0.0f, 0.5f + 1.1f * fade, 0.0f, kPi * 2.0f, Canvas::Fade(Canvas::Mix(tint, kWhite, 0.55f), 0.7f * fade), 1.1f);
+                    }
+                    const float px = std::cos(angle) * 118.0f;
+                    const float py = std::sin(angle) * 40.0f;
+                    const float hx = cx + px * std::cos(turn) - py * std::sin(turn);
+                    const float hy = cy + px * std::sin(turn) + py * std::cos(turn);
+                    paint.RadialGlow(hx, hy, 11.0f, Canvas::Fade(Canvas::Mix(tint, kWhite, 0.5f), 0.55f), clip, 12);
+                }
+            }
+
+            constexpr int kStars = 30;
+            for (int i = 0; i < kStars; ++i) {
+                const float x = 8.0f + Seed(i, salt + 11) * (whole.w - 16.0f);
+                const float y = 6.0f + Seed(i, salt + 12) * (whole.h - 12.0f);
+                const float twinkle = alive ? 0.5f + 0.5f * std::sin(t * (0.6f + 1.6f * Seed(i, salt + 13)) + Seed(i, salt + 14) * 6.28f) : 0.6f;
+                const float strength = (0.2f + 0.55f * Seed(i, salt + 15)) * (0.35f + 0.65f * twinkle);
+                const Colour colour = Canvas::Fade(Canvas::Mix(kWhite, tint, 0.3f * Seed(i, salt + 16)), strength);
+                if (i % 5 == 0) paint.Sparkle(x, y, 1.2f + 1.5f * twinkle * Seed(i, salt + 17), colour);
+                else paint.Arc(x, y, 0.0f, 0.5f + 0.5f * Seed(i, salt + 18), 0.0f, kPi * 2.0f, colour, 1.6f);
             }
         }
 
         void PaintShell(Painter& paint, float width, float height, int salt) {
             const Rect whole{0.0f, 0.0f, width, height};
-            paint.Gradient(whole, 14.0f, Canvas::Mix(look.back, look.accent, 0.1f), Canvas::Mix(look.back, {0.0f, 0.0f, 0.0f, 1.0f}, Canvas::Brightness(look.back) > 0.5f ? 0.05f : 0.22f));
-            PaintMotes(paint, width, height, salt);
+            paint.Gradient(whole, kCorner, Canvas::Mix(look.back, tint, 0.09f), Canvas::Mix(look.back, kBlack, Canvas::Brightness(look.back) > 0.5f ? 0.05f : 0.32f));
+            PaintSky(paint, whole, salt);
+
+            const float wash = static_cast<float>(now - washAt) / 0.9f;
+            if (Animated() && wash >= 0.0f && wash < 1.0f) {
+                const float x = tabCentre.count(activeTab) ? tabCentre[activeTab] : width * 0.5f;
+                paint.RadialGlow(x, kStripY, 30.0f + 320.0f * OutCubic(wash), Canvas::Fade(Canvas::Mix(tint, kWhite, 0.2f), 0.34f * (1.0f - wash)), whole.Inset(1.5f), 22);
+            }
+
             const float breath = Ambient() ? 0.5f + 0.1f * Wave(0.3) : 0.55f;
-            paint.Frame(whole, 14.0f, 1.3f, Canvas::Fade(look.accent, breath));
-            if (Ambient()) paint.Frame(whole.Inset(1.3f), 12.7f, 2.4f, Canvas::Fade(look.accent, 0.07f + 0.04f * Wave(0.3, 0.25)));
+            paint.Frame(whole, kCorner, 1.3f, Canvas::Fade(tint, breath));
+            if (Ambient()) {
+                paint.Frame(whole.Inset(1.3f), kCorner - 1.3f, 2.6f, Canvas::Fade(tint, 0.07f + 0.04f * Wave(0.3, 0.25)));
+                const float head = static_cast<float>(std::fmod(now, 600.0)) * 62.0f + static_cast<float>(salt) * 90.0f;
+                for (int i = 0; i < 14; ++i) {
+                    const auto point = Perimeter(whole.Inset(0.65f), kCorner - 0.65f, head - 4.2f * static_cast<float>(i) + 4.0f * (width + height));
+                    const float fade = 1.0f - static_cast<float>(i) / 14.0f;
+                    paint.Arc(point[0], point[1], 0.0f, 0.9f + 0.9f * fade, 0.0f, kPi * 2.0f, Canvas::Fade(Canvas::Mix(tint, kWhite, 0.6f), 0.85f * fade * fade), 1.1f);
+                }
+                const auto lead = Perimeter(whole.Inset(0.65f), kCorner - 0.65f, head + 4.0f * (width + height));
+                paint.RadialGlow(lead[0], lead[1], 12.0f, Canvas::Fade(tint, 0.5f), whole.Inset(1.0f), 12);
+            }
         }
 
         void PaintRule(Painter& paint) {
-            const Rect rule{kEdge, kHeader - 1.0f, kWidth - kEdge * 2.0f, 0.8f};
-            paint.Box(rule, 0.0f, Canvas::Fade(look.dim, 0.35f));
             if (!Ambient()) return;
-            constexpr float kPeriod = 5.0f;
-            constexpr float kSweep = 1.1f;
-            const float t = static_cast<float>(std::fmod(now, static_cast<double>(kPeriod))) / kSweep;
+            const Rect rule{kEdge + 4.0f, kStripY + 17.0f + 1.0f, kWidth - kEdge * 2.0f - 8.0f, 0.0f};
+            constexpr float kPeriod = 5.5f;
+            constexpr float kSweep = 1.2f;
+            const float t = static_cast<float>(std::fmod(now + 1.0, static_cast<double>(kPeriod))) / kSweep;
             if (t < 0.0f || t >= 1.0f) return;
             const float centre = rule.x - 20.0f + (rule.w + 40.0f) * OutCubic(t);
-            constexpr int kSlices = 14;
-            constexpr float kSlice = 3.4f;
+            constexpr int kSlices = 12;
+            constexpr float kSlice = 3.6f;
             for (int i = 0; i < kSlices; ++i) {
                 const float u = (static_cast<float>(i) - (kSlices - 1) * 0.5f) / (kSlices * 0.5f);
                 const float x0 = std::max(centre + (static_cast<float>(i) - kSlices * 0.5f) * kSlice, rule.x);
                 const float x1 = std::min(centre + (static_cast<float>(i) + 1.0f - kSlices * 0.5f) * kSlice, rule.Right());
                 if (x1 <= x0) continue;
-                const float strength = (1.0f - std::abs(u)) * (1.0f - t * 0.5f) * 0.9f;
-                paint.Box({x0, rule.y - 0.3f, x1 - x0, rule.h + 0.6f}, 0.0f, Canvas::Fade(look.accent, strength));
+                paint.Box({x0, rule.y, x1 - x0, 0.8f}, 0.0f, Canvas::Fade(tint, (1.0f - std::abs(u)) * (1.0f - t * 0.5f) * 0.75f));
             }
         }
 
@@ -890,8 +1295,9 @@ namespace BloodedVR::HandMenu {
             paint.alpha = base;
             PaintShell(paint, kWidth, kHeight, 0);
             PaintRule(paint);
-            PaintHeader(paint);
+            PaintTopBar(paint);
             PaintTabs(paint);
+            PaintHeading(paint);
             PaintList(paint, base);
             PaintFooter(paint);
         }
@@ -982,9 +1388,9 @@ namespace BloodedVR::HandMenu {
                 x += width + kKeyGap;
                 return area;
             };
-            Key(paint, kShift, place(44.0f), caps == Caps::Locked ? "CAPS" : "Shift", caps != Caps::Off, [] { caps = caps == Caps::Off ? Caps::Once : caps == Caps::Once ? Caps::Locked : Caps::Off; });
-            Key(paint, kSpace, place(132.0f), "Space", false, [] { PressKey(" "); });
-            const Rect erase = place(36.0f);
+            Key(paint, kShift, place(54.0f), caps == Caps::Locked ? "CAPS" : "Shift", caps != Caps::Off, [] { caps = caps == Caps::Off ? Caps::Once : caps == Caps::Once ? Caps::Locked : Caps::Off; });
+            Key(paint, kSpace, place(150.0f), "Space", false, [] { PressKey(" "); });
+            const Rect erase = place(44.0f);
             Key(paint, kErase, erase, "", false,
                 [] {
                     if (typed.empty()) return;
@@ -994,8 +1400,8 @@ namespace BloodedVR::HandMenu {
                 },
                 true);
             paint.Erase(erase.MidX(), erase.MidY(), 17.0f, look.text, look.row);
-            Key(paint, kCancel, place(50.0f), "Cancel", false, [] { TypingEnded(false); });
-            Key(paint, kDone, place(50.0f), "Done", true, [] { TypingEnded(true); });
+            Key(paint, kCancel, place(58.0f), "Cancel", false, [] { TypingEnded(false); });
+            Key(paint, kDone, place(58.0f), "Done", true, [] { TypingEnded(true); });
         }
 
         Vector3 FrontOf(float distance, Quaternion& rotation) {
@@ -1066,7 +1472,9 @@ namespace BloodedVR::HandMenu {
             hover.clear();
             hoverWant.clear();
             hovered[0] = hovered[1] = -1;
-            tabGlide = {};
+            tabGrow.clear();
+            tabCentre.clear();
+            activeTab.clear();
             for (auto& board : boards) board.reset();
             for (auto& pointer : pointers) pointer.reset();
             anchor.reset();
@@ -1152,7 +1560,10 @@ namespace BloodedVR::HandMenu {
                 hover.clear();
                 hoverWant.clear();
                 hovered[0] = hovered[1] = -1;
-                tabGlide.placed = false;
+                tabGrow.clear();
+                washAt = now;
+                if (!tintPlaced) hint.clear();
+                if (std::none_of(strip.begin(), strip.end(), [](const Tab& tab) { return tab.glyph == Glyph::Star; })) Say("Press the star on a mod to favorite it", 7.0);
                 openedAt = now;
                 titleStart = now;
                 Sound::MenuOpened();
@@ -1330,6 +1741,13 @@ namespace BloodedVR::HandMenu {
         StepPhase();
         if (phase == Phase::Closed) return;
         look = Palette::Current();
+        {
+            const std::string top = Pages::Top(category);
+            const auto at = std::find_if(strip.begin(), strip.end(), [&](const Tab& tab) { return tab.name == top; });
+            const Colour want = TintFor(at == strip.end() ? 0 : static_cast<int>(at - strip.begin()));
+            tint = !tintPlaced || !Animated() ? want : Canvas::Mix(tint, want, 1.0f - std::exp(-4.5f * frameDelta));
+            tintPlaced = true;
+        }
         StepHover();
         for (auto& pointer : pointers) pointer->SetColour({look.accent[0], look.accent[1], look.accent[2]});
         pointers[1]->SetActive(floating);
