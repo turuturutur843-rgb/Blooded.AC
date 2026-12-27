@@ -131,7 +131,7 @@ namespace BloodedVR::Game {
 
     bool HasMethod(const char* type, const char* name, int parameters);
     bool HasField(const char* type, const char* name);
-    bool EnableDevMode();
+    bool SetDevMode(bool enabled);
     Il2CppObject* SpawnItem(const std::string& path, Vector3 position, Quaternion rotation);
     void PlayEffect(int id, Vector3 position, Quaternion rotation);
     void PlaySound(int id, Vector3 position);

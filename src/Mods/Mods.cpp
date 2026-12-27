@@ -606,12 +606,15 @@ namespace BloodedVR::Mods {
         AddButton(Category::kPowers, "Hollow Purple", "Red and blue balls merge into a purple ball that shoots forward", HollowPurple::Cast)
                 .supported = HollowPurple::Supported;
         AddButton(Category::kSelf, "Give Self Money", "Adds 999999 to your own money", [] { AddMoney(999999); });
-        AddButton(Category::kSelf, "Dev Mode", "Turns on the developer flag for your account", [] {
-            Runtime::Post([] {
-                if (Game::EnableDevMode()) Runtime::Notify("Dev Mode", "Developer mode enabled");
-                else Runtime::Notify("Dev Mode", "Not in this game version");
-            });
-        });
+        AddToggle(Category::kSelf, "Dev Mode", "Enables the developer flag, watch developer menus and vending machine developer items",
+                  [] { Game::SetDevMode(true); },
+                  [] {
+                      Runtime::Post([] {
+                          if (Game::SetDevMode(true)) Runtime::Notify("Dev Mode", "Developer mode enabled");
+                          else Runtime::Notify("Dev Mode", "Developer mode could not be enabled in this game version");
+                      });
+                  },
+                  [] { Runtime::Post([] { Game::SetDevMode(false); }); });
         AddButton(Category::kMonsters, "Kill All Monsters", "Kills every monster on the map", KillMonsters);
         AddToggle(Category::kMonsters, "Rainbow Monsters", "Cycles the color of every monster", RainbowMonsters);
         AddToggle(Category::kFun, "Hand Effects", "Hold right grip to play the picked effect", HandEffects);
