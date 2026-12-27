@@ -24,6 +24,9 @@
 #include "HollowPurple.hpp"
 #include "ItemMods.hpp"
 #include "Monsters.hpp"
+#include "Missiles.hpp"
+#include "Music.hpp"
+#include "RockPrinter.hpp"
 #include "NameList.hpp"
 #include "Plugins.hpp"
 #include "QuickWheel.hpp"
@@ -161,10 +164,13 @@ namespace {
         SpawnGuard::Tick();
         Domain::Tick();
         Wings::Tick();
+        Music::Tick();
         Room::Tick();
         Builder::Tick();
         BlackHole::Tick();
         AirStrike::Tick();
+        Missiles::Tick();
+        RockPrinter::Tick();
         BurgerBot::Tick();
         Loot::Tick();
         Kits::Tick();
