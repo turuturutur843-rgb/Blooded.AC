@@ -8,6 +8,7 @@
 
 namespace BloodedVR::Net {
     std::string Post(const Address& address, const std::string& path, const std::string& body);
+    std::string Post(const Address& address, const std::string& path, const std::string& body, const std::string& headers);
 
     class Link {
     public:

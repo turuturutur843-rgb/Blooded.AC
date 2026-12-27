@@ -17,6 +17,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -709,6 +710,51 @@ namespace BloodedVR {
                 board = {name, std::make_shared<Track>(samples), 0.0, Runtime::Now()};
             }
             EnsureOutput();
+        }
+
+        void PlayAudio(const std::string& name, const std::string& encoded) {
+            if (encoded.empty() || encoded.size() > (8 << 20)) return;
+            std::error_code error;
+            std::filesystem::create_directories(Folder(), error);
+            if (error) return;
+            static std::atomic<unsigned long long> serial{0};
+            const std::filesystem::path path = Folder() / ("bloodbot-" + std::to_string(getpid()) + "-" + std::to_string(serial++) + ".mp3");
+            const int file = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+            if (file < 0) return;
+            std::size_t written = 0;
+            while (written < encoded.size()) {
+                const ssize_t count = write(file, encoded.data() + written, encoded.size() - written);
+                if (count <= 0) break;
+                written += static_cast<std::size_t>(count);
+            }
+            close(file);
+            if (written != encoded.size()) {
+                unlink(path.c_str());
+                return;
+            }
+            Stop();
+            int ticket = 0;
+            {
+                std::scoped_lock guard(lock);
+                ticket = request;
+                board.name = name;
+            }
+            auto samples = std::make_shared<Track>();
+            std::thread([name, path, ticket, samples, keep = samples] {
+                static_cast<void>(keep);
+                Decode(path, samples);
+                unlink(path.c_str());
+                samples->Finish();
+                const bool usable = samples->Size() > 0;
+                if (usable) EnsureOutput();
+                {
+                    std::scoped_lock guard(lock);
+                    if (ticket != request) return;
+                    board = usable ? Board{name, samples, 0.0, Runtime::Now()} : Board{};
+                }
+                if (!usable) Runtime::Notify("Sound Board", "Could not decode the Fish Audio response");
+                else if (Options::boardMic.On()) WarnIfUnheard(ticket);
+            }).detach();
         }
 
         void Reload() {

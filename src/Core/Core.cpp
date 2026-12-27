@@ -295,13 +295,13 @@ namespace BloodedVR {
         Setting& inventionStashable = Toggle("Inventions", "invention_stashable", "Spawn Inventions As Stashable", false);
         Setting& showMyCrown = Toggle("", "show_my_crown", "See My Crown", true);
 
-        Setting& botVoice = Toggle("Burger Bot", "bot_voice", "Bot Answers Out Loud", true);
-        Setting& botHearMe = Toggle("Burger Bot", "bot_hear_me", "Bot Listens To You Too", true);
-        Setting& botTeleport = Toggle("Burger Bot", "bot_teleport", "Bot Can Teleport You", true);
-        Setting& botMonsters = Toggle("Burger Bot", "bot_monsters", "Bot Can Spawn Monsters", false);
-        Setting& botBeef = Toggle("Burger Bot", "bot_beef", "Bot Hates Blue Star", true);
-        Setting& botMost = Integer("Burger Bot", "bot_most", "Most Items For Others", 5, 1, 250);
-        Setting& botWait = Integer("Burger Bot", "bot_wait", "Seconds Between Requests", 3, 0, 30);
+        Setting& botVoice = Toggle("Blood Bot", "bot_voice", "Bot Answers Out Loud", true);
+        Setting& botHearMe = Toggle("Blood Bot", "bot_hear_me", "Bot Listens To You Too", true);
+        Setting& botTeleport = Toggle("Blood Bot", "bot_teleport", "Bot Can Teleport You", true);
+        Setting& botMonsters = Toggle("Blood Bot", "bot_monsters", "Bot Can Spawn Monsters", false);
+        Setting& botBeef = Toggle("Blood Bot", "bot_beef", "Bot Hates Blue Star", true);
+        Setting& botMost = Integer("Blood Bot", "bot_most", "Most Items For Others", 5, 1, 250);
+        Setting& botWait = Integer("Blood Bot", "bot_wait", "Seconds Between Requests", 3, 0, 30);
 
         Setting& layout = Choice("Laser Panel", "panel_layout", "Layout", 0, {"Tabs", "Sidebar"});
         Setting& buttonsPerPage = Integer("Laser Panel", "per_page", "Buttons Per Page", 8, 4, 10);

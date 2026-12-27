@@ -650,7 +650,7 @@ namespace BloodedVR::BotBrain {
         }
         for (List& choices : spoken) if (Contains(choices, "bot")) choices.push_back("boat");
         const bool heard = !spoken.empty();
-        called = heard ? std::move(spoken) : std::vector<List>{{"burger"}, {"bot", "boat"}};
+        called = heard ? std::move(spoken) : std::vector<List>{{"blood"}, {"bot", "boat"}};
         return heard;
     }
 
@@ -800,7 +800,7 @@ namespace BloodedVR::BotBrain {
         const Turn all = ReadTurn(said);
         if (all.way < 0) return {};
         const bool off = all.sure && all.way == kTurnOff;
-        if (all.rest.empty()) return off && level == Level::Named ? std::vector<Request>{{Wish::Switch, "Burger Bot", kTurnOff}} : std::vector<Request>{};
+        if (all.rest.empty()) return off && level == Level::Named ? std::vector<Request>{{Wish::Switch, "Blood Bot", kTurnOff}} : std::vector<Request>{};
         if (off && std::all_of(all.rest.begin(), all.rest.end(), [](const std::string& word) { return word == "everything" || word == "all"; })) return {{Wish::Switch, kEveryone, kTurnOff}};
         if (const Control* exact = Match(all.rest, kExact)) return {{Wish::Switch, exact->name, all.way}};
 
