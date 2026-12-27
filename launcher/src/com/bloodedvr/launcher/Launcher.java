@@ -193,6 +193,19 @@ final class Launcher {
         });
     }
 
+    void listenCatalogSound(String id, Consumer<File> ready) {
+        start(() -> {
+            CatalogSound sound = findCatalogSound(id);
+            if (sound == null) throw new IOException("Refresh the Sounds tab and choose a catalog sound");
+            File folder = new File(context.getCacheDir(), "sound-preview");
+            Files.clear(folder);
+            note("Downloading preview: " + sound.name);
+            File audio = sound.download(folder, total -> progress((int) Math.min(99, total * 100 / Math.max(sound.size, 1))));
+            progress(-1);
+            ready.accept(audio);
+        });
+    }
+
     void downloadCatalogSound(String id) {
         start(() -> {
             if (!root.ready() || game == null) check();
