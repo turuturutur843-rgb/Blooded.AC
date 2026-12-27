@@ -179,6 +179,8 @@ namespace BloodedVR::Category {
             {kPowers, "Power"},
             {kFun, "Wings"},
             {kEmotes, "Emotes"},
+            {kMusic, "Music"},
+            {kRock, "Rock Printer"},
             {kExperimental, "Experimental"},
     };
 }
