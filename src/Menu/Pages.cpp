@@ -219,16 +219,16 @@ namespace BloodedVR::Pages {
         }
 
         std::vector<Row> BurgerBotRows() {
-            std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kBurgerBot; });
+            std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kBloodBot; });
             const std::string name = Config::BotName();
             for (Row& row : rows) {
                 if (row.mod->name == "Voice Control" && row.mod->available.load()) row.tooltip = "Say \"" + name + ", turn on Noclip\" to switch mods. Listens only to you, also without " + name;
-                if (row.mod->name != Category::kBurgerBot) continue;
+                if (row.mod->name != Category::kBloodBot) continue;
                 row.label = row.mod->available.load() ? name : name + " (N/A)";
                 if (row.mod->available.load()) row.tooltip = "Say \"" + name + ", spawn a banana\" or \"" + name + ", TP to me\"";
             }
             rows.push_back(AskRow("Change Bot Name", "Type any name, the bot answers to it and says it", {"Bot name", name, Config::SetBotName}));
-            if (name != Category::kBurgerBot) rows.push_back(ActionRow("Reset Bot Name", "Back to Burger Bot", [] { Config::SetBotName(""); }));
+            if (name != Category::kBloodBot) rows.push_back(ActionRow("Reset Bot Name", "Back to Burger Bot", [] { Config::SetBotName(""); }));
             rows.push_back(ActionRow("Status: " + BurgerBot::Status(), "What the bot is doing", {}));
             const std::string wake = BurgerBot::WakeWords();
             if (!wake.empty()) rows.push_back(ActionRow("Answers To: " + wake, "The words the bot listens for, say its name like this if it misses you", {}));
@@ -324,7 +324,7 @@ namespace BloodedVR::Pages {
         }
 
         bool IsPage(const std::string& name) {
-            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kBurgerBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom}) {
+            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom}) {
                 if (name == page) return true;
             }
             return false;
@@ -399,7 +399,7 @@ namespace BloodedVR::Pages {
             if (category == Category::kInventions) return InventionRows();
             if (category == Category::kPlugins) return PluginRows();
             if (category == Category::kRoom) return RoomRows();
-            if (category == Category::kBurgerBot) return BurgerBotRows();
+            if (category == Category::kBloodBot) return BurgerBotRows();
             if (category == Category::kSoundBoard) return SoundRows();
             if (category == kConfig) return ConfigRows();
             if (category == kCredits) return CreditRows();
@@ -436,8 +436,8 @@ namespace BloodedVR::Pages {
     }
 
     std::string Label(const std::string& category) {
-        if (category == Category::kBurgerBot) return Config::BotName();
-        return category == Category::kBurgerBot + kSuffix ? Config::BotName() + kSuffix : category;
+        if (category == Category::kBloodBot) return Config::BotName();
+        return category == Category::kBloodBot + kSuffix ? Config::BotName() + kSuffix : category;
     }
 
     std::vector<Row> Search(const std::string& query) {
