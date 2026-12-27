@@ -56,7 +56,6 @@ header span { color: var(--quiet); font-size: 16px; }
 .screen-head p { color: var(--quiet); font-size: 14px; }
 .catalog { flex: 1; min-height: 100px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; padding-right: 4px; }
 .catalog-card { min-width: 0; display: flex; flex-direction: column; gap: 7px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: rgba(11,13,24,.55); }
-.catalog-thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: rgba(255,255,255,.05); }
 .catalog-card h3 { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
 .catalog-card p { color: var(--quiet); font-size: 13px; overflow-wrap: anywhere; }
 .catalog-card button { min-height: 40px; margin-top: auto; }
@@ -167,7 +166,6 @@ let activeTab = 'overview';
 let renderedInventions = '';
 let renderedSounds = '';
 let allCatalogSounds = [];
-let previewingSoundId = '';
 let soundLimit = 80;
 
 function activateTab(tab) {
@@ -178,19 +176,9 @@ function activateTab(tab) {
     if (tab === 'catalog-sounds') window.Native?.catalogSounds();
 }
 
-function card(title, description, meta, buttonText, onClick, imported, thumbnailUrl) {
+function card(title, description, meta, buttonText, onClick, imported) {
     const item = document.createElement('article');
     item.className = 'catalog-card';
-    if (thumbnailUrl) {
-        const image = document.createElement('img');
-        image.className = 'catalog-thumb';
-        image.alt = title;
-        image.loading = 'lazy';
-        image.referrerPolicy = 'no-referrer';
-        image.src = thumbnailUrl;
-        image.onerror = () => image.remove();
-        item.append(image);
-    }
     const heading = document.createElement('h3');
     heading.textContent = title;
     const detail = document.createElement('p');
@@ -215,7 +203,7 @@ function renderInventions(state) {
     list.replaceChildren();
     for (const project of entries) {
         const meta = [project.kind, project.owner, project.tags, project.contentBytes ? (project.contentBytes / 1024).toFixed(1) + ' KB' : ''].filter(Boolean).join(' · ');
-        list.append(card(project.title, project.description, meta, project.downloaded ? 'Downloaded' : 'Download to unityitems', () => window.Native?.downloadInvention(project.id), project.downloaded, project.thumbnailUrl));
+        list.append(card(project.title, project.description, meta, project.downloaded ? 'Downloaded' : 'Download to unityitems', () => window.Native?.downloadInvention(project.id), project.downloaded));
     }
     if (!entries.length) {
         const empty = document.createElement('article'); empty.className = 'catalog-card';
@@ -227,35 +215,19 @@ function renderInventions(state) {
 }
 
 function renderSounds(state) {
-    if (typeof state.previewingSoundId !== 'undefined') previewingSoundId = state.previewingSoundId;
     const entries = Array.isArray(state.catalogSounds) ? state.catalogSounds : [];
     allCatalogSounds = entries;
     const search = find('sound-search').value.trim().toLowerCase();
     const filtered = entries.filter(sound => !search || sound.name.toLowerCase().includes(search) || sound.id.toLowerCase().includes(search));
     const visible = filtered.slice(0, soundLimit);
-    const signature = JSON.stringify([visible, state.catalogSoundsLoaded, state.busy, previewingSoundId, filtered.length]);
+    const signature = JSON.stringify([visible, state.catalogSoundsLoaded, state.busy, filtered.length]);
     if (signature === renderedSounds) return;
     renderedSounds = signature;
     const list = find('catalog-sound-list');
     list.replaceChildren();
     for (const sound of visible) {
         const meta = Math.max(1, Math.round(sound.size / 1024)) + ' KB';
-        const item = document.createElement('article');
-        item.className = 'catalog-card';
-        const heading = document.createElement('h3'); heading.textContent = sound.name;
-        const detail = document.createElement('p'); detail.textContent = meta;
-        const preview = document.createElement('button');
-        const active = previewingSoundId === sound.id;
-        preview.textContent = active ? 'Stop preview' : 'Listen';
-        preview.disabled = !!state.busy;
-        preview.onclick = () => active ? window.Native?.stopPreview() : window.Native?.previewSound(sound.id);
-        const add = document.createElement('button');
-        add.textContent = sound.imported ? 'Added to Sound Board' : 'Add to Sound Board';
-        add.disabled = !!sound.imported || !!window.currentBusy;
-        if (sound.imported) add.classList.add('imported');
-        add.onclick = () => window.Native?.downloadSound(sound.id);
-        item.append(heading, detail, preview, add);
-        list.append(item);
+        list.append(card(sound.name, '', meta, sound.imported ? 'Added to Sound Board' : 'Add to Sound Board', () => window.Native?.downloadSound(sound.id), sound.imported));
     }
     if (!entries.length) {
         const empty = document.createElement('article'); empty.className = 'catalog-card';
@@ -309,8 +281,8 @@ for (const tab of document.querySelectorAll('[data-tab]')) tab.onclick = () => a
 find('refresh-inventions').onclick = () => window.Native?.inventions();
 find('more-inventions').onclick = () => window.Native?.moreInventions();
 find('refresh-catalog-sounds').onclick = () => { soundLimit = 80; renderedSounds = ''; window.Native?.catalogSounds(); };
-find('more-catalog-sounds').onclick = () => { soundLimit += 80; renderedSounds = ''; renderSounds({ catalogSounds: allCatalogSounds, catalogSoundsLoaded: true, busy: !!window.currentBusy, previewingSoundId }); };
-find('sound-search').oninput = () => { soundLimit = 80; renderedSounds = ''; renderSounds({ catalogSounds: allCatalogSounds, catalogSoundsLoaded: true, busy: !!window.currentBusy, previewingSoundId }); };
+find('more-catalog-sounds').onclick = () => { soundLimit += 80; renderedSounds = ''; renderSounds({ catalogSounds: allCatalogSounds, catalogSoundsLoaded: true, busy: !!window.currentBusy }); };
+find('sound-search').oninput = () => { soundLimit = 80; renderedSounds = ''; renderSounds({ catalogSounds: allCatalogSounds, catalogSoundsLoaded: true, busy: !!window.currentBusy }); };
 
 const net = find('net');
 const pen = net.getContext('2d');

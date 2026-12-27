@@ -51,76 +51,125 @@ final class WorkshopApi {
         }
     }
 
-    static final class DownloadedDocument {
-        final String fileName;
-        final String json;
-        DownloadedDocument(String fileName, String json) {
-            this.fileName = fileName;
-            this.json = json;
-        }
-    }
-
-    static List<DownloadedDocument> download(WorkshopProject project) throws IOExceptionLike {
+    static String download(WorkshopProject project) throws IOExceptionLike {
         if (project == null || !project.id.matches("[0-9a-fA-F-]{36}")) throw new IOExceptionLike("Invalid Workshop project");
-        String address = BASE + "/api/projects/" + project.id + "/content";
-        try {
-            JSONObject response = new JSONObject(Files.readApi(address, BASE + "/?project=" + project.id));
-            JSONObject data = response.optJSONObject("data");
-            if (data == null) data = response;
-            JSONObject content = data.optJSONObject("content");
-            if (content == null) content = data;
-            JSONArray documents = content.optJSONArray("documents");
-            List<DownloadedDocument> result = new ArrayList<>();
-            if (documents != null) {
-                for (int i = 0; i < documents.length(); ++i) {
-                    JSONObject document = documents.optJSONObject(i);
-                    if (document == null) continue;
-                    JSONObject item = document.optJSONObject("root");
-                    if (item == null) item = document.optJSONObject("rootItem");
-                    if (item == null) item = document.optJSONObject("item");
-                    if (item == null && !document.optString("itemID", "").isEmpty()) item = document;
-                    if (item == null || item.optString("itemID", "").isEmpty()) continue;
-                    JSONObject output = new JSONObject()
-                            .put("version", content.optInt("version", 1))
-                            .put("rootItem", item);
-                    String name = document.optString("filename", "");
-                    if (name.isEmpty()) name = document.optString("name", "");
-                    if (name.isEmpty()) name = "Invention " + (i + 1);
-                    String fileName = safeFileName(name, project.id, i);
-                    String json = output.toString();
-                    validateSize(json);
-                    result.add(new DownloadedDocument(fileName, json));
+        String id = project.id;
+        String revision = Integer.toString(Math.max(project.revision, 1));
+        String[] paths = {
+            "/api/projects/" + id + "/download?revision=" + revision,
+            "/api/projects/" + id + "/download",
+            "/api/projects/" + id + "/export?format=json&revision=" + revision,
+            "/api/projects/" + id + "/revisions/" + revision,
+            "/api/projects/" + id + "/content?revision=" + revision,
+            "/api/projects/" + id + "/documents",
+            "/api/projects/" + id + "/document",
+            "/api/projects/" + id + "/file",
+            "/api/projects/" + id + "/json",
+            "/api/projects/" + id + "?download=1",
+            "/api/projects/" + id + "?revision=" + revision,
+            "/api/projects/" + id
+        };
+        String lastProblem = "Workshop did not provide an invention JSON download";
+        for (String path : paths) {
+            try {
+                String body = Files.readApiIfFound(BASE + path, BASE + "/");
+                if (body == null || body.isEmpty()) continue;
+                JSONObject response;
+                if (body.trim().startsWith("[")) {
+                    response = new JSONObject().put("documents", new JSONArray(body));
+                } else {
+                    response = new JSONObject(body);
                 }
-            }
-            if (result.isEmpty()) {
-                JSONObject item = content.optJSONObject("rootItem");
-                if (item == null) item = content.optJSONObject("item");
-                if (item == null && !content.optString("itemID", "").isEmpty()) item = content;
-                if (item != null && !item.optString("itemID", "").isEmpty()) {
-                    JSONObject output = new JSONObject().put("version", content.optInt("version", 1)).put("rootItem", item);
-                    result.add(new DownloadedDocument(project.fileName(), output.toString()));
+                JSONObject payload = extract(response);
+                if (payload == null) {
+                    lastProblem = "Workshop endpoint did not return an invention document: " + path;
+                    continue;
                 }
+                payload = normalizeDocuments(payload);
+                byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+                if (bytes.length == 0 || bytes.length > MAX_BYTES) throw new IOExceptionLike("This invention is empty or larger than 5 MB");
+                return payload.toString();
+            } catch (org.json.JSONException invalid) {
+                lastProblem = "Workshop returned non-JSON data from " + path;
+            } catch (java.io.IOException problem) {
+                lastProblem = problem.getMessage() == null ? problem.toString() : problem.getMessage();
             }
-            if (result.isEmpty()) throw new IOExceptionLike("Workshop content did not contain any supported invention documents");
-            return result;
-        } catch (JSONException error) {
-            throw new IOExceptionLike("Workshop returned invalid content JSON", error);
-        } catch (java.io.IOException error) {
-            throw new IOExceptionLike(error.getMessage(), error);
         }
+        throw new IOExceptionLike(lastProblem + ". The project listing API did not include a file URL.");
     }
 
-    private static void validateSize(String json) throws IOExceptionLike {
-        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-        if (bytes.length == 0 || bytes.length > MAX_BYTES) throw new IOExceptionLike("An invention document is empty or larger than 5 MB");
+    private static JSONObject extract(JSONObject value) {
+        if (isInvention(value)) return value;
+        String[] keys = {"data", "project", "workspace", "build", "document", "activeDocument", "json", "jsonData", "activeJson", "content", "file", "export"};
+        for (String key : keys) {
+            Object child = value.opt(key);
+            if (child instanceof JSONObject) {
+                JSONObject found = extract((JSONObject) child);
+                if (found != null) return found;
+            } else if (child instanceof String) {
+                try {
+                    Object parsed = new JSONObject((String) child);
+                    if (parsed instanceof JSONObject) {
+                        JSONObject found = extract((JSONObject) parsed);
+                        if (found != null) return found;
+                    }
+                } catch (JSONException ignored) {
+                }
+            }
+        }
+        JSONObject root = value.optJSONObject("root");
+        if (root != null && root.has("itemID")) {
+            try { return new JSONObject().put("rootItem", root).put("version", value.optInt("version", 1)); }
+            catch (JSONException ignored) { return null; }
+        }
+        return null;
     }
 
-    private static String safeFileName(String requested, String projectId, int index) {
-        String name = requested.replaceAll("[\\\\/:*?\\\"<>|\\p{Cntrl}]", "_").replaceAll("\\s+", " ").trim();
-        name = name.replaceAll("(?i)\\.json$", "").replaceAll("[. ]+$", "");
-        if (name.length() > 72) name = name.substring(0, 72).trim();
-        if (name.isEmpty()) name = "Invention " + (index + 1);
-        return name + "-" + projectId.substring(0, 8) + ".json";
+    private static JSONObject normalizeDocuments(JSONObject value) {
+        JSONArray documents = value.optJSONArray("documents");
+        if (documents == null) return value;
+        for (int i = 0; i < documents.length(); ++i) {
+            JSONObject document = documents.optJSONObject(i);
+            if (document == null || document.optJSONObject("root") != null) continue;
+            JSONObject root = document.optJSONObject("rootItem");
+            if (root == null) root = document.optJSONObject("item");
+            if (root == null && document.optString("itemID", "").length() > 0) {
+                root = new JSONObject();
+                java.util.Iterator<String> keys = document.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    try { root.put(key, document.opt(key)); }
+                    catch (JSONException ignored) { }
+                }
+            }
+            if (root != null && root.optString("itemID", "").length() > 0) {
+                try { document.put("root", root); }
+                catch (JSONException ignored) { }
+            }
+        }
+        return value;
+    }
+
+    private static boolean isInvention(JSONObject value) {
+        if (value.optString("itemID", "").length() > 0) return true;
+        JSONObject root = value.optJSONObject("rootItem");
+        if (root != null && root.optString("itemID", "").length() > 0) return true;
+        JSONObject item = value.optJSONObject("item");
+        if (item != null && item.optString("itemID", "").length() > 0) return true;
+        JSONArray documents = value.optJSONArray("documents");
+        if (documents != null) {
+            for (int i = 0; i < documents.length(); ++i) {
+                JSONObject document = documents.optJSONObject(i);
+                if (document == null) continue;
+                JSONObject documentRoot = document.optJSONObject("root");
+                if (documentRoot != null && documentRoot.optString("itemID", "").length() > 0) return true;
+                JSONObject documentItem = document.optJSONObject("item");
+                if (documentItem != null && documentItem.optString("itemID", "").length() > 0) return true;
+                JSONObject nestedRoot = document.optJSONObject("rootItem");
+                if (nestedRoot != null && nestedRoot.optString("itemID", "").length() > 0) return true;
+            }
+        }
+        return false;
     }
 
     private static String encode(String value) throws IOExceptionLike {

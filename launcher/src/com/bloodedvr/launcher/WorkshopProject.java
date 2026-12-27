@@ -14,10 +14,9 @@ final class WorkshopProject {
     final int revision;
     final String owner;
     final String tags;
-    final String thumbnailUrl;
 
     private WorkshopProject(String id, String title, String description, String kind, String visibility,
-                            long contentBytes, int revision, String owner, String tags, String thumbnailUrl) {
+                            long contentBytes, int revision, String owner, String tags) {
         this.id = id;
         this.title = title;
         this.description = description;
@@ -27,7 +26,6 @@ final class WorkshopProject {
         this.revision = revision;
         this.owner = owner;
         this.tags = tags;
-        this.thumbnailUrl = thumbnailUrl;
     }
 
     static WorkshopProject read(JSONObject value) throws JSONException {
@@ -47,11 +45,8 @@ final class WorkshopProject {
                 tags.append(tagValues.optString(i, ""));
             }
         }
-        String thumbnailUrl = value.optString("thumbnailUrl", "");
-        if (!thumbnailUrl.startsWith("https://workshop.mikeybox.ai/"))
-            thumbnailUrl = "https://workshop.mikeybox.ai/api/projects/" + id + "/thumbnail";
         return new WorkshopProject(id, title, value.optString("description", ""), kind, visibility,
-                value.optLong("contentBytes", 0), value.optInt("revision", 1), owner, tags.toString(), thumbnailUrl);
+                value.optLong("contentBytes", 0), value.optInt("revision", 1), owner, tags.toString());
     }
 
     String fileName() {
@@ -65,7 +60,6 @@ final class WorkshopProject {
     JSONObject state(boolean downloaded) throws JSONException {
         return new JSONObject().put("id", id).put("title", title).put("description", description)
                 .put("kind", kind).put("owner", owner).put("tags", tags)
-                .put("contentBytes", contentBytes).put("thumbnailUrl", thumbnailUrl)
-                .put("downloaded", downloaded);
+                .put("contentBytes", contentBytes).put("downloaded", downloaded);
     }
 }

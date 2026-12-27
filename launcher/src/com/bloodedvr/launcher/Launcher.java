@@ -62,7 +62,6 @@ final class Launcher {
     private boolean workshopHasMore;
     private boolean workshopLoaded;
     private boolean catalogSoundsLoaded;
-    private String previewingSoundId = "";
     private boolean loaderInstalled;
     private boolean menuInstalled;
     private boolean newestInstalled;
@@ -160,22 +159,21 @@ final class Launcher {
                 return;
             }
             note("Downloading " + project.title + " from Mikeybox Workshop");
-            List<WorkshopApi.DownloadedDocument> documents;
-            try { documents = WorkshopApi.download(project); }
+            String json;
+            try { json = WorkshopApi.download(project); }
             catch (WorkshopApi.IOExceptionLike failure) { throw new IOException(failure.getMessage(), failure); }
+            byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+            if (bytes.length == 0 || bytes.length > WorkshopApi.MAX_BYTES) throw new IOException("Invention is empty or larger than 5 MB");
             File folder = inventionFolder();
             if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Could not make the invention download folder");
-            for (WorkshopApi.DownloadedDocument document : documents) {
-                byte[] bytes = document.json.getBytes(StandardCharsets.UTF_8);
-                if (bytes.length == 0 || bytes.length > WorkshopApi.MAX_BYTES) throw new IOException("An invention document is empty or larger than 5 MB");
-                Files.write(new File(folder, document.fileName), new ByteArrayInputStream(bytes));
-            }
+            File target = new File(folder, project.fileName());
+            Files.write(target, new ByteArrayInputStream(bytes));
             run("inventions.sh");
             importedInventions.add(project.id);
             context.getSharedPreferences("catalog-imports", Context.MODE_PRIVATE).edit()
                     .putStringSet("inventions", new HashSet<>(importedInventions)).apply();
             synchronized (this) { publish(); }
-            note("Added " + documents.size() + " invention document(s) from " + project.title + " to Blooded.AC/unityitems");
+            note("Added " + project.title + " to Blooded.AC/unityitems");
         });
     }
 
@@ -217,44 +215,6 @@ final class Launcher {
             synchronized (this) { publish(); }
             note("Added " + sound.name + " to Sound Board. It appears automatically when you open Sound Board");
         });
-    }
-
-    void previewCatalogSound(String id, Consumer<File> ready) {
-        start(() -> {
-            CatalogSound sound = findCatalogSound(id);
-            if (sound == null) throw new IOException("Refresh the Sounds tab and choose a catalog sound");
-            synchronized (this) {
-                previewingSoundId = id;
-                publish();
-            }
-            File folder = new File(context.getCacheDir(), "bluestar-preview");
-            Files.clear(folder);
-            try {
-                note("Downloading temporary preview of " + sound.name);
-                File downloaded = sound.downloadPreview(folder, total -> progress((int) Math.min(99, total * 100 / Math.max(sound.size, 1))));
-                progress(-1);
-                note("Playing preview: " + sound.name);
-                ready.accept(downloaded);
-            } catch (Exception failure) {
-                synchronized (this) {
-                    if (previewingSoundId.equals(id)) previewingSoundId = "";
-                    publish();
-                }
-                Files.clear(folder);
-                throw failure;
-            }
-        });
-    }
-
-    synchronized void previewFinished(String id) {
-        if (id == null || id.isEmpty() || !previewingSoundId.equals(id)) return;
-        previewingSoundId = "";
-        publish();
-    }
-
-    synchronized void stopPreviewState() {
-        previewingSoundId = "";
-        publish();
     }
 
     private synchronized void addProjects(List<WorkshopProject> found) {
@@ -508,7 +468,6 @@ final class Launcher {
             state.put("inventionsHasMore", workshopHasMore);
             state.put("catalogSounds", soundItems);
             state.put("catalogSoundsLoaded", catalogSoundsLoaded);
-            state.put("previewingSoundId", previewingSoundId);
             state.put("patched", loaderInstalled && menuInstalled);
             state.put("newest", newestInstalled);
             state.put("busy", busy);

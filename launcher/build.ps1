@@ -37,15 +37,7 @@ $base = Join-Path $BuildDir 'base.apk'
 Invoke-Tool (Join-Path $tools 'aapt2.exe') @('compile', '--dir', (Join-Path $PSScriptRoot 'res'), '-o', $resources)
 Invoke-Tool (Join-Path $tools 'aapt2.exe') @('link', '-I', $android, '--manifest', (Join-Path $PSScriptRoot 'AndroidManifest.xml'), '-A', $assets, '--java', $generated, '--min-sdk-version', '29', '--target-sdk-version', '34', '--version-code', '4', '--version-name', '1.3', '-o', $base, $resources)
 
-[xml]$manifestDocument = Get-Content (Join-Path $PSScriptRoot 'AndroidManifest.xml') -Raw
-$packageName = [string]$manifestDocument.manifest.package
-if ([string]::IsNullOrWhiteSpace($packageName)) { throw 'The launcher manifest does not declare an application package.' }
-$packagePath = $packageName.Replace('.', [IO.Path]::DirectorySeparatorChar)
-$javaSourceRoot = Join-Path (Join-Path $PSScriptRoot 'src') $packagePath
-if (-not (Test-Path $javaSourceRoot)) { throw "The launcher source folder for package '$packageName' was not found." }
-$rJava = Join-Path (Join-Path $generated $packagePath) 'R.java'
-if (-not (Test-Path $rJava)) { throw "Android resources did not generate R.java for package '$packageName'." }
-$sources = @(Get-ChildItem -Path $javaSourceRoot, $generated -Recurse -Filter '*.java' | ForEach-Object { $_.FullName })
+$sources = @(Get-ChildItem (Join-Path $PSScriptRoot 'src'), $generated -Recurse -Filter '*.java' | ForEach-Object { $_.FullName })
 Invoke-Tool $javac (@('-encoding', 'UTF-8', '-source', '11', '-target', '11', '-Xlint:-options', '-classpath', $android, '-d', $classes) + $sources)
 $compiled = @(Get-ChildItem $classes -Recurse -Filter '*.class' | ForEach-Object { $_.FullName })
 Invoke-Tool $java (@('-cp', (Join-Path $tools 'lib\d8.jar'), 'com.android.tools.r8.D8', '--release', '--min-api', '29', '--lib', $android, '--output', $BuildDir) + $compiled)
