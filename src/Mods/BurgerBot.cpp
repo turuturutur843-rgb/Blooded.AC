@@ -103,6 +103,7 @@ namespace BloodedVR::BurgerBot {
         Mod* control = nullptr;
         std::mutex textLock;
         std::string lastHeard;
+        bool actionPreparing = false;
 
         bool BotOn() { return mod && mod->enabled.load(); }
         bool Listening() { return BotOn() || (control && control->enabled.load()); }
@@ -362,7 +363,7 @@ namespace BloodedVR::BurgerBot {
             }
         }
 
-        void Run(const Job& job) {
+        void Run(const Job& job, bool cueSpoken = false) {
             Other* speaker = Find(job.speaker);
             ::Transform* head = HeadOf(speaker);
             if (!head) head = player->Head();
@@ -379,7 +380,12 @@ namespace BloodedVR::BurgerBot {
                 const bool friendly = speaker && std::rand() % 3 == 0;
                 text = BotTalk::List(served) + (friendly ? ", for my friend " + speaker->name + "." : BotTalk::Pick({", coming right up.", ", enjoy.", ", hot and fresh.", ", order up."}));
             }
-            Speak(text + (text.empty() || rest.empty() ? "" : " ") + rest);
+            const std::string response = text + (text.empty() || rest.empty() ? "" : " ") + rest;
+            if (cueSpoken) {
+                if (!response.empty()) Runtime::Notify(Config::BotName(), response);
+            } else {
+                Speak(response);
+            }
         }
 
         std::string Reply(const Request& request, const Speech::Heard& heard, Other* speaker, ::Transform* head) {
@@ -404,6 +410,29 @@ namespace BloodedVR::BurgerBot {
                 case Wish::Item: case Wish::RandomItem: case Wish::Monster: case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: case Wish::GoBack: case Wish::Clean: return true;
                 default: return false;
             }
+        }
+
+        std::string ActionCue(const Job& job) {
+            for (const Request& request : job.requests) {
+                switch (request.wish) {
+                    case Wish::Item: case Wish::RandomItem: return "Coming right up.";
+                    case Wish::Monster: return "Sending a monster.";
+                    case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: return "Teleporting now.";
+                    case Wish::GoBack: return "Going back.";
+                    case Wish::Clean: return "Cleaning up.";
+                    default: break;
+                }
+            }
+            return "Okay, doing that now.";
+        }
+
+        void QueueRun(const Job& job) {
+            if (!Options::botVoice.On() || !SoundBoard::FreeFor(kVoice) || actionPreparing) return Run(job);
+            actionPreparing = true;
+            SpeakAction(ActionCue(job), [job] {
+                actionPreparing = false;
+                Run(job, true);
+            });
         }
 
         bool Rival(const Other* other) {
@@ -431,7 +460,7 @@ namespace BloodedVR::BurgerBot {
             Runtime::Press(target);
         }
 
-        void TurnMods(const Speech::Heard& heard) {
+        void TurnModsNow(const Speech::Heard& heard) {
             if (!heard.mine) {
                 if (BotOn()) Speak("Only my boss can do that.");
                 return;
@@ -441,6 +470,25 @@ namespace BloodedVR::BurgerBot {
                 lastHeard = heard.text;
             }
             for (const Request& request : heard.requests) Turn(request);
+        }
+
+        std::string TurnCue(const Speech::Heard& heard) {
+            if (heard.requests.size() != 1) return "Okay, changing those settings now.";
+            const Request& request = heard.requests.front();
+            if (request.wish == Wish::UnknownMod) return "I do not know that mod.";
+            if (request.target == BotBrain::kEveryone) return "Turning everything off.";
+            if (request.count == BotBrain::kTurnOff) return "Turning off " + request.target + ".";
+            if (request.count == BotBrain::kTurnOn) return "Turning on " + request.target + ".";
+            return "Toggling " + request.target + ".";
+        }
+
+        void TurnMods(const Speech::Heard& heard) {
+            if (!heard.mine || !Options::botVoice.On() || actionPreparing || !SoundBoard::FreeFor(kVoice)) return TurnModsNow(heard);
+            actionPreparing = true;
+            SpeakAction(TurnCue(heard), [heard] {
+                actionPreparing = false;
+                TurnModsNow(heard);
+            });
         }
 
         void Handle(const Speech::Heard& heard) {
@@ -478,16 +526,16 @@ namespace BloodedVR::BurgerBot {
                 return Speak(Reply(request, heard, speaker, head));
             }
             Job job{heard.requests, speaker ? speaker->name : "", heard.mine};
-            if (line.empty() && orders.empty() && Runtime::Now() >= nextRequest) return Run(job);
+            if (line.empty() && orders.empty() && Runtime::Now() >= nextRequest && !actionPreparing) return QueueRun(job);
             if (line.size() >= kMostWaiting) return Speak("Please wait, the grill is full.");
             line.push_back(std::move(job));
         }
 
         void NextJob() {
-            if (line.empty() || !orders.empty() || Runtime::Now() < nextRequest) return;
+            if (actionPreparing || line.empty() || !orders.empty() || Runtime::Now() < nextRequest) return;
             const Job job = std::move(line.front());
             line.pop_front();
-            Run(job);
+            QueueRun(job);
         }
 
         void SpawnNext() {
