@@ -189,6 +189,7 @@ namespace {
         if (!update.IsValid()) return;
         BNM::InvokeHook(update, NewUpdate, oldUpdate);
         Weapons::InstallHooks();
+        ItemMods::InstallHooks();
         Protection::InstallHooks();
         Sound::InstallHooks();
         Speech::InstallHooks();

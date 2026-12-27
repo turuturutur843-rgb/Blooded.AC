@@ -20,6 +20,8 @@
 #include <list>
 #include <optional>
 #include <random>
+#include <atomic>
+#include <string_view>
 
 namespace BloodedVR::ItemMods {
     using namespace Game;
@@ -128,6 +130,71 @@ namespace BloodedVR::ItemMods {
         BNM::Method<BNM::Structures::Mono::String*>& ItemIdGetter() {
             static BNM::Method<BNM::Structures::Mono::String*> method = ItemType().GetMethod("get_itemID", 0);
             return method;
+        }
+
+        std::atomic<bool> keepArena{false};
+        double nextArenaSweep = 0.0;
+        void (*oldObjectDespawn)(void*, void*) = nullptr;
+        void (*oldObjectDespawnFlag)(void*, bool, void*) = nullptr;
+        void (*oldArenaItemKillerDespawn)(void*, void*) = nullptr;
+
+        bool IsArenaItem(::Component* item) {
+            if (!item || !item->Alive() || !ItemIdGetter().IsValid()) return false;
+            auto* id = ItemIdGetter()[item]();
+            if (!id) return false;
+            const std::string name = id->str();
+            return name == "item_arena_pistol" || name == "item_arena_shotgun";
+        }
+
+        bool IsArenaGun(::Component* object) {
+            if (!object || !object->Alive() || !ItemType().IsValid()) return false;
+            auto* item = object->GetComponent(ItemType().GetMonoType());
+            if (!item || !item->Alive()) item = object->GetComponentInChildren(ItemType().GetMonoType(), true);
+            return IsArenaItem(item);
+        }
+
+        void StopArenaGunTimer(::Component* item) {
+            static BNM::Method<void> setDisabled = ItemType().GetMethod("set_disableAutoDespawnTimer", 1);
+            static BNM::Field<bool> disabled = ItemType().GetField("_disableAutoDespawnTimer");
+            static BNM::Field<bool> custom = ItemType().GetField("useCustomAutoDestroyTime");
+            static BNM::Field<float> destroyTime = ItemType().GetField("autoDestroyTime");
+            if (!item || !item->Alive()) return;
+            if (setDisabled.IsValid()) setDisabled[item](true);
+            if (disabled.IsValid()) disabled[static_cast<void*>(item)].Set(true);
+            if (custom.IsValid()) custom[static_cast<void*>(item)].Set(false);
+            if (destroyTime.IsValid()) destroyTime[static_cast<void*>(item)].Set(99999999.0f);
+        }
+
+        void NewObjectDespawn(void* self, void* method) {
+            if (keepArena.load() && IsArenaGun(reinterpret_cast<::Component*>(self))) return;
+            oldObjectDespawn(self, method);
+        }
+
+        void NewObjectDespawnFlag(void* self, bool flag, void* method) {
+            if (keepArena.load() && IsArenaGun(reinterpret_cast<::Component*>(self))) return;
+            oldObjectDespawnFlag(self, flag, method);
+        }
+
+        void NewArenaItemKillerDespawn(void* self, void* method) {
+            if (keepArena.load()) {
+                static BNM::Field<Il2CppObject*> grabbableItem = Find("ArenaItemKiller").GetField("_grabbableItem");
+                if (grabbableItem.IsValid()) {
+                    auto* item = reinterpret_cast<::Component*>(grabbableItem[static_cast<void*>(self)].Get());
+                    if (IsArenaItem(item)) return;
+                }
+                if (IsArenaGun(reinterpret_cast<::Component*>(self))) return;
+            }
+            if (oldArenaItemKillerDespawn) oldArenaItemKillerDespawn(self, method);
+        }
+
+        void KeepArenaGuns() {
+            const double now = Runtime::Now();
+            if (now < nextArenaSweep) return;
+            nextArenaSweep = now + 0.75;
+            for (UnityObject* object : Objects(ItemType())) {
+                auto* item = reinterpret_cast<::Component*>(object);
+                if (item && item->Alive() && IsArenaItem(item)) StopArenaGunTimer(item);
+            }
         }
 
         int Between(int low, int high) {
@@ -503,6 +570,15 @@ namespace BloodedVR::ItemMods {
         }
     }
 
+    void InstallHooks() {
+        const BNM::MethodBase plain = ObjectType().GetMethod("Despawn", 0);
+        if (plain.IsValid()) BNM::BasicHook(plain, NewObjectDespawn, oldObjectDespawn);
+        const BNM::MethodBase flagged = ObjectType().GetMethod("Despawn", 1);
+        if (flagged.IsValid()) BNM::BasicHook(flagged, NewObjectDespawnFlag, oldObjectDespawnFlag);
+        const BNM::MethodBase killer = Find("ArenaItemKiller").GetMethod("DespawnIfNecessary", 0);
+        if (killer.IsValid()) BNM::BasicHook(killer, NewArenaItemKillerDespawn, oldArenaItemKillerDespawn);
+    }
+
     std::optional<Style> Describe(::Component* held) {
         if (!CanReadId()) return std::nullopt;
         ::Component* item = held->GetComponent(ItemType().GetMonoType());
@@ -593,6 +669,7 @@ namespace BloodedVR::ItemMods {
 
     void Tick() {
         ClearShots();
+        if (keepArena.load()) KeepArenaGuns();
         const double now = Runtime::Now();
         SpawnTurns(now);
         for (auto entry = waiting.begin(); entry != waiting.end();) {
@@ -622,6 +699,10 @@ namespace BloodedVR::ItemMods {
 
     void Register() {
         using namespace Registry;
+
+        Mod& keepArenaMod = AddToggle(Category::kWeapons, "Keep Arena Guns", "Stops arena pistols and shotguns from disappearing", KeepArenaGuns,
+                                      [] { keepArena = true; nextArenaSweep = 0.0; }, [] { keepArena = false; });
+        keepArenaMod.supported = [] { return CanReadId(); };
 
         AddButton(Category::kSpawnItems, "Random Item", "Spawns a random item with a random size and color", RandomItem).supported = CanSpawn;
         AddButton(Category::kSpawnItems, "Random Item Batch", "Spawns several random items at once", [] { Batch(true); }).supported = CanSpawn;

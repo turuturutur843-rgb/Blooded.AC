@@ -356,10 +356,10 @@ namespace BloodedVR {
             tasks.push_back(std::move(task));
         }
 
-        void Notify(const std::string& title, const std::string& message, bool cinematic) {
+        void Notify(const std::string& title, const std::string& message) {
             if (!Options::notifications.On()) return;
             std::scoped_lock guard(toastLock);
-            toasts.push_back({title, message, Now(), cinematic});
+            toasts.push_back({title, message, Now()});
             while (toasts.size() > 5) toasts.pop_front();
         }
 
@@ -380,7 +380,7 @@ namespace BloodedVR {
             return players;
         }
 
-        void SetEnabled(Mod& mod, bool enabled, bool notify, bool cinematic) {
+        void SetEnabled(Mod& mod, bool enabled, bool notify) {
             if (mod.type != ModType::Togglable || mod.enabled.load() == enabled) return;
             if (enabled) {
                 if (!mod.available.load()) return;
@@ -389,7 +389,7 @@ namespace BloodedVR {
                     const auto lists = [](const Mod& owner, const std::string& name) {
                         return std::find(owner.incompatible.begin(), owner.incompatible.end(), name) != owner.incompatible.end();
                     };
-                    if (lists(mod, other->name) || lists(*other, mod.name)) SetEnabled(*other, false, notify, cinematic);
+                    if (lists(mod, other->name) || lists(*other, mod.name)) SetEnabled(*other, false, notify);
                 }
                 if (!Guard(mod.name, mod.onEnable)) return;
                 mod.enabled = true;
@@ -398,17 +398,17 @@ namespace BloodedVR {
                 Guard(mod.name, mod.onDisable);
             }
             Config::MarkDirty();
-            if (notify) Notify(enabled ? "Enabled" : "Disabled", mod.name, cinematic);
+            if (notify) Notify(enabled ? "Enabled" : "Disabled", mod.name);
         }
 
-        void Press(Mod& mod, bool fromBurgerBot) {
-            Post([&mod, fromBurgerBot] {
+        void Press(Mod& mod) {
+            Post([&mod] {
                 if (!mod.available.load()) {
                     Notify("Not in this game version", mod.name);
                     return;
                 }
                 if (mod.type == ModType::Togglable) {
-                    SetEnabled(mod, !mod.enabled.load(), true, fromBurgerBot);
+                    SetEnabled(mod, !mod.enabled.load(), true);
                 } else if (Guard(mod.name, mod.update)) {
                     Notify("Pressed", mod.name);
                 }

@@ -391,7 +391,7 @@ namespace BloodedVR::BurgerBot {
             if (target.type != ModType::Togglable && request.count == BotBrain::kTurnOff) return Runtime::Notify(target.name, "This is a button, say \"press\" to use it");
             if (target.type == ModType::Togglable && request.count == static_cast<int>(on)) return Runtime::Notify(on ? "Already on" : "Already off", target.name);
             Sound::Pressed();
-            Runtime::Press(target, true);
+            Runtime::Press(target);
         }
 
         void TurnMods(const Speech::Heard& heard) {

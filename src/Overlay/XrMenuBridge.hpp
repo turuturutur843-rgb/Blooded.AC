@@ -4,6 +4,7 @@ namespace XrMenuBridge {
     void SetupImGui();
     void DrawOnRenderThread(float w, float h);
     void SetOverlayVisible(bool visible);
+    void SetAnimationAlpha(float alpha);
 
     bool Ready();
     void EnableImGuiMode();

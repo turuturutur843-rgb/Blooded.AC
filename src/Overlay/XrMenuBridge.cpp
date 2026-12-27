@@ -43,6 +43,7 @@ namespace {
     double pageOpened = 0.0;
     double menuOpened = 0.0;
     bool wasVisible = false;
+    float animationAlpha = 1.0f;
     std::string search;
     std::string nameDraft;
     Pages::Ask asking;
@@ -95,6 +96,7 @@ namespace {
         style.WindowBorderSize = Options::border.Float();
         style.FontSizeBase = 28.0f;
         style.FontScaleMain = Options::fontScale.Float();
+        style.Alpha = std::clamp(animationAlpha, 0.0f, 1.0f);
 
         ImVec4* c = style.Colors;
         c[ImGuiCol_Text] = look.text;
@@ -115,9 +117,9 @@ namespace {
         c[ImGuiCol_Tab] = Alpha(look.accent, 0.3f);
         c[ImGuiCol_TabHovered] = Alpha(look.accent, 0.8f);
         c[ImGuiCol_TabSelected] = Alpha(look.accent, 0.7f);
-        c[ImGuiCol_CheckMark] = ImVec4(0.32f, 1.0f, 0.48f, 1.0f);
+        c[ImGuiCol_CheckMark] = ImVec4(1.0f, 0.22f, 0.32f, 1.0f);
         c[ImGuiCol_SliderGrab] = Mix(look.accent, ImVec4(1, 1, 1, 1), 0.35f);
-        c[ImGuiCol_SliderGrabActive] = ImVec4(1, 1, 1, 1);
+        c[ImGuiCol_SliderGrabActive] = ImVec4(1.0f, 0.72f, 0.76f, 1.0f);
         c[ImGuiCol_Separator] = Alpha(look.accent, 0.6f);
         c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
         c[ImGuiCol_ScrollbarGrab] = Alpha(look.accent, 0.7f);
@@ -254,25 +256,14 @@ namespace {
         const ImVec2 half((high.x - low.x) * 0.5f * scale, (high.y - low.y) * 0.5f * scale);
         const ImVec2 a(centre.x - half.x, centre.y - half.y);
         const ImVec2 b(centre.x + half.x, centre.y + half.y);
-        ImVec4 fill = active ? look.accent : Mix(look.second, look.accent, hovered ? 0.55f : 0.3f);
-        fill.w = active ? 1.0f : 0.85f;
+        ImVec4 fill = active ? look.accent : Mix(look.second, look.accent, hovered ? 0.48f : 0.24f);
+        fill.w = active ? 1.0f : 0.92f;
         const float round = std::min(Options::rounding.Float() * 0.7f, half.y);
-        draw->AddRectFilled(a, b, ImGui::GetColorU32(Alpha(fill, alpha)), round);
-        const float time = static_cast<float>(ImGui::GetTime());
-        if (hovered || active) {
-            const float pulse = 0.55f + 0.45f * std::sin(time * 5.5f);
-            draw->AddRect(ImVec2(a.x - 2.0f, a.y - 2.0f), ImVec2(b.x + 2.0f, b.y + 2.0f),
-                          ImGui::GetColorU32(Alpha(look.accent, alpha * pulse * (hovered ? 0.9f : 0.55f))), round + 2.0f, 0, 2.5f);
-            const float sweep = std::fmod(time * 190.0f, std::max(high.x - low.x + 90.0f, 1.0f)) - 45.0f;
-            const float sx = a.x + sweep;
-            draw->AddRectFilledMultiColor(ImVec2(std::max(a.x, sx - 22.0f), a.y + 2.0f), ImVec2(std::min(b.x, sx + 22.0f), b.y - 2.0f),
-                IM_COL32(255,255,255,0), IM_COL32(255,220,220,static_cast<int>(35.0f * alpha)),
-                IM_COL32(255,220,220,static_cast<int>(35.0f * alpha)), IM_COL32(255,255,255,0));
-        }
-        if (active) {
-            draw->AddRectFilled(ImVec2(a.x + 8.0f, a.y + 5.0f), ImVec2(b.x - 8.0f, a.y + 8.0f),
-                                ImGui::GetColorU32(Alpha(look.text, 0.65f * alpha)), 2.0f);
-        }
+        const ImVec4 upper = Mix(fill, ImVec4(1.0f, 0.36f, 0.43f, 1.0f), active ? 0.24f : 0.08f);
+        const ImVec4 lower = Mix(fill, ImVec4(0.025f, 0.004f, 0.012f, 1.0f), active ? 0.34f : 0.18f);
+        draw->AddRectFilledMultiColor(a, b, ImGui::GetColorU32(Alpha(upper, alpha)), ImGui::GetColorU32(Alpha(upper, alpha)),
+                                      ImGui::GetColorU32(Alpha(lower, alpha)), ImGui::GetColorU32(Alpha(lower, alpha)));
+        draw->AddRect(a, b, ImGui::GetColorU32(Alpha(active ? ImVec4(1.0f, 0.48f, 0.54f, 0.85f) : look.accent, (hovered ? 0.9f : 0.38f) * alpha)), round, 0, hovered || active ? 2.0f : 1.0f);
         ShadowText(draw, ImVec2(a.x + 14.0f, a.y), ImVec2(b.x - 14.0f, b.y), label, Alpha(Readable(fill), alpha), true);
         return pressed;
     }
@@ -351,6 +342,23 @@ namespace {
         ImGui::SetNextWindowSize(ImVec2(width, kMenuHeight - 20.0f));
         ImGui::Begin("Blooded.AC", nullptr, kPanelFlags);
         const ImVec2 low = ImGui::GetWindowPos();
+        const ImVec2 high(low.x + ImGui::GetWindowWidth(), low.y + ImGui::GetWindowHeight());
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImVec4 top = Mix(look.second, ImVec4(0.30f, 0.012f, 0.045f, 1.0f), 0.48f);
+        const ImVec4 bottom = Mix(look.second, ImVec4(0.012f, 0.003f, 0.009f, 1.0f), 0.38f);
+        draw->AddRectFilled(low, high, ImGui::GetColorU32(bottom), Options::rounding.Float());
+        const float inset = std::max(Options::rounding.Float(), 8.0f);
+        draw->AddRectFilledMultiColor(ImVec2(low.x + inset, low.y + inset), ImVec2(high.x - inset, high.y - inset),
+                                      ImGui::GetColorU32(Alpha(top, Options::opacity.Float())), ImGui::GetColorU32(Alpha(top, Options::opacity.Float())),
+                                      ImGui::GetColorU32(Alpha(bottom, Options::opacity.Float())), ImGui::GetColorU32(Alpha(bottom, Options::opacity.Float())));
+        const float pulse = 0.72f + 0.18f * std::sin(static_cast<float>(ImGui::GetTime()) * 2.4f);
+        draw->AddRect(ImVec2(low.x + 1.0f, low.y + 1.0f), ImVec2(high.x - 1.0f, high.y - 1.0f),
+                      ImGui::GetColorU32(Alpha(look.accent, pulse)), Options::rounding.Float(), 0, 2.2f);
+        draw->AddRectFilledMultiColor(ImVec2(low.x + 18.0f, low.y + 3.0f), ImVec2(high.x - 18.0f, low.y + 8.0f),
+                                      ImGui::GetColorU32(ImVec4(1.0f, 0.16f, 0.25f, 0.95f)),
+                                      ImGui::GetColorU32(ImVec4(1.0f, 0.42f, 0.48f, 0.75f)),
+                                      ImGui::GetColorU32(ImVec4(0.48f, 0.012f, 0.07f, 0.12f)),
+                                      ImGui::GetColorU32(ImVec4(0.48f, 0.012f, 0.07f, 0.12f)));
     }
 
     void DrawWidget(Row& row, int index) {
@@ -537,33 +545,12 @@ namespace {
             const float alpha = std::clamp(std::min(age / 0.15f, (life - age) / 0.3f), 0.0f, 1.0f);
             const std::string text = toast->title + ": " + toast->message;
             const ImVec2 size = ImGui::CalcTextSize(text.c_str());
-            if (toast->cinematic) {
-                const float appear = std::clamp(age / 0.18f, 0.0f, 1.0f);
-                const float exit = std::clamp((life - age) / 0.35f, 0.0f, 1.0f);
-                const float visible = std::min(appear, exit);
-                const float scale = 0.82f + 0.18f * (1.0f - std::pow(1.0f - appear, 3.0f));
-                const float cardW = std::max(size.x + 72.0f, 300.0f) * scale;
-                const float cardH = 76.0f * scale;
-                const ImVec2 center(width * 0.5f, kMenuHeight * 0.5f);
-                const ImVec2 a(center.x - cardW * 0.5f, center.y - cardH * 0.5f);
-                const ImVec2 b(center.x + cardW * 0.5f, center.y + cardH * 0.5f);
-                draw->AddRectFilled(ImVec2(a.x + 4.0f, a.y + 7.0f), ImVec2(b.x + 4.0f, b.y + 7.0f), ImGui::GetColorU32(Alpha(ImVec4(0.35f, 0.0f, 0.03f, 1.0f), 0.45f * visible)), 16.0f);
-                draw->AddRectFilled(a, b, ImGui::GetColorU32(Alpha(look.second, 0.97f * visible)), 16.0f);
-                draw->AddRect(a, b, ImGui::GetColorU32(Alpha(look.accent, visible)), 16.0f, 0, 3.0f);
-                const float pulse = 0.65f + 0.35f * std::sin(static_cast<float>(now) * 7.0f);
-                draw->AddRect(ImVec2(a.x - 3.0f, a.y - 3.0f), ImVec2(b.x + 3.0f, b.y + 3.0f), ImGui::GetColorU32(Alpha(look.accent, visible * pulse * 0.55f)), 18.0f, 0, 2.0f);
-                const char* status = toast->title.find("Enabled") != std::string::npos ? "✓" : "×";
-                const ImVec2 mark = ImGui::CalcTextSize(status);
-                draw->AddText(ImVec2(center.x - size.x * 0.5f, center.y - mark.y * 0.5f - 10.0f), ImGui::GetColorU32(Alpha(look.accent, visible)), status);
-                draw->AddText(ImVec2(center.x - size.x * 0.5f, center.y + 5.0f), ImGui::GetColorU32(Alpha(look.text, visible)), text.c_str());
-            } else {
-                const float x = (width - size.x) * 0.5f;
-                const float top = y - size.y - 20.0f;
-                draw->AddRectFilled(ImVec2(x - 18.0f, top), ImVec2(x + size.x + 18.0f, y), ImGui::GetColorU32(Alpha(look.second, 0.92f * alpha)), 10.0f);
-                draw->AddRect(ImVec2(x - 18.0f, top), ImVec2(x + size.x + 18.0f, y), ImGui::GetColorU32(Alpha(look.accent, alpha)), 10.0f, 0, 2.0f);
-                draw->AddText(ImVec2(x, top + 10.0f), ImGui::GetColorU32(Alpha(look.text, alpha)), text.c_str());
-                y = top - 8.0f;
-            }
+            const float x = (width - size.x) * 0.5f;
+            const float top = y - size.y - 20.0f;
+            draw->AddRectFilled(ImVec2(x - 18.0f, top), ImVec2(x + size.x + 18.0f, y), ImGui::GetColorU32(Alpha(look.second, 0.92f * alpha)), 10.0f);
+            draw->AddRect(ImVec2(x - 18.0f, top), ImVec2(x + size.x + 18.0f, y), ImGui::GetColorU32(Alpha(look.accent, alpha)), 10.0f, 0, 2.0f);
+            draw->AddText(ImVec2(x, top + 10.0f), ImGui::GetColorU32(Alpha(look.text, alpha)), text.c_str());
+            y = top - 8.0f;
         }
     }
 
@@ -593,14 +580,15 @@ namespace MenuState {
         static double last = Runtime::Now();
         static float progress = 0.0f;
         const double now = Runtime::Now();
-        const float step = static_cast<float>(std::min(now - last, 0.05)) / 0.22f;
+        const float step = static_cast<float>(std::min(now - last, 0.05)) / 0.28f;
         last = now;
-        const int style = Options::animateButtons.On() ? Options::openAnimation.Int() : 3;
-        if (style == 3) progress = open ? 1.0f : 0.0f;
-        else progress = std::clamp(progress + (open ? step : -step), 0.0f, 1.0f);
-        if (progress <= 0.0f) return {false, 0.0f, 0.0f};
-        const float ease = std::max(progress * progress * (3.0f - 2.0f * progress), 0.02f);
-        return style == 1 ? Size{true, 1.0f, ease} : Size{true, ease, ease};
+        progress = std::clamp(progress + (open ? step : -step), 0.0f, 1.0f);
+        if (progress <= 0.0f) return {false, 0.0f, 0.0f, 0.0f};
+        const float inverse = 1.0f - progress;
+        const float eased = 1.0f - 2.70158f * inverse * inverse * inverse + 1.70158f * inverse * inverse;
+        const float alpha = progress * progress * (3.0f - 2.0f * progress);
+        const float scale = std::max(eased, 0.015f);
+        return {true, scale, scale, alpha};
     }
 }
 
@@ -629,42 +617,9 @@ namespace XrMenuBridge {
         XrOverlay::Get().SetAHoldEnabled(true);
     }
 
-    void DrawAmbientEffects(float width) {
-        if (!Options::animateButtons.On() || MenuState::hudMode.load()) return;
-        ImDrawList* draw = ImGui::GetBackgroundDrawList();
-        const float time = static_cast<float>(ImGui::GetTime());
-        const float left = (width - 1160.0f) * 0.5f;
-        const float right = left + 1160.0f;
-        const float top = 10.0f;
-        const float bottom = kMenuHeight - 10.0f;
-        draw->AddRectFilledMultiColor(ImVec2(left, top), ImVec2(right, bottom),
-            IM_COL32(65, 3, 17, 24), IM_COL32(145, 5, 28, 24),
-            IM_COL32(20, 0, 8, 8), IM_COL32(48, 0, 12, 8));
-        const float band = std::fmod(time * 115.0f, 1500.0f) - 170.0f;
-        const float beamX = left + band;
-        draw->AddRectFilledMultiColor(ImVec2(beamX - 70.0f, top), ImVec2(beamX + 70.0f, bottom),
-            IM_COL32(255, 35, 75, 0), IM_COL32(255, 35, 75, 18),
-            IM_COL32(255, 35, 75, 18), IM_COL32(255, 35, 75, 0));
-        for (int i = 0; i < 22; ++i) {
-            const float seed = static_cast<float>(i);
-            const float x = left + std::fmod(seed * 83.7f + time * (13.0f + std::fmod(seed, 4.0f) * 5.0f), 1160.0f);
-            const float y = top + std::fmod(seed * 47.3f - time * (19.0f + std::fmod(seed, 5.0f) * 4.0f) + 9000.0f, 840.0f);
-            const float pulse = 0.25f + 0.55f * (0.5f + 0.5f * std::sin(time * 2.2f + seed));
-            const float radius = 1.2f + std::fmod(seed, 3.0f) * 0.45f;
-            draw->AddCircleFilled(ImVec2(x, y), radius * 2.8f, ImGui::GetColorU32(ImVec4(1.0f, 0.08f, 0.2f, pulse * 0.12f)), 12);
-            draw->AddCircleFilled(ImVec2(x, y), radius, ImGui::GetColorU32(ImVec4(1.0f, 0.25f, 0.36f, pulse * 0.65f)), 10);
-        }
-        const float edgePulse = 0.25f + 0.2f * (0.5f + 0.5f * std::sin(time * 2.0f));
-        draw->AddRect(ImVec2(left, top), ImVec2(right, bottom), ImGui::GetColorU32(Alpha(look.accent, edgePulse)), 18.0f, 0, 2.0f);
-        const float scanY = top + std::fmod(time * 95.0f, bottom - top);
-        draw->AddRectFilledMultiColor(ImVec2(left + 3.0f, scanY - 1.0f), ImVec2(right - 3.0f, scanY + 1.0f),
-            IM_COL32(255, 45, 80, 0), IM_COL32(255, 45, 80, 35), IM_COL32(255, 45, 80, 35), IM_COL32(255, 45, 80, 0));
-    }
-
     void DrawOnRenderThread(float width, float) {
         UpdateLook();
         hoveredTip.clear();
-        DrawAmbientEffects(width);
         if (MenuState::hudMode.load()) {
             DrawArrayList(width);
             DrawToasts(width);
@@ -687,6 +642,8 @@ namespace XrMenuBridge {
         if (!visible && wasVisible) typing = Typing::None;
         wasVisible = visible;
     }
+
+    void SetAnimationAlpha(float alpha) { animationAlpha = std::clamp(alpha, 0.0f, 1.0f); }
 
     bool Ready() { return XrOverlay::Get().IsImGuiReady(); }
     void EnableImGuiMode() { XrOverlay::Get().SetAHoldEnabled(true); }
