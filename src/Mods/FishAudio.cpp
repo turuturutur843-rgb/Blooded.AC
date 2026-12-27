@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 
 #include <stdexcept>
+#include <string_view>
 
 namespace BloodedVR::FishAudio {
     namespace {
