@@ -33,7 +33,7 @@ namespace BloodedVR::BurgerBot {
     using BotBrain::Wish;
 
     namespace {
-        constexpr const char* kVoice = "Burger Bot";
+        constexpr const char* kVoice = "Blood Bot";
         constexpr double kSpawnGap = 0.12;
         constexpr double kSlowGap = 0.4;
         constexpr double kBagGap = 0.2;
@@ -575,9 +575,9 @@ namespace BloodedVR::BurgerBot {
     std::string WakeWords() { return Listening() ? Speech::WakeWords() : std::string(); }
 
     void Register() {
-        mod = &Registry::AddToggle(Category::kBurgerBot, Category::kBurgerBot, "Say \"Burger Bot, spawn a banana\" or \"Burger Bot, TP to me\"", [] {}, {}, Close);
+        mod = &Registry::AddToggle(Category::kBurgerBot, Category::kBurgerBot, "Say \"Blood Bot, spawn a banana\" or \"Blood Bot, TP to me\"", [] {}, {}, Close);
         mod->supported = [] { return ItemMods::CanSpawn() && Speech::CanHear(); };
-        control = &Registry::AddToggle(Category::kBurgerBot, "Voice Control", "Say \"Burger Bot, turn on Noclip\" to switch mods. Listens only to you, also without Burger Bot", [] {});
+        control = &Registry::AddToggle(Category::kBurgerBot, "Voice Control", "Say \"Blood Bot, turn on Noclip\" to switch mods. Listens only to you, also without Blood Bot", [] {});
         control->supported = Speech::CanHear;
         Registry::AddButton(Category::kBurgerBot, "Test Voice", "The bot introduces itself through your mic",
                             [] { Speak("Hello, I am {name}. Say {name}, and then what you want."); });
