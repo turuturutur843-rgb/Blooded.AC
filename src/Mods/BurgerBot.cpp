@@ -105,6 +105,7 @@ namespace BloodedVR::BurgerBot {
         std::mutex textLock;
         std::string lastHeard;
         bool actionPreparing = false;
+        int actionTicket = 0;
 
         bool BotOn() { return mod && mod->enabled.load(); }
         bool Listening() { return BotOn() || (control && control->enabled.load()); }
@@ -148,14 +149,16 @@ namespace BloodedVR::BurgerBot {
 
         void SpeakAction(std::string text, std::function<void()> action) {
             lastSaid = text;
-            std::thread([text = std::move(text), action = std::move(action)]() mutable {
+            const int ticket = ++actionTicket;
+            std::thread([ticket, text = std::move(text), action = std::move(action)]() mutable {
                 std::string audio;
                 if (FishAudio::Ready()) {
                     try { audio = FishAudio::Say(text); } catch (...) {}
                 }
                 std::vector<std::int16_t> local;
                 if (audio.empty()) local = RobotVoice::Say(text);
-                Runtime::Post([text = std::move(text), audio = std::move(audio), local = std::move(local), action = std::move(action)]() mutable {
+                Runtime::Post([ticket, text = std::move(text), audio = std::move(audio), local = std::move(local), action = std::move(action)]() mutable {
+                    if (ticket != actionTicket) return;
                     action();
                     PlayGenerated(text, std::move(audio), std::move(local));
                 });
@@ -617,6 +620,8 @@ namespace BloodedVR::BurgerBot {
         }
 
         void Close() {
+            ++actionTicket;
+            actionPreparing = false;
             Drop();
             line.clear();
             turnLine.clear();
