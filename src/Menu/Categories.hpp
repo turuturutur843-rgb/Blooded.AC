@@ -44,6 +44,8 @@ namespace BloodedVR::Category {
     inline constexpr const char* kFun = "Fun";
     inline constexpr const char* kEmotes = "Emotes";
     inline constexpr const char* kSoundBoard = "Sound Board";
+    inline constexpr const char* kMusic = "Music";
+    inline constexpr const char* kRock = "Rock Printer";
 
     inline constexpr const char* kBloodBot = "Blood Bot";
 
@@ -88,6 +90,8 @@ namespace BloodedVR::Category {
             {kFun, kTop},
             {kEmotes, kFun},
             {kSoundBoard, kFun},
+            {kMusic, kFun},
+            {kRock, kFun},
             {kRoom, kTop},
             {kBloodBot, kTop},
             {kOnline, kTop},
@@ -124,6 +128,7 @@ namespace BloodedVR::Category {
             "Air Strike", "Hollow Purple", "Item Domain", "Item Black Hole",
             "Item Wings", "Hand Effects", "Effect Gun", "Sound Button", "Laser Pointer",
             "Emote Wheel", "Stop Emote",
+            "Play Theremin", "Play Ukulele", "Song Player", "Tracking Missiles", "Rock Printer", "Undo Print",
             "Blood Bot", "Voice Control", "Test Voice",
             "Bot Movement", "Bag Of Held Item", "Item Kit Bag", "Increase Sell Value", "Sell From Anywhere", "Il2Cpp Dump",
     };
@@ -148,6 +153,9 @@ namespace BloodedVR::Category {
             {"Black Hole", "Power"},
             {"Wings", ""},
             {"Emotes", ""},
+            {"Music", ""},
+            {"Missiles", ""},
+            {"Rock Printer", ""},
             {"Blood Bot", ""},
             {"Experimental", ""},
     };
