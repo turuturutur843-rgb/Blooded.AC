@@ -36,7 +36,7 @@ namespace BloodedVR::BotBrain {
             {"pistol", "item_arena_pistol"}, {"money", "item_goldbar"}, {"gold", "item_goldbar"},
             {"camera", "item_disposable_camera"}, {"hammer", "item_dwarven_hammer"}, {"bat", "item_baseball_bat"}, {"ball", "item_soccer_ball"},
             {"new years ball", "item_metal_ball_xmas"}, {"new year ball", "item_metal_ball_xmas"},
-            {"new years", "item_metal_ball_xmas"}, {"christmas ball", "item_metal_ball_xmas"},
+            {"new years", "item_metal_ball_xmas"}, {"christmas ball", "item_metal_ball_xmas"}, {"pet", "item_pet"},
             {"xmas ball", "item_metal_ball_xmas"}, {"metal christmas ball", "item_metal_ball_xmas"},
             {"dice", "item_d20"}, {"card", "item_rare_card"}, {"pokemon card", "item_rare_card"}, {"egg", "item_egg"}, {"soda", "item_ac_cola"},
             {"coke", "item_cola"}, {"safe zone", "item_portable_safe_zone"}, {"guitar", "item_ukulele"}, {"nuke", "item_c4_explosive"},
