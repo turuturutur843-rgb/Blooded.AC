@@ -15,7 +15,7 @@ public final class MainActivity extends Activity {
 
     private WebView page;
     private Launcher launcher;
-    private MediaPlayer sound;
+    private MediaPlayer sound;\n    private File previewFile;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -54,9 +54,35 @@ public final class MainActivity extends Activity {
         sound.start();
     }
 
+    private void playPreview(File file) {
+        stopSound();
+        previewFile = file;
+        sound = new MediaPlayer();
+        try {
+            sound.setDataSource(file.getAbsolutePath());
+            sound.setOnCompletionListener(player -> stopSound());
+            sound.setOnErrorListener((player, what, extra) -> {
+                stopSound();
+                return true;
+            });
+            sound.prepare();
+            sound.start();
+        } catch (Exception failure) {
+            stopSound();
+            launcher.note("Could not play this sound");
+        }
+    }
+
     private void stopSound() {
-        if (sound != null) sound.release();
+        if (sound != null) {
+            sound.setOnCompletionListener(null);
+            sound.setOnErrorListener(null);
+            try { if (sound.isPlaying()) sound.stop(); } catch (IllegalStateException ignored) {}
+            sound.release();
+        }
         sound = null;
+        if (previewFile != null) previewFile.delete();
+        previewFile = null;
     }
 
     private void play() {
@@ -115,6 +141,11 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void downloadSound(String id) {
             launcher.downloadCatalogSound(id);
+        }
+
+        @JavascriptInterface
+        public void listenSound(String id) {
+            launcher.listenCatalogSound(id, file -> runOnUiThread(() -> playPreview(file)));
         }
 
         @JavascriptInterface
