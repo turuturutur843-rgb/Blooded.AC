@@ -560,12 +560,13 @@ namespace BloodedVR::ItemMods {
 
     void LogItemNames() {
         if (!CanReadId()) {
-            Runtime::Notify("Item Name Logger", "The game's item ID getter is unavailable");
+            Runtime::Notify("Item Name Export", "The game's item ID getter is unavailable");
             return;
         }
 
         std::unordered_set<std::string> logged;
-        const auto log = [&logged](const std::string& id) {
+        std::vector<std::pair<std::string, std::string>> items;
+        const auto add = [&logged, &items](const std::string& id) {
             if (id.empty() || !logged.insert(id).second) return;
             std::string display = id;
             if (display.starts_with("item_")) display.erase(0, 5);
@@ -579,19 +580,44 @@ namespace BloodedVR::ItemMods {
                     capitalize = false;
                 }
             }
-            __android_log_print(ANDROID_LOG_INFO, "Blooded.AC.Items", "%s | %s", id.c_str(), display.c_str());
+            items.emplace_back(id, display);
         };
 
-        for (const std::string& id : Data::items) log(id);
+        for (const std::string& id : Data::items) add(id);
         for (UnityObject* object : Objects(ItemType())) {
             auto* item = reinterpret_cast<::Component*>(object);
             if (!item || !item->Alive()) continue;
             BNM::Structures::Mono::String* id = ItemIdGetter()[item]();
-            if (id) log(id->str());
+            if (id) add(id->str());
         }
 
-        __android_log_print(ANDROID_LOG_INFO, "Blooded.AC.Items", "Logged %zu unique item IDs", logged.size());
-        Runtime::Notify("Item Name Logger", "Logged " + std::to_string(logged.size()) + " items. Check logcat: Blooded.AC.Items");
+        std::sort(items.begin(), items.end(), [](const auto& left, const auto& right) {
+            return left.first < right.first;
+        });
+
+        std::error_code error;
+        const std::filesystem::path folder = Config::Folder();
+        std::filesystem::create_directories(folder, error);
+        if (error) {
+            Runtime::Notify("Item Name Export", "Could not create the Blooded.AC folder");
+            return;
+        }
+
+        const std::filesystem::path file = folder / "item_names.txt";
+        std::ofstream stream(file, std::ios::trunc);
+        if (!stream) {
+            Runtime::Notify("Item Name Export", "Could not write item_names.txt");
+            return;
+        }
+
+        for (const auto& [id, display] : items) stream << id << " | " << display << '\\n';
+        stream.flush();
+        if (!stream.good()) {
+            Runtime::Notify("Item Name Export", "Could not finish writing item_names.txt");
+            return;
+        }
+
+        Runtime::Notify("Item Names Saved", "Saved " + std::to_string(items.size()) + " names to Blooded.AC/item_names.txt");
     }
 
     static void SpawnTurns(double now) {
