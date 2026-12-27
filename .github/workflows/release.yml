@@ -38,7 +38,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release view launcher-v1 --json tagName --jq .tagName 2>$null | Out-Null
-          if ($LASTEXITCODE -eq 0) {
+          $releaseLookupExitCode = $LASTEXITCODE
+          $global:LASTEXITCODE = 0
+          if ($releaseLookupExitCode -eq 0) {
             "build=false" >> $env:GITHUB_OUTPUT
             Write-Host 'The one-time launcher release already exists; skipping the launcher build.'
           } else {
