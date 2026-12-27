@@ -241,7 +241,12 @@ function renderSounds(state) {
     list.replaceChildren();
     for (const sound of visible) {
         const meta = Math.max(1, Math.round(sound.size / 1024)) + ' KB';
-        list.append(card(sound.name, '', meta, sound.imported ? 'Added to Sound Board' : 'Add to Sound Board', () => window.Native?.downloadSound(sound.id), sound.imported));
+        const item = card(sound.name, '', meta, sound.imported ? 'Added to Sound Board' : 'Add to Sound Board', () => window.Native?.downloadSound(sound.id), sound.imported);
+        const listen = document.createElement('button');
+        listen.textContent = 'Listen';
+        listen.onclick = () => window.Native?.listenSound(sound.id);
+        item.insertBefore(listen, item.lastElementChild);
+        list.append(item);
     }
     if (!entries.length) {
         const empty = document.createElement('article'); empty.className = 'catalog-card';
