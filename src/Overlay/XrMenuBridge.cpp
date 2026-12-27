@@ -43,6 +43,7 @@ namespace {
     double pageOpened = 0.0;
     double menuOpened = 0.0;
     bool wasVisible = false;
+    float animationAlpha = 1.0f;
     std::string search;
     std::string nameDraft;
     Pages::Ask asking;
@@ -95,6 +96,7 @@ namespace {
         style.WindowBorderSize = Options::border.Float();
         style.FontSizeBase = 28.0f;
         style.FontScaleMain = Options::fontScale.Float();
+        style.Alpha = std::clamp(animationAlpha, 0.0f, 1.0f);
 
         ImVec4* c = style.Colors;
         c[ImGuiCol_Text] = look.text;
@@ -115,9 +117,9 @@ namespace {
         c[ImGuiCol_Tab] = Alpha(look.accent, 0.3f);
         c[ImGuiCol_TabHovered] = Alpha(look.accent, 0.8f);
         c[ImGuiCol_TabSelected] = Alpha(look.accent, 0.7f);
-        c[ImGuiCol_CheckMark] = ImVec4(0.32f, 1.0f, 0.48f, 1.0f);
+        c[ImGuiCol_CheckMark] = ImVec4(1.0f, 0.22f, 0.32f, 1.0f);
         c[ImGuiCol_SliderGrab] = Mix(look.accent, ImVec4(1, 1, 1, 1), 0.35f);
-        c[ImGuiCol_SliderGrabActive] = ImVec4(1, 1, 1, 1);
+        c[ImGuiCol_SliderGrabActive] = ImVec4(1.0f, 0.72f, 0.76f, 1.0f);
         c[ImGuiCol_Separator] = Alpha(look.accent, 0.6f);
         c[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
         c[ImGuiCol_ScrollbarGrab] = Alpha(look.accent, 0.7f);
@@ -254,11 +256,14 @@ namespace {
         const ImVec2 half((high.x - low.x) * 0.5f * scale, (high.y - low.y) * 0.5f * scale);
         const ImVec2 a(centre.x - half.x, centre.y - half.y);
         const ImVec2 b(centre.x + half.x, centre.y + half.y);
-        ImVec4 fill = active ? look.accent : Mix(look.second, look.accent, hovered ? 0.55f : 0.3f);
-        fill.w = active ? 1.0f : 0.85f;
+        ImVec4 fill = active ? look.accent : Mix(look.second, look.accent, hovered ? 0.48f : 0.24f);
+        fill.w = active ? 1.0f : 0.92f;
         const float round = std::min(Options::rounding.Float() * 0.7f, half.y);
-        draw->AddRectFilled(a, b, ImGui::GetColorU32(Alpha(fill, alpha)), round);
-        if (hovered) draw->AddRect(a, b, ImGui::GetColorU32(Alpha(look.text, 0.6f * alpha)), round, 0, 2.0f);
+        const ImVec4 upper = Mix(fill, ImVec4(1.0f, 0.36f, 0.43f, 1.0f), active ? 0.24f : 0.08f);
+        const ImVec4 lower = Mix(fill, ImVec4(0.025f, 0.004f, 0.012f, 1.0f), active ? 0.34f : 0.18f);
+        draw->AddRectFilledMultiColor(a, b, ImGui::GetColorU32(Alpha(upper, alpha)), ImGui::GetColorU32(Alpha(upper, alpha)),
+                                      ImGui::GetColorU32(Alpha(lower, alpha)), ImGui::GetColorU32(Alpha(lower, alpha)));
+        draw->AddRect(a, b, ImGui::GetColorU32(Alpha(active ? ImVec4(1.0f, 0.48f, 0.54f, 0.85f) : look.accent, (hovered ? 0.9f : 0.38f) * alpha)), round, 0, hovered || active ? 2.0f : 1.0f);
         ShadowText(draw, ImVec2(a.x + 14.0f, a.y), ImVec2(b.x - 14.0f, b.y), label, Alpha(Readable(fill), alpha), true);
         return pressed;
     }
@@ -337,6 +342,23 @@ namespace {
         ImGui::SetNextWindowSize(ImVec2(width, kMenuHeight - 20.0f));
         ImGui::Begin("Blooded.AC", nullptr, kPanelFlags);
         const ImVec2 low = ImGui::GetWindowPos();
+        const ImVec2 high(low.x + ImGui::GetWindowWidth(), low.y + ImGui::GetWindowHeight());
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImVec4 top = Mix(look.second, ImVec4(0.30f, 0.012f, 0.045f, 1.0f), 0.48f);
+        const ImVec4 bottom = Mix(look.second, ImVec4(0.012f, 0.003f, 0.009f, 1.0f), 0.38f);
+        draw->AddRectFilled(low, high, ImGui::GetColorU32(bottom), Options::rounding.Float());
+        const float inset = std::max(Options::rounding.Float(), 8.0f);
+        draw->AddRectFilledMultiColor(ImVec2(low.x + inset, low.y + inset), ImVec2(high.x - inset, high.y - inset),
+                                      ImGui::GetColorU32(Alpha(top, Options::opacity.Float())), ImGui::GetColorU32(Alpha(top, Options::opacity.Float())),
+                                      ImGui::GetColorU32(Alpha(bottom, Options::opacity.Float())), ImGui::GetColorU32(Alpha(bottom, Options::opacity.Float())));
+        const float pulse = 0.72f + 0.18f * std::sin(static_cast<float>(ImGui::GetTime()) * 2.4f);
+        draw->AddRect(ImVec2(low.x + 1.0f, low.y + 1.0f), ImVec2(high.x - 1.0f, high.y - 1.0f),
+                      ImGui::GetColorU32(Alpha(look.accent, pulse)), Options::rounding.Float(), 0, 2.2f);
+        draw->AddRectFilledMultiColor(ImVec2(low.x + 18.0f, low.y + 3.0f), ImVec2(high.x - 18.0f, low.y + 8.0f),
+                                      ImGui::GetColorU32(ImVec4(1.0f, 0.16f, 0.25f, 0.95f)),
+                                      ImGui::GetColorU32(ImVec4(1.0f, 0.42f, 0.48f, 0.75f)),
+                                      ImGui::GetColorU32(ImVec4(0.48f, 0.012f, 0.07f, 0.12f)),
+                                      ImGui::GetColorU32(ImVec4(0.48f, 0.012f, 0.07f, 0.12f)));
     }
 
     void DrawWidget(Row& row, int index) {
@@ -558,14 +580,15 @@ namespace MenuState {
         static double last = Runtime::Now();
         static float progress = 0.0f;
         const double now = Runtime::Now();
-        const float step = static_cast<float>(std::min(now - last, 0.05)) / 0.22f;
+        const float step = static_cast<float>(std::min(now - last, 0.05)) / 0.28f;
         last = now;
-        const int style = Options::animateButtons.On() ? Options::openAnimation.Int() : 3;
-        if (style == 3) progress = open ? 1.0f : 0.0f;
-        else progress = std::clamp(progress + (open ? step : -step), 0.0f, 1.0f);
-        if (progress <= 0.0f) return {false, 0.0f, 0.0f};
-        const float ease = std::max(progress * progress * (3.0f - 2.0f * progress), 0.02f);
-        return style == 1 ? Size{true, 1.0f, ease} : Size{true, ease, ease};
+        progress = std::clamp(progress + (open ? step : -step), 0.0f, 1.0f);
+        if (progress <= 0.0f) return {false, 0.0f, 0.0f, 0.0f};
+        const float inverse = 1.0f - progress;
+        const float eased = 1.0f - 2.70158f * inverse * inverse * inverse + 1.70158f * inverse * inverse;
+        const float alpha = progress * progress * (3.0f - 2.0f * progress);
+        const float scale = std::max(eased, 0.015f);
+        return {true, scale, scale, alpha};
     }
 }
 
@@ -619,6 +642,8 @@ namespace XrMenuBridge {
         if (!visible && wasVisible) typing = Typing::None;
         wasVisible = visible;
     }
+
+    void SetAnimationAlpha(float alpha) { animationAlpha = std::clamp(alpha, 0.0f, 1.0f); }
 
     bool Ready() { return XrOverlay::Get().IsImGuiReady(); }
     void EnableImGuiMode() { XrOverlay::Get().SetAHoldEnabled(true); }
