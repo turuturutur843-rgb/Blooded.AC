@@ -184,24 +184,113 @@ namespace BloodedVR::Game {
         return !BNM::TryInvoke([&] { method[holder](value); }).IsValid();
     }
 
-    bool EnableDevMode() {
+    namespace {
+        bool devModeEnabled = false;
+        void (*oldRefreshItems)(void*, void*) = nullptr;
+
+        void SetVendingDevFlag(void* instance, bool enabled) {
+            if (!instance) return;
+            static BNM::Field<bool> devModeField = Find("ItemVendingMachineView").GetField("_devModeOn");
+            if (devModeField.IsValid()) devModeField[instance].Set(enabled);
+        }
+
+        void NewRefreshItems(void* instance, void* method) {
+            if (devModeEnabled) SetVendingDevFlag(instance, true);
+            if (oldRefreshItems) oldRefreshItems(instance, method);
+            if (devModeEnabled) SetVendingDevFlag(instance, true);
+        }
+
+        bool InstallDevModeHook() {
+            static bool installed = false;
+            if (installed) return true;
+            const BNM::Class vendingType = Find("ItemVendingMachineView");
+            const BNM::MethodBase refresh = vendingType.GetMethod("RefreshItems", 0);
+            if (!vendingType.IsValid() || !refresh.IsValid()) return false;
+            BNM::BasicHook(refresh, NewRefreshItems, oldRefreshItems);
+            installed = oldRefreshItems != nullptr;
+            return installed;
+        }
+
+        bool SetDeveloperFlag(bool enabled) {
+            static BNM::Method<Il2CppObject*> getState = Find("App").GetMethod("get_state", 0);
+            static BNM::Method<Il2CppObject*> getUser = Find("AppState").GetMethod("get_user", 0);
+            static BNM::Method<Il2CppObject*> getDeveloper = Find("UserState").GetMethod("get_isDeveloper", 0);
+            if (!getState.IsValid() || !getUser.IsValid() || !getDeveloper.IsValid()) return false;
+
+            Il2CppObject* state = getState();
+            Il2CppObject* user = state ? getUser[state]() : nullptr;
+            Il2CppObject* developer = user ? getDeveloper[user]() : nullptr;
+            if (!developer) return false;
+
+            BNM::Field<bool> valueField = BNM::Class(developer).GetField("_value");
+            if (!valueField.IsValid()) return false;
+            valueField[developer].Set(enabled);
+            return true;
+        }
+
+        void SetGameObjectActive(::GameObject* object, bool active) {
+            if (object && object->Alive()) object->SetActive(active);
+        }
+
+        void SetDevWatchObjects(bool enabled) {
+            NetPlayer* local = NetPlayer::Local();
+            if (!local) return;
+
+            static BNM::Field<Il2CppObject*> watchField = NetPlayer::Type().GetField("_watch");
+            static BNM::Field<Il2CppObject*> devMenuField = Find("PlayerWatch").GetField("_devMenu");
+            static BNM::Field<Il2CppObject*> devMenuViewField = Find("PlayerWatchDevMenuMediator").GetField("_devMenuView");
+
+            Il2CppObject* watch = watchField.IsValid() ? watchField[local].Get() : nullptr;
+            Il2CppObject* mediator = watch && devMenuField.IsValid() ? devMenuField[watch].Get() : nullptr;
+            Il2CppObject* view = mediator && devMenuViewField.IsValid() ? devMenuViewField[mediator].Get() : nullptr;
+            if (view) SetGameObjectActive(reinterpret_cast<::Component*>(view)->GetGameObject(), enabled);
+
+            ::Transform* leftHand = local->Part("handLeft");
+            if (!leftHand || !leftHand->Alive()) return;
+
+            static constexpr const char* paths[] = {
+                "WalkieTalkieWatch/PlayerWatchView/SizeRoot/WalkieWatchV3/Canvases/Adventure_Canvas/PlayerWatchSideMenu/Interface (Dev)",
+                "WalkieTalkieWatch/PlayerWatchView/SizeRoot/WalkieWatchV3/Canvases/Adventure_Canvas/SideMenu/Interface (Dev)"
+            };
+            for (const char* path : paths) {
+                ::Transform* target = leftHand->Find(path);
+                if (target && target->Alive()) SetGameObjectActive(target->GetGameObject(), enabled);
+            }
+        }
+
+        void SetVendingViews(bool enabled) {
+            const BNM::Class type = Find("ItemVendingMachineView");
+            if (!type.IsValid()) return;
+            for (UnityObject* object : Objects(type)) SetVendingDevFlag(object, enabled);
+        }
+    }
+
+    bool SetDevMode(bool enabled) {
+        if (enabled) {
+            if (!InstallDevModeHook()) return false;
+            devModeEnabled = true;
+        } else {
+            devModeEnabled = false;
+        }
+
+        const bool flagSet = SetDeveloperFlag(enabled);
+
         const BNM::Class actionType = Find("SetUseDevModeAction");
         const BNM::Class baseActionType = Find("BaseAction");
         const BNM::Class appType = Find("App");
-        if (!actionType.IsValid() || !baseActionType.IsValid() || !appType.IsValid()) return false;
+        if (actionType.IsValid() && baseActionType.IsValid() && appType.IsValid()) {
+            Il2CppObject* action = actionType.CreateNewObjectParameters(enabled);
+            auto* actions = baseActionType.NewArray<Il2CppObject*>(1);
+            if (action && actions) {
+                actions->GetData()[0] = action;
+                static BNM::Method<void> scheduleAction = appType.GetMethod("ScheduleAction", 1);
+                if (scheduleAction.IsValid()) BNM::TryInvoke([&] { scheduleAction(actions); });
+            }
+        }
 
-        Il2CppObject* action = actionType.CreateNewObjectParameters(true);
-        if (!action) return false;
-
-        auto* actions = baseActionType.NewArray<Il2CppObject*>(1);
-        if (!actions) return false;
-        actions->GetData()[0] = action;
-
-        static BNM::Method<void> scheduleAction = appType.GetMethod("ScheduleAction", 1);
-        if (!scheduleAction.IsValid()) return false;
-
-        const BNM::Exception exception = BNM::TryInvoke([&] { scheduleAction(actions); });
-        return !exception.IsValid();
+        SetDevWatchObjects(enabled);
+        SetVendingViews(enabled);
+        return flagSet;
     }
 
     void Player::Teleport(Vector3 position) {
