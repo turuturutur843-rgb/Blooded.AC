@@ -288,7 +288,6 @@ namespace BloodedVR::Game {
             SetVendingViews(enabled);
         }
 
-        SetDevWatchObjects(enabled);
         return flagSet;
     }
 
