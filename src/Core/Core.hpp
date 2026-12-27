@@ -160,6 +160,9 @@ namespace BloodedVR {
         extern Setting& transitionSpeed;
         extern Setting& openAnimation;
         extern Setting& haptics;
+        extern Setting& hoverGlow;
+        extern Setting& hoverTicks;
+        extern Setting& menuAmbience;
 
         extern Setting& notifications;
         extern Setting& notificationTime;

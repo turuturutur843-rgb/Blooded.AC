@@ -58,6 +58,8 @@ namespace BloodedVR::HandMenu {
         constexpr float kTouch = 2.0f;
         constexpr float kRelease = 9.0f;
         constexpr float kBehind = 45.0f;
+        constexpr float kHover = 55.0f;
+        constexpr float kPi = 3.14159265f;
         constexpr std::size_t kLongestText = 30;
 
         enum Id {
@@ -115,7 +117,21 @@ namespace BloodedVR::HandMenu {
         Palette::Look look;
         Finger fingers[2];
         std::map<int, double> pressedAt;
+        std::map<int, float> pressX;
         std::map<std::string, std::pair<bool, double>> switches;
+        std::map<int, float> hover;
+        std::map<int, float> hoverWant;
+        std::map<int, std::pair<bool, double>> chosenAt;
+        std::map<std::string, std::pair<std::string, double>> bumps;
+        int hovered[2] = {-1, -1};
+        double hoverTickAt[2] = {-10.0, -10.0};
+
+        struct Glide {
+            bool placed = false;
+            float y = 0.0f;
+            float alpha = 0.0f;
+        };
+        Glide tabGlide;
 
         bool attachedLeft = true;
         bool floating = false;
@@ -133,6 +149,11 @@ namespace BloodedVR::HandMenu {
         double lastTick = 0.0;
         double now = 0.0;
         float shown = 0.0f;
+        float frameDelta = 0.016f;
+        double titleStart = -10.0;
+        int titleWay = 1;
+        double openedAt = -10.0;
+        double keysStart = -10.0;
 
         std::string category;
         int page = 0;
@@ -164,6 +185,59 @@ namespace BloodedVR::HandMenu {
         float Pace() {
             constexpr float paces[] = {1.7f, 1.0f, 0.55f};
             return paces[std::clamp(Options::transitionSpeed.Int(), 0, 2)];
+        }
+
+        float OutCubic(float t) {
+            t = std::clamp(t, 0.0f, 1.0f);
+            const float u = 1.0f - t;
+            return 1.0f - u * u * u;
+        }
+
+        float OutBack(float t, float overshoot = 1.70158f) {
+            t = std::clamp(t, 0.0f, 1.0f);
+            const float u = t - 1.0f;
+            return 1.0f + (overshoot + 1.0f) * u * u * u + overshoot * u * u;
+        }
+
+        float Approach(float current, float target, float rate) { return current + (target - current) * (1.0f - std::exp(-rate * frameDelta)); }
+
+        bool Ambient() { return Animated() && Options::menuAmbience.On(); }
+
+        float Cycle(double hertz, double offset = 0.0) { return static_cast<float>(std::fmod(now * hertz + offset, 1.0)); }
+
+        float Wave(double hertz, double offset = 0.0) { return std::sin(Cycle(hertz, offset) * 2.0f * kPi); }
+
+        float Hover(int id) {
+            if (!Animated() || !Options::hoverGlow.On()) return 0.0f;
+            const auto found = hover.find(id);
+            return found == hover.end() ? 0.0f : found->second;
+        }
+
+        float Seed(int index, int salt) {
+            const float value = std::sin(static_cast<float>(index) * 12.9898f + static_cast<float>(salt) * 78.233f) * 43758.5453f;
+            return value - std::floor(value);
+        }
+
+        Colour Top(const Colour& colour) { return Canvas::Mix(colour, {1.0f, 1.0f, 1.0f, colour[3]}, Canvas::Brightness(colour) > 0.5f ? 0.38f : 0.07f); }
+
+        Colour Bottom(const Colour& colour) { return Canvas::Mix(colour, {0.0f, 0.0f, 0.0f, colour[3]}, Canvas::Brightness(colour) > 0.5f ? 0.04f : 0.12f); }
+
+        void Gloss(Painter& paint, const Rect& area, float radius, const Colour& fill) { paint.Gradient(area, radius, Top(fill), Bottom(fill)); }
+
+        void GlossAccent(Painter& paint, const Rect& area, float radius, const Colour& accent) {
+            paint.Gradient(area, radius, Canvas::Mix(accent, {1.0f, 1.0f, 1.0f, accent[3]}, 0.18f), Canvas::Mix(accent, {0.0f, 0.0f, 0.0f, accent[3]}, 0.12f));
+        }
+
+        void StepHover() {
+            for (auto it = hover.begin(); it != hover.end();) {
+                const auto want = hoverWant.find(it->first);
+                const float target = want == hoverWant.end() ? 0.0f : want->second;
+                it->second = Approach(it->second, target, target > it->second ? 20.0f : 8.0f);
+                if (target <= 0.0f && it->second < 0.004f) it = hover.erase(it);
+                else ++it;
+            }
+            for (const auto& want : hoverWant) hover.try_emplace(want.first, 0.0f);
+            hoverWant.clear();
         }
 
         std::string Version() {
@@ -231,6 +305,8 @@ namespace BloodedVR::HandMenu {
             Pages::Remember(next);
             Refresh();
             StartTransition(back ? -1 : 1);
+            titleStart = now;
+            titleWay = back ? -1 : 1;
             const auto tab = std::find(tabs.begin(), tabs.end(), Pages::Top(category));
             if (tab != tabs.end()) tabPage = static_cast<int>(tab - tabs.begin()) / TabsPerPage();
         }
@@ -294,21 +370,101 @@ namespace BloodedVR::HandMenu {
             if (!Animated()) return 0.0f;
             const auto found = pressedAt.find(id);
             if (found == pressedAt.end()) return 0.0f;
-            return 1.0f - Smooth(static_cast<float>(now - found->second) / 0.2f);
+            const float t = static_cast<float>(now - found->second);
+            if (t < 0.0f || t > 0.45f) return 0.0f;
+            return std::exp(-7.0f * t) * std::cos(11.5f * t);
         }
 
         struct Squeeze {
             Painter& paint;
             float amount;
+            float zoom;
+            float zoomX;
+            float zoomY;
 
-            Squeeze(Painter& paint, int id, const Rect& area) : paint(paint), amount(Pressed(id)) {
-                paint.zoom = 1.0f - 0.06f * amount;
+            Squeeze(Painter& paint, int id, const Rect& area) : paint(paint), zoom(paint.zoom), zoomX(paint.zoomX), zoomY(paint.zoomY) {
+                const float press = Pressed(id);
+                const float lift = Hover(id);
+                amount = std::max(std::max(press, 0.0f), lift * 0.38f);
+                paint.zoom = zoom * (1.0f - 0.07f * press + 0.02f * lift);
                 paint.zoomX = area.MidX();
                 paint.zoomY = area.MidY();
             }
 
-            ~Squeeze() { paint.zoom = 1.0f; }
+            ~Squeeze() {
+                paint.zoom = zoom;
+                paint.zoomX = zoomX;
+                paint.zoomY = zoomY;
+            }
         };
+
+        struct Entrance {
+            Painter& paint;
+            float alpha;
+            float shiftX;
+            float shiftY;
+
+            Entrance(Painter& paint, float seen, float slideX, float slideY) : paint(paint), alpha(paint.alpha), shiftX(paint.shiftX), shiftY(paint.shiftY) {
+                paint.alpha = alpha * seen;
+                paint.shiftX = shiftX + slideX;
+                paint.shiftY = shiftY + slideY;
+            }
+
+            ~Entrance() {
+                paint.alpha = alpha;
+                paint.shiftX = shiftX;
+                paint.shiftY = shiftY;
+            }
+        };
+
+        float Arrival(int order, float pace, float length) {
+            if (!Animated() || Options::openAnimation.Int() == 3) return 1.0f;
+            return std::clamp((static_cast<float>(now - openedAt) - 0.03f * pace * static_cast<float>(order)) / (length * pace), 0.0f, 1.0f);
+        }
+
+        float Chosen(int id, bool on) {
+            auto found = chosenAt.find(id);
+            if (found == chosenAt.end()) found = chosenAt.emplace(id, std::pair{on, -10.0}).first;
+            if (found->second.first != on) found->second = {on, now};
+            const float t = Animated() ? OutCubic(static_cast<float>(now - found->second.second) / 0.2f) : 1.0f;
+            return on ? t : 1.0f - t;
+        }
+
+        void Ripple(Painter& paint, int id, const Rect& area) {
+            if (!Animated()) return;
+            const auto at = pressedAt.find(id);
+            if (at == pressedAt.end()) return;
+            const float t = static_cast<float>(now - at->second) / 0.45f;
+            if (t < 0.0f || t >= 1.0f) return;
+            const auto origin = pressX.find(id);
+            const float centre = std::clamp(origin == pressX.end() ? area.MidX() : origin->second, area.x, area.Right());
+            const float reach = OutCubic(t) * (area.w * 0.8f + 8.0f);
+            const float left = std::max(area.x + 1.5f, centre - reach);
+            const float right = std::min(area.Right() - 1.5f, centre + reach);
+            if (right - left < 2.0f) return;
+            const float fade = (1.0f - t) * (1.0f - t) * 0.3f;
+            const Colour wave = Canvas::Mix(look.accent, {1.0f, 1.0f, 1.0f, 1.0f}, 0.4f);
+            paint.Box({left, area.y + 1.2f, right - left, area.h - 2.4f}, std::min(5.0f, (right - left) * 0.5f), Canvas::Fade(wave, fade));
+        }
+
+        void Shine(Painter& paint, const Rect& area, float offset) {
+            if (!Ambient()) return;
+            constexpr float kPeriod = 4.2f;
+            constexpr float kSweep = 0.8f;
+            const float t = static_cast<float>(std::fmod(now + static_cast<double>(offset), static_cast<double>(kPeriod))) / kSweep;
+            if (t < 0.0f || t >= 1.0f) return;
+            const float centre = area.x - 6.0f + (area.w + 12.0f) * Smooth(t);
+            constexpr int kSlices = 5;
+            constexpr float kSlice = 3.0f;
+            for (int i = 0; i < kSlices; ++i) {
+                const float u = (static_cast<float>(i) - (kSlices - 1) * 0.5f) / (kSlices * 0.5f);
+                const float x = centre + (static_cast<float>(i) - (kSlices - 1) * 0.5f) * kSlice;
+                const float edge = std::clamp(std::min(x - area.x, area.Right() - x) / 9.0f, 0.0f, 1.0f);
+                const float strength = (1.0f - std::abs(u)) * edge * 0.26f;
+                if (strength <= 0.003f) continue;
+                paint.Box({x - kSlice * 0.5f, area.y + 1.6f, kSlice, area.h - 3.2f}, 0.0f, Canvas::Fade({1.0f, 1.0f, 1.0f, 1.0f}, strength));
+            }
+        }
 
         void Listen(int board, int id, const Rect& area, std::function<void()> press, std::string tip = {}, bool repeat = false, Mod* favourite = nullptr) {
             Widget widget;
@@ -325,10 +481,15 @@ namespace BloodedVR::HandMenu {
         Colour Lit(const Colour& fill, float amount) { return Canvas::Mix(fill, look.accent, amount * 0.55f); }
 
         void Icon(Painter& paint, int id, const Rect& area, bool chosen, bool usable, std::function<void()> press, const std::string& tip, const std::function<void(const Colour&)>& draw) {
+            const float arrive = Arrival(id, Pace(), 0.26f);
+            Entrance entrance(paint, Smooth(arrive * 1.7f), 0.0f, -(1.0f - OutBack(arrive, 2.4f)) * 9.0f);
             Squeeze squeeze(paint, id, area);
-            const Colour fill = chosen ? look.accent : Lit(look.row, squeeze.amount);
-            paint.Box(area, 6.0f, usable ? fill : Canvas::Fade(fill, 0.4f));
-            draw(usable ? (chosen ? look.onAccent : look.text) : Canvas::Fade(look.dim, 0.6f));
+            const float selected = Chosen(id, chosen);
+            const Colour fill = Canvas::Mix(Lit(look.row, squeeze.amount), look.accent, selected);
+            if (usable && selected > 0.02f) paint.Glow(area, 6.0f, 3.2f, Canvas::Fade(look.accent, 0.32f * selected), 3);
+            Gloss(paint, area, 6.0f, usable ? fill : Canvas::Fade(fill, 0.4f));
+            if (usable) Ripple(paint, id, area);
+            draw(usable ? Canvas::Mix(look.text, look.onAccent, selected) : Canvas::Fade(look.dim, 0.6f));
             if (usable) Listen(0, id, area, std::move(press), tip);
         }
 
@@ -339,15 +500,25 @@ namespace BloodedVR::HandMenu {
 
             const float textX = back.Right() + 7.0f;
             const std::string title = category == kSearch ? (query.empty() ? "Search" : "Search: " + query) : Pages::Label(category);
-            paint.Text({textX, 5.0f, 112.0f, 9.0f}, Path(), 7.6f, look.dim, Align::Left);
-            paint.Text({textX, 14.0f, 112.0f, 16.0f}, title, 13.5f, look.text, Align::Left);
+            {
+                const float since = Animated() ? static_cast<float>(now - titleStart) / (0.26f * Pace()) : 1.0f;
+                const float t = OutCubic(since);
+                Entrance entrance(paint, Smooth(since * 1.4f), (1.0f - t) * 9.0f * static_cast<float>(titleWay), 0.0f);
+                paint.Text({textX, 5.0f, 112.0f, 9.0f}, Path(), 7.6f, look.dim, Align::Left);
+                paint.Text({textX, 14.0f, 112.0f, 16.0f}, title, 13.5f, look.text, Align::Left);
+            }
 
             const bool update = Online::Outdated();
             const Rect chip{154.0f, 10.0f, 52.0f, 16.0f};
-            paint.Box(chip, 8.0f, update ? look.accent : look.panel);
-            const bool owner = Online::Role() == Online::kOwner;
-            if (owner) paint.Crown(chip.x + 9.0f, chip.MidY(), 9.5f, {1.0f, 0.8f, 0.15f, 1.0f});
-            paint.Text(owner ? Rect{chip.x + 16.0f, chip.y, chip.w - 19.0f, chip.h} : chip.Inset(3.0f), Version(), 7.6f, update ? look.onAccent : look.dim);
+            {
+                const float chipArrive = Arrival(7, Pace(), 0.26f);
+                Entrance chipEntrance(paint, Smooth(chipArrive * 1.7f), 0.0f, -(1.0f - OutBack(chipArrive, 2.4f)) * 9.0f);
+                if (update && Ambient()) paint.Glow(chip, 8.0f, 3.0f, Canvas::Fade(look.accent, 0.22f + 0.14f * Wave(0.65)), 3);
+                paint.Box(chip, 8.0f, update ? look.accent : look.panel);
+                const bool owner = Online::Role() == Online::kOwner;
+                if (owner) paint.Crown(chip.x + 9.0f, chip.MidY(), 9.5f, {1.0f, 0.8f, 0.15f, 1.0f});
+                paint.Text(owner ? Rect{chip.x + 16.0f, chip.y, chip.w - 19.0f, chip.h} : chip.Inset(3.0f), Version(), 7.6f, update ? look.onAccent : look.dim);
+            }
 
             float x = kWidth - kEdge - 22.0f * 5.0f - 2.6f * 4.0f;
             const auto next = [&x] {
@@ -367,7 +538,7 @@ namespace BloodedVR::HandMenu {
             const Rect gear = next();
             const bool settings = top == Pages::kSettings;
             Icon(paint, kSettings, gear, settings, true, [] { OpenTop(Pages::kSettings); }, "Settings",
-                 [&](const Colour& ink) { paint.Gear(gear.MidX(), gear.MidY(), 17.0f, ink, settings ? look.accent : look.row); });
+                 [&](const Colour& ink) { paint.Gear(gear.MidX(), gear.MidY(), 17.0f, ink, Canvas::Mix(look.row, look.accent, Chosen(kSettings, settings))); });
             const Rect glass = next();
             Icon(paint, kFind, glass, category == kSearch, true, [] { OpenKeyboard(Typing::Search); }, "Search every mod and setting",
                  [&](const Colour& ink) { paint.Glass(glass.MidX(), glass.MidY(), 15.0f, ink); });
@@ -389,15 +560,61 @@ namespace BloodedVR::HandMenu {
         void PaintTabs(Painter& paint) {
             const int perPage = TabsPerPage();
             const std::string top = Pages::Top(category);
+            int visible = 0;
+            int chosenSlot = -1;
             for (int i = 0; i < perPage; ++i) {
                 const std::size_t index = static_cast<std::size_t>(tabPage * perPage + i);
                 if (index >= tabs.size()) break;
-                const std::string& name = tabs[index];
-                const Rect area{kEdge, kListY + static_cast<float>(i) * kTabPitch, kSideWidth, kTabHeight};
-                const bool chosen = name == top;
+                ++visible;
+                if (tabs[index] == top) chosenSlot = i;
+            }
+
+            const float targetY = kListY + static_cast<float>(std::max(chosenSlot, 0)) * kTabPitch;
+            if (chosenSlot >= 0 && (!tabGlide.placed || !Animated())) {
+                tabGlide.y = targetY;
+                tabGlide.alpha = 1.0f;
+                tabGlide.placed = true;
+            } else if (chosenSlot >= 0) {
+                tabGlide.y = Approach(tabGlide.y, targetY, 17.0f);
+                tabGlide.alpha = Approach(tabGlide.alpha, 1.0f, 14.0f);
+            } else {
+                tabGlide.alpha = Animated() ? Approach(tabGlide.alpha, 0.0f, 14.0f) : 0.0f;
+            }
+
+            const auto tabArea = [](int i) { return Rect{kEdge, kListY + static_cast<float>(i) * kTabPitch, kSideWidth, kTabHeight}; };
+            const auto tabEntrance = [&](Painter& target, int i) {
+                const float arrive = Arrival(i, Pace(), 0.26f);
+                return Entrance(target, Smooth(arrive * 1.6f), -(1.0f - OutBack(arrive, 1.6f)) * 12.0f, 0.0f);
+            };
+
+            for (int i = 0; i < visible; ++i) {
+                const Rect area = tabArea(i);
+                Entrance entrance = tabEntrance(paint, i);
                 Squeeze squeeze(paint, kTab + i, area);
-                paint.Box(area, 6.0f, chosen ? look.accent : Lit(look.panel, squeeze.amount));
-                paint.Text({area.x + 7.0f, area.y, area.w - 14.0f, area.h}, Pages::Label(name), 8.8f, chosen ? look.onAccent : look.text, Align::Left);
+                Gloss(paint, area, 6.0f, Lit(look.panel, squeeze.amount));
+            }
+
+            if (tabGlide.alpha > 0.01f) {
+                const float delta = targetY - tabGlide.y;
+                const float stretch = std::clamp(std::abs(delta) * 0.45f, 0.0f, 10.0f);
+                const Rect pill{kEdge, tabGlide.y - (delta < 0.0f ? stretch : 0.0f), kSideWidth, kTabHeight + stretch};
+                const float arrive = Arrival(std::max(chosenSlot, 0), Pace(), 0.26f);
+                Entrance entrance(paint, Smooth(arrive * 1.6f) * tabGlide.alpha, -(1.0f - OutBack(arrive, 1.6f)) * 12.0f, 0.0f);
+                paint.Glow(pill, 6.0f, 3.4f, Canvas::Fade(look.accent, 0.3f), 3);
+                GlossAccent(paint, pill, 6.0f, look.accent);
+                Shine(paint, pill, 0.0f);
+            }
+
+            for (int i = 0; i < visible; ++i) {
+                const std::string name = tabs[static_cast<std::size_t>(tabPage * perPage + i)];
+                const Rect area = tabArea(i);
+                const float coverage = std::clamp(1.0f - std::abs(tabGlide.y - area.y) / kTabPitch, 0.0f, 1.0f) * tabGlide.alpha;
+                Entrance entrance = tabEntrance(paint, i);
+                Squeeze squeeze(paint, kTab + i, area);
+                Ripple(paint, kTab + i, area);
+                const float lift = Hover(kTab + i) * (1.0f - coverage);
+                if (lift > 0.01f) paint.Box({area.x + 1.6f, area.y + 4.0f, 2.0f, area.h - 8.0f}, 1.0f, Canvas::Fade(look.accent, lift));
+                paint.Text({area.x + 7.0f + 2.5f * lift, area.y, area.w - 14.0f, area.h}, Pages::Label(name), 8.8f, Canvas::Mix(look.text, look.onAccent, coverage), Align::Left);
                 Listen(0, kTab + i, area, [name] { OpenTop(name); });
             }
             if (perPage == kTabs) return;
@@ -407,41 +624,77 @@ namespace BloodedVR::HandMenu {
             const Rect down{kEdge + half + 3.0f, y, half, kTabHeight};
             {
                 Squeeze squeeze(paint, kTabsLast, up);
-                paint.Box(up, 6.0f, Lit(look.row, squeeze.amount));
+                Gloss(paint, up, 6.0f, Lit(look.row, squeeze.amount));
+                Ripple(paint, kTabsLast, up);
                 paint.Chevron(up.MidX(), up.MidY() - 1.0f, 13.0f, Way::Up, look.text);
             }
             {
                 Squeeze squeeze(paint, kTabsNext, down);
-                paint.Box(down, 6.0f, Lit(look.row, squeeze.amount));
+                Gloss(paint, down, 6.0f, Lit(look.row, squeeze.amount));
+                Ripple(paint, kTabsNext, down);
                 paint.Chevron(down.MidX(), down.MidY() + 1.0f, 13.0f, Way::Down, look.text);
             }
             Listen(0, kTabsLast, up, [] { TurnTabs(-1); }, "More categories");
             Listen(0, kTabsNext, down, [] { TurnTabs(1); }, "More categories");
         }
 
-        float Reveal(int order, float& slide, float& rise) {
+        float Reveal(int order, float& slide, float& rise, float& grow) {
             slide = 0.0f;
             rise = 0.0f;
+            grow = 1.0f;
             const int kind = Animated() ? Options::transition.Int() : 3;
             if (kind == 3) return 1.0f;
             const float pace = Pace();
             const float since = static_cast<float>(now - transitionStart);
             if (kind == 0) {
-                const float t = Smooth((since - 0.028f * pace * static_cast<float>(order)) / (0.16f * pace));
-                slide = (1.0f - t) * 8.0f * static_cast<float>(transitionWay);
-                return t;
+                const float raw = (since - 0.026f * pace * static_cast<float>(order)) / (0.22f * pace);
+                const float spring = OutBack(raw, 1.9f);
+                slide = (1.0f - spring) * 11.0f * static_cast<float>(transitionWay);
+                grow = 0.94f + 0.06f * spring;
+                return Smooth(raw * 1.5f);
             }
             const float t = Smooth(since / (0.18f * pace));
-            if (kind == 1) rise = (1.0f - t) * 12.0f * static_cast<float>(transitionWay);
+            if (kind == 1) rise = (1.0f - OutCubic(since / (0.2f * pace))) * 12.0f * static_cast<float>(transitionWay);
             return t;
         }
 
-        float Knob(const std::string& key, bool on) {
+        struct Grow {
+            Painter& paint;
+            float zoom;
+            float zoomX;
+            float zoomY;
+
+            Grow(Painter& paint, const Rect& area, float factor) : paint(paint), zoom(paint.zoom), zoomX(paint.zoomX), zoomY(paint.zoomY) {
+                paint.zoom = zoom * factor;
+                paint.zoomX = area.MidX();
+                paint.zoomY = area.MidY();
+            }
+
+            ~Grow() {
+                paint.zoom = zoom;
+                paint.zoomX = zoomX;
+                paint.zoomY = zoomY;
+            }
+        };
+
+        struct Switch {
+            float amount = 0.0f;
+            float travel = 0.0f;
+            float swing = 0.0f;
+        };
+
+        Switch Knob(const std::string& key, bool on) {
             auto found = switches.find(key);
             if (found == switches.end()) found = switches.emplace(key, std::pair{on, -10.0}).first;
             if (found->second.first != on) found->second = {on, now};
-            const float t = Animated() ? Smooth(static_cast<float>(now - found->second.second) / 0.13f) : 1.0f;
-            return on ? t : 1.0f - t;
+            const float p = Animated() ? std::clamp(static_cast<float>(now - found->second.second) / 0.28f, 0.0f, 1.0f) : 1.0f;
+            const float colour = Smooth(p * 1.7f);
+            const float move = OutBack(p, 1.5f);
+            Switch result;
+            result.amount = on ? colour : 1.0f - colour;
+            result.travel = on ? move : 1.0f - move;
+            result.swing = std::sin(p * kPi);
+            return result;
         }
 
         void PaintSwatch(Painter& paint, float x, float y, int theme) {
@@ -455,11 +708,13 @@ namespace BloodedVR::HandMenu {
             const Rect area{kListX, kListY + static_cast<float>(slot) * kRowPitch, kListWidth, kRowHeight};
             float slide = 0.0f;
             float rise = 0.0f;
-            const float seen = Reveal(slot, slide, rise);
+            float grow = 1.0f;
+            const float seen = Reveal(slot, slide, rise, grow);
             if (seen <= 0.0f) return;
             paint.alpha = base * seen;
             paint.shiftX = slide;
             paint.shiftY = rise;
+            Grow entrance(paint, area, grow);
 
             const bool steps = row.Steps();
             const bool toggle = !steps && !row.fixed;
@@ -470,7 +725,7 @@ namespace BloodedVR::HandMenu {
             float left = area.x + 9.0f;
 
             if (steps) {
-                paint.Box(area, 6.0f, look.row);
+                Gloss(paint, area, 6.0f, look.row);
                 Setting* setting = row.setting;
                 const Rect less{area.Right() - 116.0f, area.y + 2.2f, 20.0f, area.h - 4.4f};
                 const Rect more{area.Right() - 22.2f, area.y + 2.2f, 20.0f, area.h - 4.4f};
@@ -479,29 +734,51 @@ namespace BloodedVR::HandMenu {
                 const Rect areas[2] = {less, more};
                 for (int side = 0; side < 2; ++side) {
                     Squeeze squeeze(paint, ids[side], areas[side]);
-                    paint.Box(areas[side], 5.0f, Lit(look.panel, squeeze.amount));
+                    Gloss(paint, areas[side], 5.0f, Lit(look.panel, squeeze.amount));
+                    Ripple(paint, ids[side], areas[side]);
                     paint.Chevron(areas[side].MidX(), middle, 12.0f, side == 0 ? Way::Left : Way::Right, look.text);
                     const int direction = side == 0 ? -1 : 1;
                     Listen(0, ids[side], areas[side], [setting, direction] { setting->Step(direction); }, row.tooltip, true);
                 }
-                paint.Text({less.Right() + 3.0f, area.y, more.x - less.Right() - 6.0f, area.h}, setting->Text(), 9.2f, look.accent);
+                const std::string value = setting->Text();
+                auto bump = bumps.find(label);
+                if (bump == bumps.end()) bump = bumps.emplace(label, std::pair{value, -10.0}).first;
+                else if (bump->second.first != value) bump->second = {value, now};
+                const float since = Animated() ? static_cast<float>(now - bump->second.second) / 0.32f : 1.0f;
+                const float pulse = since >= 0.0f && since < 1.0f ? std::sin(since * kPi) : 0.0f;
+                const Rect text{less.Right() + 3.0f, area.y, more.x - less.Right() - 6.0f, area.h};
+                Grow pop(paint, text, 1.0f + 0.22f * pulse);
+                paint.Text(text, value, 9.2f, Canvas::Mix(look.accent, look.text, pulse * 0.75f));
                 return;
             }
 
+            const float lift = Hover(kRow + slot);
+            const Switch knob = toggle ? Knob(label, row.active) : Switch{};
             Squeeze squeeze(paint, kRow + slot, area);
-            Colour fill = toggle && row.active ? Canvas::Mix(look.row, look.accent, 0.2f) : look.row;
+            Colour fill = Canvas::Mix(look.row, look.accent, 0.2f * knob.amount);
             if (plain) fill = Canvas::Fade(look.row, 0.5f);
-            paint.Box(area, 6.0f, Lit(fill, squeeze.amount));
+            if (!plain && lift > 0.02f) paint.Glow(area, 6.0f, 3.0f, Canvas::Fade(look.accent, 0.22f * lift), 3);
+            Gloss(paint, area, 6.0f, Lit(fill, squeeze.amount));
+            if (knob.amount > 0.02f) paint.Frame(area, 6.0f, 1.0f, Canvas::Fade(look.accent, 0.4f * knob.amount));
+            if (!plain) Ripple(paint, kRow + slot, area);
+            if (knob.amount > 0.6f) Shine(paint, area, static_cast<float>(slot) * 0.43f);
+            if (!plain && lift > 0.02f) paint.Box({area.x + 2.0f, area.y + 4.5f, 2.2f, area.h - 9.0f}, 1.1f, Canvas::Fade(look.accent, lift));
+            left += 2.5f * lift;
             if (row.mod && row.mod->favourite.load()) {
                 paint.Star(left + 4.0f, middle + 0.3f, 4.6f, true, look.accent);
                 left += 13.0f;
             }
             float right = area.Right() - 8.0f;
             if (toggle) {
-                const float amount = Knob(label, row.active);
                 const Rect track{right - 26.0f, middle - 6.4f, 26.0f, 12.8f};
-                paint.Box(track, 6.4f, Canvas::Mix(Canvas::Mix(look.row, look.text, 0.28f), look.accent, amount));
-                paint.Disc(Mix(track.x + 6.4f, track.Right() - 6.4f, amount), middle, 4.5f, Canvas::Mix(look.text, look.onAccent, amount));
+                if (knob.amount > 0.02f) paint.Glow(track, 6.4f, 3.0f, Canvas::Fade(look.accent, 0.34f * knob.amount), 3);
+                paint.Box(track, 6.4f, Canvas::Mix(Canvas::Mix(look.row, look.text, 0.28f), look.accent, knob.amount));
+                const float reach = std::clamp(knob.travel, -0.12f, 1.12f);
+                const float radius = 4.5f;
+                const float stretch = 2.6f * knob.swing;
+                const float squash = 1.0f - 0.1f * knob.swing;
+                const float centre = Mix(track.x + 6.4f, track.Right() - 6.4f, reach);
+                paint.Box({centre - radius - stretch * 0.5f, middle - radius * squash, radius * 2.0f + stretch, radius * 2.0f * squash}, radius * squash, Canvas::Mix(look.text, look.onAccent, knob.amount));
                 right = track.x - 6.0f;
                 const int theme = category == Pages::kThemes || category == kSearch ? Palette::Find(row.label) : -1;
                 if (theme >= 0) {
@@ -509,7 +786,7 @@ namespace BloodedVR::HandMenu {
                     right -= 18.0f;
                 }
             } else if (link) {
-                paint.Chevron(right - 4.0f, middle, 11.0f, Way::Right, look.dim);
+                paint.Chevron(right - 4.0f + 3.0f * lift, middle, 11.0f, Way::Right, Canvas::Mix(look.dim, look.accent, lift));
                 right -= 14.0f;
             } else if (row.ask) {
                 const Rect chip{right - 22.0f, middle - 6.0f, 22.0f, 12.0f};
@@ -545,7 +822,8 @@ namespace BloodedVR::HandMenu {
             const Rect areas[2] = {last, next};
             for (int side = 0; side < 2; ++side) {
                 Squeeze squeeze(paint, ids[side], areas[side]);
-                paint.Box(areas[side], 6.0f, many ? Lit(look.row, squeeze.amount) : Canvas::Fade(look.row, 0.4f));
+                Gloss(paint, areas[side], 6.0f, many ? Lit(look.row, squeeze.amount) : Canvas::Fade(look.row, 0.4f));
+                if (many) Ripple(paint, ids[side], areas[side]);
                 paint.Chevron(areas[side].MidX(), areas[side].MidY(), 12.0f, side == 0 ? Way::Left : Way::Right, many ? look.text : Canvas::Fade(look.dim, 0.6f));
                 const int step = side == 0 ? -1 : 1;
                 if (many) Listen(0, ids[side], areas[side], [step] { TurnPage(step); });
@@ -554,6 +832,51 @@ namespace BloodedVR::HandMenu {
             std::string line = now < hintUntil ? hint : "";
             if (line.empty() && Online::Outdated()) line = "Update available: open the Blooded.AC Launcher and press Update";
             paint.Text({kListX + 2.0f, kFooterY, last.x - kListX - 8.0f, kFooterHeight}, line, 7.6f, look.dim, Align::Left, 2);
+        }
+
+        void PaintMotes(Painter& paint, float width, float height, int salt) {
+            if (!Ambient()) return;
+            constexpr int kMotes = 9;
+            for (int i = 0; i < kMotes; ++i) {
+                const float speed = 0.03f + 0.04f * Seed(i, salt + 1);
+                const float phase = Cycle(speed, Seed(i, salt + 2));
+                const float sway = std::sin(Cycle(0.08f + 0.1f * Seed(i, salt + 3), Seed(i, salt + 4)) * 2.0f * kPi) * 7.0f;
+                const float x = 12.0f + Seed(i, salt + 5) * (width - 24.0f) + sway;
+                const float y = height - 5.0f - phase * (height - 10.0f);
+                const float radius = 0.9f + Seed(i, salt + 6) * 1.6f;
+                const float fade = std::sin(phase * kPi);
+                paint.Arc(x, y, 0.0f, radius, 0.0f, kPi * 2.0f, Canvas::Fade(look.accent, 0.24f * fade * fade), 0.9f);
+            }
+        }
+
+        void PaintShell(Painter& paint, float width, float height, int salt) {
+            const Rect whole{0.0f, 0.0f, width, height};
+            paint.Gradient(whole, 14.0f, Canvas::Mix(look.back, look.accent, 0.1f), Canvas::Mix(look.back, {0.0f, 0.0f, 0.0f, 1.0f}, Canvas::Brightness(look.back) > 0.5f ? 0.05f : 0.22f));
+            PaintMotes(paint, width, height, salt);
+            const float breath = Ambient() ? 0.5f + 0.1f * Wave(0.3) : 0.55f;
+            paint.Frame(whole, 14.0f, 1.3f, Canvas::Fade(look.accent, breath));
+            if (Ambient()) paint.Frame(whole.Inset(1.3f), 12.7f, 2.4f, Canvas::Fade(look.accent, 0.07f + 0.04f * Wave(0.3, 0.25)));
+        }
+
+        void PaintRule(Painter& paint) {
+            const Rect rule{kEdge, kHeader - 1.0f, kWidth - kEdge * 2.0f, 0.8f};
+            paint.Box(rule, 0.0f, Canvas::Fade(look.dim, 0.35f));
+            if (!Ambient()) return;
+            constexpr float kPeriod = 5.0f;
+            constexpr float kSweep = 1.1f;
+            const float t = static_cast<float>(std::fmod(now, static_cast<double>(kPeriod))) / kSweep;
+            if (t < 0.0f || t >= 1.0f) return;
+            const float centre = rule.x - 20.0f + (rule.w + 40.0f) * OutCubic(t);
+            constexpr int kSlices = 14;
+            constexpr float kSlice = 3.4f;
+            for (int i = 0; i < kSlices; ++i) {
+                const float u = (static_cast<float>(i) - (kSlices - 1) * 0.5f) / (kSlices * 0.5f);
+                const float x0 = std::max(centre + (static_cast<float>(i) - kSlices * 0.5f) * kSlice, rule.x);
+                const float x1 = std::min(centre + (static_cast<float>(i) + 1.0f - kSlices * 0.5f) * kSlice, rule.Right());
+                if (x1 <= x0) continue;
+                const float strength = (1.0f - std::abs(u)) * (1.0f - t * 0.5f) * 0.9f;
+                paint.Box({x0, rule.y - 0.3f, x1 - x0, rule.h + 0.6f}, 0.0f, Canvas::Fade(look.accent, strength));
+            }
         }
 
         void PaintBoard(float base) {
@@ -565,9 +888,8 @@ namespace BloodedVR::HandMenu {
             paint.originY = kHeight * 0.5f;
             paint.down = true;
             paint.alpha = base;
-            paint.Box({0.0f, 0.0f, kWidth, kHeight}, 14.0f, look.back);
-            paint.Frame({0.0f, 0.0f, kWidth, kHeight}, 14.0f, 1.3f, Canvas::Fade(look.accent, 0.55f));
-            paint.Box({kEdge, kHeader - 1.0f, kWidth - kEdge * 2.0f, 0.8f}, 0.0f, Canvas::Fade(look.dim, 0.35f));
+            PaintShell(paint, kWidth, kHeight, 0);
+            PaintRule(paint);
             PaintHeader(paint);
             PaintTabs(paint);
             PaintList(paint, base);
@@ -604,7 +926,13 @@ namespace BloodedVR::HandMenu {
 
         void Key(Painter& paint, int id, const Rect& area, const std::string& label, bool strong, std::function<void()> press, bool repeat = false) {
             Squeeze squeeze(paint, id, area);
-            paint.Box(area, 5.0f, strong ? look.accent : Lit(look.row, squeeze.amount));
+            if (strong) {
+                if (squeeze.amount > 0.02f) paint.Glow(area, 5.0f, 2.6f, Canvas::Fade(look.accent, 0.28f * std::min(squeeze.amount * 2.0f, 1.0f)), 3);
+                GlossAccent(paint, area, 5.0f, look.accent);
+            } else {
+                Gloss(paint, area, 5.0f, Lit(look.row, squeeze.amount));
+            }
+            Ripple(paint, id, area);
             if (!label.empty()) paint.Text(area.Inset(2.0f), label, label.size() > 1 ? 8.4f : 11.0f, strong ? look.onAccent : look.text);
             Listen(1, id, area, std::move(press), "", repeat);
         }
@@ -619,20 +947,24 @@ namespace BloodedVR::HandMenu {
             paint.originY = kKeysHeight * 0.5f;
             paint.down = true;
             paint.alpha = base;
-            paint.Box({0.0f, 0.0f, kWidth, kKeysHeight}, 14.0f, look.back);
-            paint.Frame({0.0f, 0.0f, kWidth, kKeysHeight}, 14.0f, 1.3f, Canvas::Fade(look.accent, 0.55f));
+            const float arrive = Animated() ? OutCubic(static_cast<float>(now - keysStart) / (0.24f * Pace())) : 1.0f;
+            Entrance entrance(paint, Smooth(arrive * 1.5f), 0.0f, (1.0f - arrive) * 12.0f);
+            PaintShell(paint, kWidth, kKeysHeight, 40);
 
             const Rect field{kEdge, 8.0f, kWidth - kEdge * 2.0f, 26.0f};
+            const float focus = Animated() ? 0.5f + 0.5f * Wave(0.8) : 1.0f;
+            paint.Glow(field, 7.0f, 3.0f, Canvas::Fade(look.accent, 0.1f + 0.14f * focus), 3);
             paint.Box(field, 7.0f, look.panel);
-            paint.Frame(field, 7.0f, 1.0f, look.accent);
+            paint.Frame(field, 7.0f, 1.0f, Canvas::Fade(look.accent, 0.7f + 0.3f * focus));
             const std::string prompt = typing == Typing::Search ? "Search" : asking.title;
             const float promptWidth = std::min(paint.Width(prompt, 7.6f), 90.0f);
             paint.Text({field.x + 8.0f, field.y, promptWidth, field.h}, prompt, 7.6f, look.dim, Align::Left);
             const Rect line{field.x + 14.0f + promptWidth, field.y, field.w - 24.0f - promptWidth, field.h};
             const float size = paint.Text(line, typed, 12.0f, look.text, Align::Left);
-            if (std::fmod(now, 1.0) < 0.55) {
+            const float blink = Animated() ? std::clamp(0.5f + 1.1f * Wave(1.0, 0.25), 0.0f, 1.0f) : (std::fmod(now, 1.0) < 0.55 ? 1.0f : 0.0f);
+            if (blink > 0.01f) {
                 const float caret = std::min(line.x + paint.Width(typed, size) + 1.2f, line.Right());
-                paint.Box({caret, field.y + 6.0f, 1.3f, field.h - 12.0f}, 0.0f, look.accent);
+                paint.Box({caret, field.y + 6.0f, 1.3f, field.h - 12.0f}, 0.0f, Canvas::Fade(look.accent, blink));
             }
 
             constexpr const char* letters[4] = {"1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm.-_"};
@@ -683,6 +1015,7 @@ namespace BloodedVR::HandMenu {
         }
 
         void OpenKeyboard(Typing purpose) {
+            if (typing == Typing::None) keysStart = now;
             typing = purpose;
             typed = purpose == Typing::Name ? asking.text.substr(0, kLongestText) : "";
             caps = Caps::Off;
@@ -730,6 +1063,10 @@ namespace BloodedVR::HandMenu {
 
         void Discard() {
             widgets.clear();
+            hover.clear();
+            hoverWant.clear();
+            hovered[0] = hovered[1] = -1;
+            tabGlide = {};
             for (auto& board : boards) board.reset();
             for (auto& pointer : pointers) pointer.reset();
             anchor.reset();
@@ -772,18 +1109,18 @@ namespace BloodedVR::HandMenu {
 
         float OpenTime() {
             if (!Animated()) return 0.0f;
-            constexpr float times[] = {0.2f, 0.17f, 0.14f, 0.0f};
+            constexpr float times[] = {0.3f, 0.17f, 0.14f, 0.0f};
             return times[std::clamp(Options::openAnimation.Int(), 0, 3)] * Pace();
         }
 
-        void Shape(float amount, bool opening) {
+        void Shape(float amount, bool opening, float pop) {
             const int kind = Animated() ? std::clamp(Options::openAnimation.Int(), 0, 3) : 3;
             constexpr float kTiny = 0.0001f;
             Vector3 scale(1, 1, 1);
             shown = 1.0f;
             if (kind == 0) {
-                const float size = opening && amount < 1.0f ? amount * (1.0f + 0.35f * (1.0f - amount)) : amount;
-                scale = {std::max(size, kTiny), std::max(size, kTiny), 1.0f};
+                const float size = std::max(pop, kTiny);
+                scale = {size, size, 1.0f};
                 shown = std::min(amount * 2.0f, 1.0f);
             } else if (kind == 1) {
                 scale.y = std::max(amount, kTiny);
@@ -812,6 +1149,12 @@ namespace BloodedVR::HandMenu {
                 Refresh();
                 StartTransition(1);
                 for (Finger& finger : fingers) finger = {};
+                hover.clear();
+                hoverWant.clear();
+                hovered[0] = hovered[1] = -1;
+                tabGlide.placed = false;
+                openedAt = now;
+                titleStart = now;
                 Sound::MenuOpened();
                 Begin(Phase::Opening);
             } else if (phase == Phase::Open && !wanted) {
@@ -820,13 +1163,15 @@ namespace BloodedVR::HandMenu {
             }
             if (phase == Phase::Closed) return;
             if (phase == Phase::Open) {
-                Shape(1.0f, true);
+                Shape(1.0f, true, 1.0f);
                 return;
             }
             const float duration = OpenTime();
             const float t = duration <= 0.0f ? 1.0f : std::min(static_cast<float>(now - phaseStart) / duration, 1.0f);
             const bool opening = phase == Phase::Opening;
-            Shape(opening ? Smooth(t) : 1.0f - Smooth(t), opening);
+            const float eased = opening ? Smooth(t) : 1.0f - Smooth(t);
+            const bool springy = opening && Animated() && Options::openAnimation.Int() == 0;
+            Shape(eased, opening, springy ? OutBack(t, 1.45f) : eased);
             if (t < 1.0f) return;
             Begin(opening ? Phase::Open : Phase::Closed);
             if (opening) return;
@@ -838,6 +1183,7 @@ namespace BloodedVR::HandMenu {
         void Fire(Widget& widget, int pointer, bool repeated) {
             lastPress = now;
             pressedAt[widget.id] = now;
+            pressX[widget.id] = fingers[pointer].x;
             if (!repeated && pointer == 0 && gripHeld && widget.favourite) {
                 widget.favourite->favourite = !widget.favourite->favourite.load();
                 Config::MarkDirty();
@@ -864,6 +1210,7 @@ namespace BloodedVR::HandMenu {
             Widget* under = nullptr;
             bool touching = false;
             bool near = false;
+            int over = -1;
             for (int board = 0; board < 2 && !touching; ++board) {
                 if (board == 1 && typing == Typing::None) break;
                 const Scene::Matrix world = base * Scene::Matrix::From(BoardPlace(board), facing, {1, 1, 1});
@@ -887,6 +1234,15 @@ namespace BloodedVR::HandMenu {
                 finger.y = y;
                 finger.depth = depth;
                 finger.known = true;
+                if (depth > -kBehind && depth <= kHover) {
+                    const float closeness = depth <= kTouch ? 1.0f : 1.0f - (depth - kTouch) / (kHover - kTouch);
+                    for (const Widget& widget : widgets) {
+                        if (widget.board != board || !widget.area.Has(x, y)) continue;
+                        over = widget.id;
+                        float& want = hoverWant[widget.id];
+                        want = std::max(want, 0.3f + 0.7f * closeness);
+                    }
+                }
                 if (!through && (depth > kTouch || depth < -kBehind)) {
                     if (depth > kRelease || depth < -kBehind) finger.armed = true;
                     continue;
@@ -895,6 +1251,13 @@ namespace BloodedVR::HandMenu {
                 for (Widget& widget : widgets) {
                     if (widget.board == board && widget.area.Has(x, y)) under = &widget;
                 }
+            }
+            if (over != hovered[pointer]) {
+                if (over >= 0 && Animated() && Options::hoverTicks.On() && now - lastPress > 0.12 && now - hoverTickAt[pointer] > 0.05) {
+                    Scene::Vibrate(left, std::min(Options::haptics.Float() * 0.45f, 1.0f), 0.012f);
+                    hoverTickAt[pointer] = now;
+                }
+                hovered[pointer] = over;
             }
             if (!near) {
                 finger.armed = true;
@@ -953,6 +1316,7 @@ namespace BloodedVR::HandMenu {
         now = Runtime::Now();
         const float delta = static_cast<float>(std::clamp(now - lastTick, 0.0, 0.1));
         lastTick = now;
+        frameDelta = std::max(delta, 0.001f);
         gripHeld = buttons.menuGrip;
         ReadMenuButton(buttons.menu);
         if (phase == Phase::Closed && !wanted) {
@@ -966,6 +1330,7 @@ namespace BloodedVR::HandMenu {
         StepPhase();
         if (phase == Phase::Closed) return;
         look = Palette::Current();
+        StepHover();
         for (auto& pointer : pointers) pointer->SetColour({look.accent[0], look.accent[1], look.accent[2]});
         pointers[1]->SetActive(floating);
         if (now >= nextRefresh) Refresh();

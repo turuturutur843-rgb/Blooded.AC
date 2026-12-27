@@ -145,6 +145,26 @@ namespace BloodedVR::Canvas {
         Shape(Outline(area, radius), colour);
     }
 
+    void Painter::Gradient(const Rect& area, float radius, const Colour& top, const Colour& bottom) {
+        if (area.w <= 0.0f || area.h <= 0.0f) return;
+        const Points outline = Outline(area, radius);
+        const auto shade = [&](float y) { return Mix(top, bottom, std::clamp((y - area.y) / area.h, 0.0f, 1.0f)); };
+        const int centre = Put(area.MidX(), area.MidY(), shade(area.MidY()));
+        for (const auto& point : outline) Put(point[0], point[1], shade(point[1]));
+        const int count = static_cast<int>(outline.size());
+        for (int i = 0; i < count; ++i) mesh.triangles.insert(mesh.triangles.end(), {centre, centre + 1 + i, centre + 1 + (i + 1) % count});
+    }
+
+    void Painter::Glow(const Rect& area, float radius, float spread, const Colour& colour, int layers) {
+        if (colour[3] <= 0.001f || spread <= 0.0f || layers < 1) return;
+        for (int layer = layers; layer >= 1; --layer) {
+            const float t = static_cast<float>(layer) / static_cast<float>(layers);
+            const float grow = spread * t;
+            const float strength = (1.0f - t * 0.72f) * 1.5f / static_cast<float>(layers);
+            Box({area.x - grow, area.y - grow, area.w + grow * 2.0f, area.h + grow * 2.0f}, radius + grow, Fade(colour, strength));
+        }
+    }
+
     void Painter::Frame(const Rect& area, float radius, float thickness, const Colour& colour) {
         if (area.w <= thickness * 2.0f || area.h <= thickness * 2.0f) return;
         Strip(Outline(area, radius), Outline(area.Inset(thickness), radius > 0.0f ? std::max(radius - thickness, 0.01f) : 0.0f), true, colour);

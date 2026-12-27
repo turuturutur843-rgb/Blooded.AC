@@ -152,6 +152,9 @@ namespace BloodedVR {
         Setting& transition = Choice("Animation", "page_style", "Page Animation", 0, {"Cascade", "Slide", "Fade", "None"});
         Setting& transitionSpeed = Choice("Animation", "animation_speed", "Animation Speed", 1, {"Slow", "Normal", "Fast"});
         Setting& haptics = Decimal("Animation", "haptics", "Touch Vibration", 0.3f, 0, 1, 0.1f);
+        Setting& hoverGlow = Toggle("Animation", "hover_glow", "Hover Glow", true);
+        Setting& hoverTicks = Toggle("Animation", "hover_ticks", "Hover Ticks", true);
+        Setting& menuAmbience = Toggle("Animation", "menu_ambience", "Ambient Effects", true);
 
         Setting& menuSound = Choice("Sound", "open_sound", "Menu Sound", 0, {"Soft", "Chime", "Pop", "Glass", "Retro", "Breeze", "Silent"});
         Setting& pressSound = Choice("Sound", "touch_sound", "Touch Sound", 0, {"Tick", "Pop", "Click", "Bubble", "Blip", "Thud", "Key", "Drop", "Silent"});
