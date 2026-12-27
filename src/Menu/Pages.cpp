@@ -4,6 +4,7 @@
 #include "Goop.hpp"
 #include "GoopStore.hpp"
 #include "Inventions.hpp"
+#include "ItemMods.hpp"
 #include "Kits.hpp"
 #include "Mods.hpp"
 #include "NameList.hpp"
@@ -387,7 +388,11 @@ namespace BloodedVR::Pages {
         std::vector<Row> Content(const std::string& category) {
             if (category == kFavourites) return ModsWhere([](const Mod& mod) { return mod.favourite.load(); });
             if (category == kEnabled) return ModsWhere([](const Mod& mod) { return mod.enabled.load(); });
-            if (category == Category::kItemList) return PickRows(Options::item, "Picks this for Spawn Item");
+            if (category == Category::kItemList) {
+                std::vector<Row> rows = PickRows(Options::item, "Picks this for Spawn Item");
+                rows.push_back(ActionRow("Save Item Names With Display Names", "Saves item IDs and readable display names to Blooded.AC/item_names.txt", ItemMods::LogItemNames));
+                return rows;
+            }
             if (category == Category::kMonsterList) return PickRows(Options::mob, "Picks this for Spawn Monster");
             if (category == Category::kPrefabList) return PickRows(Options::prefab, "Picks this for the prefab mods");
             if (category == kThemes) return PickRows(Options::theme, "Uses this theme");

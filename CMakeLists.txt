@@ -164,7 +164,6 @@ add_library(BloodedAC SHARED
         src/Mods/EmoteWheel.cpp
         src/Mods/Emotes.cpp
         src/Mods/Experimental.cpp
-        src/Mods/FishAudio.cpp
         src/Mods/Giveaway.cpp
         src/Mods/Goop.cpp
         src/Mods/Inventions.cpp

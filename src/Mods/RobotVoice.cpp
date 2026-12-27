@@ -31,6 +31,46 @@ namespace BloodedVR::RobotVoice {
             {"hamburger", {"hh", "ae1", "m", "b", "er0", "g", "ih0", "r"}},
             {"hamburgers", {"hh", "ae1", "m", "b", "er0", "g", "ih0", "r", "z"}},
             {"cheeseburger", {"ch", "iy1", "z", "b", "er0", "g", "ih0", "r"}},
+            {"umbrella", {"ah", "m", "b", "r", "eh1", "l", "ah"}},
+            {"banana", {"b", "ah", "n", "ae1", "n", "ah"}},
+            {"bananas", {"b", "ah", "n", "ae1", "n", "ah", "z"}},
+            {"megalodon", {"m", "eh1", "g", "ah", "l", "ah", "d", "aa", "n"}},
+            {"gyro", {"jh", "ay1", "r", "ow0"}},
+            {"goop", {"g", "uw1", "p"}},
+            {"goopy", {"g", "uw1", "p", "iy0"}},
+            {"alien", {"ey1", "l", "iy0", "ah", "n"}},
+            {"blaster", {"b", "l", "ae1", "s", "t", "er0"}},
+            {"teleporter", {"t", "eh1", "l", "ah", "p", "er0", "t", "er0"}},
+            {"teleport", {"t", "eh1", "l", "ah", "p", "ao1", "r", "t"}},
+            {"flashbang", {"f", "l", "ae1", "sh", "b", "ae2", "ng"}},
+            {"boomerang", {"b", "uw1", "m", "er0", "ae2", "ng"}},
+            {"crossbow", {"k", "r", "ao1", "s", "b", "ow2"}},
+            {"crowbar", {"k", "r", "ow1", "b", "aa2", "r"}},
+            {"dynamite", {"d", "ay1", "n", "ah", "m", "ay2", "t"}},
+            {"flamethrower", {"f", "l", "ey1", "m", "th", "r", "ow", "er0"}},
+            {"grenade", {"g", "r", "ah", "n", "ey1", "d"}},
+            {"meatball", {"m", "iy1", "t", "b", "ao2", "l"}},
+            {"sheriff", {"sh", "eh1", "r", "ih0", "f"}},
+            {"sheriffs", {"sh", "eh1", "r", "ih0", "f", "s"}},
+            {"gorilla", {"g", "er0", "ih", "l", "ah1"}},
+            {"kitten", {"k", "ih1", "t", "ah", "n"}},
+            {"shark", {"sh", "aa1", "r", "k"}},
+            {"sword", {"s", "ao1", "r", "d"}},
+            {"swords", {"s", "ao1", "r", "d", "z"}},
+            {"vhs", {"v", "iy1", "ey2", "ch", "eh1", "s"}},
+            {"dna", {"d", "iy1", "eh2", "n", "ey1"}},
+            {"c4", {"s", "iy1", "f", "ao1", "r"}},
+            {"d20", {"d", "iy1", "t", "w", "eh1", "n", "t", "iy0"}},
+            {"trex", {"t", "iy1", "r", "eh1", "k", "s"}},
+            {"rubber", {"r", "ah1", "b", "er0"}},
+            {"duckie", {"d", "ah1", "k", "iy0"}},
+            {"coconut", {"k", "ow1", "k", "ah", "n", "ah2", "t"}},
+            {"broccoli", {"b", "r", "aa1", "k", "ah", "l", "iy0"}},
+            {"flashlight", {"f", "l", "ae1", "sh", "l", "ay2", "t"}},
+            {"hoverboard", {"hh", "ah1", "v", "er0", "b", "ao2", "r", "d"}},
+            {"boombox", {"b", "uw1", "m", "b", "aa2", "k", "s"}},
+            {"pogo", {"p", "ow1", "g", "ow0"}},
+            {"sais", {"s", "ay1", "z"}},
         };
 
         void Teach(cst_voice* voice) {
@@ -45,11 +85,13 @@ namespace BloodedVR::RobotVoice {
         }
 
         std::string Readable(const std::string& text) {
+            std::string source = text;
+            if (source.starts_with("item_")) source.erase(0, 5);
             std::string result;
-            for (const char c : text) {
+            for (const char c : source) {
                 const auto letter = static_cast<unsigned char>(c);
                 const bool spoken = letter < 128 && (std::isalnum(letter) || std::string_view(" .,?!'-").find(c) != std::string_view::npos);
-                const char next = spoken ? c : ' ';
+                const char next = c == '_' ? ' ' : spoken ? c : ' ';
                 if (next != ' ' || (!result.empty() && result.back() != ' ')) result += next;
             }
             return std::any_of(result.begin(), result.end(), [](char c) { return std::isalnum(static_cast<unsigned char>(c)); }) ? result : std::string();
