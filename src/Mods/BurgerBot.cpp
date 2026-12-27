@@ -88,6 +88,7 @@ namespace BloodedVR::BurgerBot {
         std::vector<std::unique_ptr<Other>> others;
         std::deque<Order> orders;
         std::deque<Job> line;
+        std::deque<Speech::Heard> turnLine;
         std::deque<std::unique_ptr<Made>> made;
         std::vector<Order> lost;
         Tally tally;
@@ -483,12 +484,25 @@ namespace BloodedVR::BurgerBot {
         }
 
         void TurnMods(const Speech::Heard& heard) {
-            if (!heard.mine || !Options::botVoice.On() || actionPreparing || !SoundBoard::FreeFor(kVoice)) return TurnModsNow(heard);
+            if (!heard.mine || !Options::botVoice.On()) return TurnModsNow(heard);
+            if (actionPreparing) {
+                if (turnLine.size() < kMostWaiting) turnLine.push_back(heard);
+                else Runtime::Notify(Config::BotName(), "Please wait, I am still speaking.");
+                return;
+            }
+            if (!SoundBoard::FreeFor(kVoice)) return TurnModsNow(heard);
             actionPreparing = true;
             SpeakAction(TurnCue(heard), [heard] {
                 actionPreparing = false;
                 TurnModsNow(heard);
             });
+        }
+
+        void NextTurn() {
+            if (actionPreparing || turnLine.empty()) return;
+            Speech::Heard heard = std::move(turnLine.front());
+            turnLine.pop_front();
+            TurnMods(heard);
         }
 
         void Handle(const Speech::Heard& heard) {
@@ -605,6 +619,7 @@ namespace BloodedVR::BurgerBot {
         void Close() {
             Drop();
             line.clear();
+            turnLine.clear();
             made.clear();
             cameFrom.reset();
         }
@@ -636,6 +651,7 @@ namespace BloodedVR::BurgerBot {
         try {
             for (const Speech::Heard& heard : Speech::Take()) Handle(heard);
             WatchNew();
+            NextTurn();
             NextJob();
             SpawnNext();
         } catch (const std::exception& error) {
