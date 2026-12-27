@@ -409,6 +409,7 @@ namespace BloodedVR::Data {
         "item_pedestal_4",
         "item_pelican_case",
         "item_pennant_spring",
+        "item_pet",
         "item_pickaxe",
         "item_pickaxe_cny",
         "item_pickaxe_cube",
