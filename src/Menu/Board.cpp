@@ -1193,8 +1193,6 @@ namespace BloodedVR::HandMenu {
             }
         }
 
-        // Slowly drifting stars. Each one is joined to its nearest neighbours while they are close,
-        // so the lines come and go as the stars move.
         void PaintSky(Painter& paint, const Rect& whole, int salt) {
             constexpr int kStars = 24;
             constexpr float kReach = 62.0f;

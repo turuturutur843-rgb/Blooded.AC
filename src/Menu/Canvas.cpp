@@ -146,12 +146,11 @@ namespace BloodedVR::Canvas {
     }
 
     void Painter::Gradient(const Rect& area, float radius, const Colour& top, const Colour& bottom) {
-        // Flat fill. The menu used to shade every surface top to bottom, which made it look glossy.
         Box(area, radius, Mix(top, bottom, 0.5f));
     }
 
     void Painter::Glow(const Rect& area, float radius, float spread, const Colour& colour, int layers) {
-        return;  // no soft halos any more, the flat look doesn't use them
+        return;
         if (colour[3] <= 0.001f || spread <= 0.0f || layers < 1) return;
         for (int layer = layers; layer >= 1; --layer) {
             const float t = static_cast<float>(layer) / static_cast<float>(layers);
@@ -161,7 +160,6 @@ namespace BloodedVR::Canvas {
         }
     }
 
-    // Soft fill that is lightest in the middle and darkens towards the rounded edge.
     void Painter::Vignette(const Rect& area, float radius, const Colour& centre, const Colour& edge) {
         if (area.w <= 0.0f || area.h <= 0.0f) return;
         constexpr int kRings = 5;
@@ -239,8 +237,6 @@ namespace BloodedVR::Canvas {
 
     void Painter::Glyphs(const std::vector<int>& letters, float x, float baseline, float scale, const Colour& colour) {
         const float side = down ? -1.0f : 1.0f;
-        // Heavier text: every glyph is stamped twice, a hair apart. Light text is also pushed a little
-        // towards white, dark text (on the pale themes) is left alone.
         const float heavy = scale * font.line * 0.045f;
         const Colour ink = Brightness(colour) > 0.35f ? Mix(colour, {1.0f, 1.0f, 1.0f, colour[3]}, 0.25f) : colour;
         for (const int letter : letters) {
@@ -430,7 +426,7 @@ namespace BloodedVR::Canvas {
     }
 
     void Painter::RadialGlow(float x, float y, float radius, const Colour& colour, const Rect& clip, int segments) {
-        return;  // see Glow
+        return;
         if (colour[3] <= 0.002f || radius <= 0.0f || segments < 6) return;
         constexpr int kRings = 4;
         const float side = down ? -1.0f : 1.0f;
