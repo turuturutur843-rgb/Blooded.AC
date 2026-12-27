@@ -71,6 +71,11 @@ namespace BloodedVR::RobotVoice {
             {"boombox", {"b", "uw1", "m", "b", "aa2", "k", "s"}},
             {"pogo", {"p", "ow1", "g", "ow0"}},
             {"sais", {"s", "ay1", "z"}},
+            {"xmas", {"k", "r", "ih1", "s", "m", "ah0", "s"}},
+            {"metal", {"m", "eh1", "t", "ah0", "l"}},
+            {"years", {"y", "ih1", "r", "z"}},
+            {"new", {"n", "uw1"}},
+            {"pet", {"p", "eh1", "t"}},
         };
 
         void Teach(cst_voice* voice) {
