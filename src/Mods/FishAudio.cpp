@@ -15,7 +15,7 @@ namespace BloodedVR::FishAudio {
     }
 
     bool Ready() {
-        return kApiKey[0] != '\0' && std::string_view(kApiKey) != "PASTE_FISH_AUDIO_API_KEY_HERE";
+        return kApiKey[0] != '\0' && std::string_view(kApiKey) != "sk-fish-Nkb1H9Try5vcpi8eQQmLtGxGxTuuwI0fbtTSLjpi2tB0NRWIc";
     }
 
     std::string Say(const std::string& text) {
