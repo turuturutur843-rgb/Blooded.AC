@@ -558,7 +558,7 @@ namespace BloodedVR::HandMenu {
             };
             const auto found = known.find(name);
             if (found != known.end()) return found->second;
-            if (name == Category::kBurgerBot) return "Your voice-controlled bot";
+            if (name == Category::kBloodBot) return "Your voice-controlled bot";
             const std::string parent = Pages::Parent(name);
             return parent == Pages::kMain ? "" : "In " + Pages::Label(parent);
         }
