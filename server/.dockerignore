@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.docker.example
+data/
+.venv/
+__pycache__/
+*.py[cod]
+tailscale-state/
