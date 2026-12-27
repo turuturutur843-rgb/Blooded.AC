@@ -63,78 +63,65 @@ final class CatalogSound {
     }
 
     File download(File folder, LongConsumer progress) throws IOException {
+        return downloadTo(folder, progress);
+    }
+
+    File downloadPreview(File folder, LongConsumer progress) throws IOException {
+        return downloadTo(folder, progress);
+    }
+
+    private File downloadTo(File folder, LongConsumer progress) throws IOException {
         if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Could not make the sound download folder");
-        String encoded;
-        try { encoded = URLEncoder.encode(id, "UTF-8"); }
-        catch (Exception impossible) { throw new IOException("Could not encode sound ID", impossible); }
-        String[] urls = {
-            BASE + "/api/download?type=sound&id=" + encoded,
-            BASE + "/api/download?id=" + encoded,
-            BASE + "/api/sound?id=" + encoded,
-            BASE + "/api/file?id=" + encoded,
-            BASE + "/api/get?id=" + encoded,
-            BASE + "/api/audio?id=" + encoded,
-            BASE + "/api/download/" + encoded,
-            BASE + "/api/download/sound/" + encoded,
-            BASE + "/api/sounds/" + encoded,
-            BASE + "/api/sounds/" + encoded + "/download",
-            BASE + "/download/" + encoded,
-            BASE + "/sounds/" + encoded
-        };
-        String problem = "No supported sound download route was found";
-        for (String address : urls) {
-            HttpURLConnection connection = null;
-            File part = new File(folder, id + ".part");
-            try {
-                connection = (HttpURLConnection) new java.net.URL(address).openConnection();
-                connection.setConnectTimeout(20000);
-                connection.setReadTimeout(60000);
-                connection.setRequestProperty("User-Agent", "Blooded.AC-Launcher");
-                connection.setRequestProperty("Accept", "*/*");
-                connection.setRequestProperty("Referer", BASE + "/");
-                int code = connection.getResponseCode();
-                if (code == 404 || code == 405 || code == 410) continue;
-                if (code != 200) {
-                    problem = "Sound server answered with HTTP " + code;
-                    continue;
-                }
-                String type = connection.getContentType();
-                long declared = connection.getContentLengthLong();
-                if (declared > MAX_BYTES) throw new IOException("Sound is larger than 50 MB");
-                byte[] prefix = new byte[16];
-                int prefixCount = 0;
-                long total = 0;
-                try (InputStream input = new BufferedInputStream(connection.getInputStream());
-                     FileOutputStream output = new FileOutputStream(part)) {
-                    byte[] buffer = new byte[65536];
-                    for (int count; (count = input.read(buffer)) != -1;) {
-                        total += count;
-                        if (total > MAX_BYTES) throw new IOException("Sound is larger than 50 MB");
-                        int take = Math.min(count, prefix.length - prefixCount);
-                        if (take > 0) {
-                            System.arraycopy(buffer, 0, prefix, prefixCount, take);
-                            prefixCount += take;
-                        }
-                        output.write(buffer, 0, count);
-                        progress.accept(total);
+        File part = new File(folder, id + ".part");
+        HttpURLConnection connection = null;
+        try {
+            String encoded = URLEncoder.encode(id, "UTF-8");
+            String address = BASE + "/s/" + encoded + ".mp3?dl=1";
+            connection = (HttpURLConnection) new java.net.URL(address).openConnection();
+            connection.setConnectTimeout(20000);
+            connection.setReadTimeout(60000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("User-Agent", "Blooded.AC-Launcher");
+            connection.setRequestProperty("Accept", "*/*");
+            int code = connection.getResponseCode();
+            if (code != 200) throw new IOException("BlueStar answered with HTTP " + code);
+            String type = connection.getContentType();
+            long declared = connection.getContentLengthLong();
+            if (declared > MAX_BYTES) throw new IOException("Sound is larger than 50 MB");
+            byte[] prefix = new byte[16];
+            int prefixCount = 0;
+            long total = 0;
+            try (InputStream input = new BufferedInputStream(connection.getInputStream());
+                 FileOutputStream output = new FileOutputStream(part)) {
+                byte[] buffer = new byte[65536];
+                for (int count; (count = input.read(buffer)) != -1;) {
+                    total += count;
+                    if (total > MAX_BYTES) throw new IOException("Sound is larger than 50 MB");
+                    int take = Math.min(count, prefix.length - prefixCount);
+                    if (take > 0) {
+                        System.arraycopy(buffer, 0, prefix, prefixCount, take);
+                        prefixCount += take;
                     }
+                    output.write(buffer, 0, count);
+                    progress.accept(total);
                 }
-                if (total == 0) throw new IOException("Sound download was empty");
-                if (size > 0 && total != size) throw new IOException("Sound size did not match the catalog listing");
-                String extension = extension(type, prefix, prefixCount);
-                if (extension == null) throw new IOException("The server response was not a supported audio file");
-                File target = new File(folder, targetName(extension));
-                if (target.exists() && !target.delete()) throw new IOException("Could not replace the downloaded sound");
-                if (!part.renameTo(target)) throw new IOException("Could not save the sound file");
-                return target;
-            } catch (IOException failure) {
-                problem = failure.getMessage() == null ? failure.toString() : failure.getMessage();
-                part.delete();
-            } finally {
-                if (connection != null) connection.disconnect();
             }
+            if (total == 0) throw new IOException("Sound download was empty");
+            if (size > 0 && total != size) throw new IOException("Sound size did not match the catalog listing");
+            String detected = extension(type, prefix, prefixCount);
+            if (detected == null) throw new IOException("BlueStar did not return a supported audio file");
+            File target = new File(folder, targetName(detected));
+            if (target.exists() && !target.delete()) throw new IOException("Could not replace the downloaded sound");
+            if (!part.renameTo(target)) throw new IOException("Could not save the sound file");
+            return target;
+        } catch (java.io.UnsupportedEncodingException impossible) {
+            throw new IOException("UTF-8 is unavailable", impossible);
+        } catch (IOException failure) {
+            part.delete();
+            throw failure;
+        } finally {
+            if (connection != null) connection.disconnect();
         }
-        throw new IOException(problem + ". The supplied sound listing only includes IDs, names and sizes.");
     }
 
     private static String extension(String type, byte[] bytes, int length) {

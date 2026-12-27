@@ -70,7 +70,7 @@ The Online page connects to the Blooded.AC server you configure when building th
 
 The Android launcher is built once by GitHub Actions and published as the `Blooded.ACLauncher.apk` asset in the [`launcher-v1` release](https://github.com/turuturutur843-rgb/Blooded.AC/releases/tag/launcher-v1). Later menu releases do not rebuild the launcher APK; the launcher fetches the latest `libBlooded.AC.so` release itself.
 
-The launcher includes **Inventions**, which browses public Mikeybox Workshop projects and installs their JSON files into `Blooded.AC/unityitems`, and **Sounds**, which imports BlueStar catalog audio into `Blooded.AC/Sounds` for the in-game Sound Board.
+The launcher includes **Inventions**, which displays Mikeybox Workshop thumbnails and imports every invention document in a workspace into `Blooded.AC/unityitems`. **Sounds** browses the BlueStar catalog, lets you listen to a temporary audio preview (the cached file is removed after playback), and adds selected sounds to `Blooded.AC/Sounds` for the in-game Sound Board.
 
 ## Inventions
 

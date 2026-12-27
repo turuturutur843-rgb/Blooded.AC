@@ -37,12 +37,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release view launcher-v1 --json tagName --jq .tagName 2>$null | Out-Null
-          if ($LASTEXITCODE -eq 0) {
-            "build=false" >> $env:GITHUB_OUTPUT
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/vnd.github+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+          }
+          $uri = "https://api.github.com/repos/$env:GH_REPO/releases/tags/launcher-v1"
+          $exists = $false
+          try {
+            $null = Invoke-RestMethod -Method Get -Uri $uri -Headers $headers -ErrorAction Stop
+            $exists = $true
+          } catch {
+            $status = 0
+            if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
+              $status = [int]$_.Exception.Response.StatusCode
+            }
+            if ($status -ne 404) { throw }
+          }
+          if ($exists) {
+            'build=false' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             Write-Host 'The one-time launcher release already exists; skipping the launcher build.'
           } else {
-            "build=true" >> $env:GITHUB_OUTPUT
+            'build=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             Write-Host 'No launcher-v1 release exists; building the launcher once.'
           }
 
@@ -70,7 +86,9 @@ jobs:
         run: |
           sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
           if ($LASTEXITCODE -ne 0) { throw 'Android SDK package installation failed.' }
-          "ANDROID_NDK_HOME=$env:ANDROID_HOME\ndk\27.2.12479018" >> $env:GITHUB_ENV
+          $ndkPath = Join-Path $env:ANDROID_HOME 'ndk\27.2.12479018'
+          "ANDROID_NDK_HOME=$ndkPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if (-not (Test-Path (Join-Path $ndkPath 'build\cmake\android.toolchain.cmake'))) { throw 'The installed Android NDK was not found at the expected path.' }
 
       - name: Build launcher APK
         if: steps.launcher-once.outputs.build == 'true'
