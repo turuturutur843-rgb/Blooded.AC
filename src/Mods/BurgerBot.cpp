@@ -5,6 +5,7 @@
 #include "Data.hpp"
 #include "Game.hpp"
 #include "Giveaway.hpp"
+#include "FishAudio.hpp"
 #include "ItemMods.hpp"
 #include "Monsters.hpp"
 #include "Prefabs.hpp"
@@ -22,6 +23,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -105,6 +107,22 @@ namespace BloodedVR::BurgerBot {
         bool BotOn() { return mod && mod->enabled.load(); }
         bool Listening() { return BotOn() || (control && control->enabled.load()); }
 
+        double SpokenTime(const std::string& text) {
+            return std::clamp(static_cast<double>(text.size()) * 0.065, 1.0, 8.0) + 0.5;
+        }
+
+        void PlayGenerated(const std::string& text, std::string audio, std::vector<std::int16_t> local) {
+            if (!audio.empty()) {
+                Speech::Deafen(SpokenTime(text));
+                SoundBoard::PlayAudio(kVoice, audio);
+            } else if (!local.empty()) {
+                Speech::Deafen(static_cast<double>(local.size()) / RobotVoice::kRate + 0.5);
+                SoundBoard::PlaySamples(kVoice, local, RobotVoice::kRate);
+            } else {
+                Runtime::Notify(Config::BotName(), text);
+            }
+        }
+
         void Speak(std::string text) {
             if (text.empty()) return;
             constexpr std::string_view mark = "{name}";
@@ -116,10 +134,29 @@ namespace BloodedVR::BurgerBot {
                 return;
             }
             std::thread([text] {
-                const std::vector<std::int16_t> speech = RobotVoice::Say(text);
-                if (speech.empty()) return Runtime::Notify(Config::BotName(), text);
-                Speech::Deafen(static_cast<double>(speech.size()) / RobotVoice::kRate + 0.5);
-                SoundBoard::PlaySamples(kVoice, speech, RobotVoice::kRate);
+                std::string audio;
+                if (FishAudio::Ready()) {
+                    try { audio = FishAudio::Say(text); } catch (...) {}
+                }
+                std::vector<std::int16_t> local;
+                if (audio.empty()) local = RobotVoice::Say(text);
+                PlayGenerated(text, std::move(audio), std::move(local));
+            }).detach();
+        }
+
+        void SpeakAction(std::string text, std::function<void()> action) {
+            lastSaid = text;
+            std::thread([text = std::move(text), action = std::move(action)]() mutable {
+                std::string audio;
+                if (FishAudio::Ready()) {
+                    try { audio = FishAudio::Say(text); } catch (...) {}
+                }
+                std::vector<std::int16_t> local;
+                if (audio.empty()) local = RobotVoice::Say(text);
+                Runtime::Post([text = std::move(text), audio = std::move(audio), local = std::move(local), action = std::move(action)]() mutable {
+                    action();
+                    PlayGenerated(text, std::move(audio), std::move(local));
+                });
             }).detach();
         }
 
