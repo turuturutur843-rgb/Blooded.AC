@@ -5,7 +5,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class Release {
-    static final String REPO = "Paka0987/Blooded.AC";
+    static final String REPO = "turuturutur843-rgb/Blooded.AC";
     static final String LIST = "https://api.github.com/repos/" + REPO + "/releases?per_page=30";
     static final String FILE = "libBlooded.AC.so";
     private static final String DOWNLOADS = "https://github.com/" + REPO + "/releases/download/";

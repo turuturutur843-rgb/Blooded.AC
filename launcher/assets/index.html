@@ -29,8 +29,9 @@ body {
 #net { position: fixed; inset: 0; width: 100%; height: 100%; }
 main { position: relative; height: 100%; display: grid; place-items: center; padding: 24px; }
 .panel {
-    width: min(680px, 100%);
+    width: min(920px, 100%);
     max-height: 100%;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -45,6 +46,22 @@ main { position: relative; height: 100%; display: grid; place-items: center; pad
 header { display: flex; align-items: baseline; gap: 12px; }
 h1 { font-size: 34px; font-weight: 800; line-height: 1; }
 header span { color: var(--quiet); font-size: 16px; }
+.tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.tabs button { flex: 1; min-height: 44px; padding: 0 12px; }
+.tabs button.active { background: var(--accent); color: var(--ground); border-color: var(--accent); }
+.screen { min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+.screen[hidden] { display: none; }
+.screen-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.screen-head h2 { font-size: 22px; }
+.screen-head p { color: var(--quiet); font-size: 14px; }
+.catalog { flex: 1; min-height: 100px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; padding-right: 4px; }
+.catalog-card { min-width: 0; display: flex; flex-direction: column; gap: 7px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: rgba(11,13,24,.55); }
+.catalog-card h3 { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
+.catalog-card p { color: var(--quiet); font-size: 13px; overflow-wrap: anywhere; }
+.catalog-card button { min-height: 40px; margin-top: auto; }
+.catalog-card button.imported { border-color: var(--good); color: var(--good); }
+.catalog-toolbar { display: flex; gap: 8px; align-items: center; }
+.catalog-toolbar input { min-width: 0; flex: 1; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: #101528; color: var(--text); font: inherit; }
 .checks { list-style: none; padding: 0; border-top: 1px solid var(--line); }
 .checks li {
     display: grid;
@@ -109,6 +126,12 @@ button:disabled { opacity: .45; }
             <h1>Blooded.AC</h1>
             <span>Launcher</span>
         </header>
+        <nav class="tabs" aria-label="Launcher tabs">
+            <button class="active" data-tab="overview">Overview</button>
+            <button data-tab="inventions">Inventions</button>
+            <button data-tab="catalog-sounds">Sounds</button>
+        </nav>
+        <section class="screen" id="screen-overview">
         <ul class="checks">
             <li id="root" class="wait"><i></i><b>Superuser</b><span>Checking</span></li>
             <li id="game" class="wait"><i></i><b>Animal Company</b><span>Checking</span></li>
@@ -123,10 +146,98 @@ button:disabled { opacity: .45; }
             <button id="patch" disabled>Patch</button>
             <button id="play" hidden>Play</button>
         </div>
+        </section>
+        <section class="screen" id="screen-inventions" hidden>
+            <div class="screen-head"><div><h2>Inventions</h2><p>Browse public Mikeybox Workshop builds and install their JSON into unityitems.</p></div><button id="refresh-inventions">Refresh</button></div>
+            <div id="invention-list" class="catalog"><div class="catalog-card"><p>Open this tab to load recent Workshop inventions.</p></div></div>
+            <div class="actions"><button id="more-inventions" hidden>Load more</button></div>
+        </section>
+        <section class="screen" id="screen-catalog-sounds" hidden>
+            <div class="screen-head"><div><h2>Sounds</h2><p>Import BlueStar sounds directly into Blooded.AC Sound Board.</p></div><button id="refresh-catalog-sounds">Refresh</button></div>
+            <div class="catalog-toolbar"><input id="sound-search" type="search" placeholder="Search sounds…" autocomplete="off"><span id="sound-count"></span></div>
+            <div id="catalog-sound-list" class="catalog"><div class="catalog-card"><p>Open this tab to load the BlueStar sound catalog.</p></div></div>
+            <div class="actions"><button id="more-catalog-sounds" hidden>Show more</button></div>
+        </section>
     </section>
 </main>
 <script>
 const find = id => document.getElementById(id);
+let activeTab = 'overview';
+let renderedInventions = '';
+let renderedSounds = '';
+let allCatalogSounds = [];
+let soundLimit = 80;
+
+function activateTab(tab) {
+    activeTab = tab;
+    for (const button of document.querySelectorAll('[data-tab]')) button.classList.toggle('active', button.dataset.tab === tab);
+    for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.id !== 'screen-' + tab;
+    if (tab === 'inventions') window.Native?.inventions();
+    if (tab === 'catalog-sounds') window.Native?.catalogSounds();
+}
+
+function card(title, description, meta, buttonText, onClick, imported) {
+    const item = document.createElement('article');
+    item.className = 'catalog-card';
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const detail = document.createElement('p');
+    detail.textContent = description || '';
+    const extra = document.createElement('p');
+    extra.textContent = meta || '';
+    const action = document.createElement('button');
+    action.textContent = buttonText;
+    action.disabled = !!imported || !!window.currentBusy;
+    if (imported) action.classList.add('imported');
+    action.onclick = onClick;
+    item.append(heading, detail, extra, action);
+    return item;
+}
+
+function renderInventions(state) {
+    const entries = Array.isArray(state.inventions) ? state.inventions : [];
+    const signature = JSON.stringify([entries, state.inventionsHasMore, state.inventionsLoaded, state.busy]);
+    if (signature === renderedInventions) return;
+    renderedInventions = signature;
+    const list = find('invention-list');
+    list.replaceChildren();
+    for (const project of entries) {
+        const meta = [project.kind, project.owner, project.tags, project.contentBytes ? (project.contentBytes / 1024).toFixed(1) + ' KB' : ''].filter(Boolean).join(' · ');
+        list.append(card(project.title, project.description, meta, project.downloaded ? 'Downloaded' : 'Download to unityitems', () => window.Native?.downloadInvention(project.id), project.downloaded));
+    }
+    if (!entries.length) {
+        const empty = document.createElement('article'); empty.className = 'catalog-card';
+        const text = document.createElement('p'); text.textContent = state.inventionsLoaded ? 'No public inventions were returned.' : 'Loading recent Workshop inventions…';
+        empty.append(text); list.append(empty);
+    }
+    find('more-inventions').hidden = !state.inventionsHasMore;
+    find('more-inventions').disabled = !!state.busy;
+}
+
+function renderSounds(state) {
+    const entries = Array.isArray(state.catalogSounds) ? state.catalogSounds : [];
+    allCatalogSounds = entries;
+    const search = find('sound-search').value.trim().toLowerCase();
+    const filtered = entries.filter(sound => !search || sound.name.toLowerCase().includes(search) || sound.id.toLowerCase().includes(search));
+    const visible = filtered.slice(0, soundLimit);
+    const signature = JSON.stringify([visible, state.catalogSoundsLoaded, state.busy, filtered.length]);
+    if (signature === renderedSounds) return;
+    renderedSounds = signature;
+    const list = find('catalog-sound-list');
+    list.replaceChildren();
+    for (const sound of visible) {
+        const meta = Math.max(1, Math.round(sound.size / 1024)) + ' KB';
+        list.append(card(sound.name, '', meta, sound.imported ? 'Added to Sound Board' : 'Add to Sound Board', () => window.Native?.downloadSound(sound.id), sound.imported));
+    }
+    if (!entries.length) {
+        const empty = document.createElement('article'); empty.className = 'catalog-card';
+        const text = document.createElement('p'); text.textContent = state.catalogSoundsLoaded ? 'No sounds were returned.' : 'Loading BlueStar sound catalog…';
+        empty.append(text); list.append(empty);
+    }
+    find('sound-count').textContent = visible.length + ' / ' + filtered.length;
+    find('more-catalog-sounds').hidden = visible.length >= filtered.length;
+    find('more-catalog-sounds').disabled = !!state.busy;
+}
 
 function check(id, part) {
     const row = find(id);
@@ -135,12 +246,15 @@ function check(id, part) {
 }
 
 function show(state) {
+    window.currentBusy = state.busy;
     check('root', state.root);
     check('game', state.game);
     const menu = { ...state.menu };
     if (menu.state === 'ok' && state.patched) menu.text += state.newest ? '. You have this one' : '. You have an older one, press Update';
     check('menu', menu);
     check('sounds', state.sounds);
+    renderInventions(state);
+    renderSounds(state);
     const ready = ['root', 'game', 'menu'].every(id => state[id].state === 'ok');
     find('patch').textContent = state.patched ? (state.newest ? 'Patch' : 'Update') : 'Patch';
     find('patch').disabled = state.busy || !ready;
@@ -163,6 +277,12 @@ function show(state) {
 
 for (const id of ['refresh', 'patch', 'unpatch', 'play']) find(id).onclick = () => window.Native?.[id]();
 find('import').onclick = () => window.Native?.sounds();
+for (const tab of document.querySelectorAll('[data-tab]')) tab.onclick = () => activateTab(tab.dataset.tab);
+find('refresh-inventions').onclick = () => window.Native?.inventions();
+find('more-inventions').onclick = () => window.Native?.moreInventions();
+find('refresh-catalog-sounds').onclick = () => { soundLimit = 80; renderedSounds = ''; window.Native?.catalogSounds(); };
+find('more-catalog-sounds').onclick = () => { soundLimit += 80; renderedSounds = ''; renderSounds({ catalogSounds: allCatalogSounds, catalogSoundsLoaded: true, busy: !!window.currentBusy }); };
+find('sound-search').oninput = () => { soundLimit = 80; renderedSounds = ''; renderSounds({ catalogSounds: allCatalogSounds, catalogSoundsLoaded: true, busy: !!window.currentBusy }); };
 
 const net = find('net');
 const pen = net.getContext('2d');

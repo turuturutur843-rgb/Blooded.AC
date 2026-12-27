@@ -120,7 +120,6 @@ namespace BloodedVR {
         std::string preparedName;
         Samples prepared;
         std::vector<std::string> names;
-        bool listed = false;
 
         std::mutex outputLock;
         AAudioStream* output = nullptr;
@@ -588,10 +587,6 @@ namespace BloodedVR {
 
     namespace SoundBoard {
         std::vector<std::string> Names() {
-            {
-                std::scoped_lock guard(lock);
-                if (listed) return names;
-            }
             Reload();
             std::scoped_lock guard(lock);
             return names;
@@ -728,7 +723,6 @@ namespace BloodedVR {
             std::sort(found.begin(), found.end());
             std::scoped_lock guard(lock);
             names = std::move(found);
-            listed = true;
         }
 
         void ShowFolder() { Runtime::Notify("Sound Board", "Put mp3, wav or ogg files in Blooded.AC/Sounds"); }

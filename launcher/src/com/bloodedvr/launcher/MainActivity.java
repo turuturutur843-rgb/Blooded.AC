@@ -93,6 +93,31 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void inventions() {
+            launcher.refreshInventions();
+        }
+
+        @JavascriptInterface
+        public void moreInventions() {
+            launcher.moreInventions();
+        }
+
+        @JavascriptInterface
+        public void downloadInvention(String id) {
+            launcher.downloadInvention(id);
+        }
+
+        @JavascriptInterface
+        public void catalogSounds() {
+            launcher.refreshCatalogSounds();
+        }
+
+        @JavascriptInterface
+        public void downloadSound(String id) {
+            launcher.downloadCatalogSound(id);
+        }
+
+        @JavascriptInterface
         public void play() {
             runOnUiThread(MainActivity.this::play);
         }

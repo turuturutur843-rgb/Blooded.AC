@@ -260,7 +260,7 @@ namespace BloodedVR::Pages {
                 row.active = SoundBoard::Playing(name);
                 rows.push_back(std::move(row));
             }
-            if (rows.empty()) rows.push_back(ActionRow("No sounds yet", "Copy sound files to the Sounds folder, then reload", [] { SoundBoard::ShowFolder(); }));
+            if (rows.empty()) rows.push_back(ActionRow("No sounds yet", "Copy sound files to the Sounds folder, then reopen Sound Board", [] { SoundBoard::ShowFolder(); }));
             rows.push_back(ActionRow("Stop Sound", "Stops the sound that is playing", [] { SoundBoard::Stop(); }));
             rows.push_back(ActionRow("Reload Sounds", "Looks for new files in the Sounds folder", [] { SoundBoard::Reload(); }));
             rows.push_back(SettingRow(Options::boardMic));
@@ -312,7 +312,7 @@ namespace BloodedVR::Pages {
             }
             if (Plugins::NeedsRestart()) rows.push_back(ActionRow("Restart the game to apply", "Plugins only start or stop when the game starts", {}));
             if (plugins.empty()) rows.push_back(ActionRow("No plugins yet", "Copy .so plugins to files/Blooded.AC/Plugins in the game's folder, then restart the game", {}));
-            rows.push_back(ActionRow("Make your own plugin", "Get Blooded.ACPluginTemplate.zip from the newest release at github.com/Paka0987/Blooded.AC", {}));
+            rows.push_back(ActionRow("Make your own plugin", "Get Blooded.ACPluginTemplate.zip from the newest release at github.com/turuturutur843-rgb/Blooded.AC", {}));
             return rows;
         }
 

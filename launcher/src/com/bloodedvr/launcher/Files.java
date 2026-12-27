@@ -65,6 +65,38 @@ final class Files {
         }
     }
 
+    static String readApi(String address, String referer) throws IOException {
+        String answer = readApiIfFound(address, referer);
+        if (answer == null) throw new IOException("The API endpoint was not found: " + address);
+        return answer;
+    }
+
+    static String readApiIfFound(String address, String referer) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        connection.setConnectTimeout(TIMEOUT);
+        connection.setReadTimeout(TIMEOUT);
+        connection.setRequestProperty("User-Agent", "Blooded.AC-Launcher");
+        connection.setRequestProperty("Accept", "*/*");
+        if (referer != null && !referer.isEmpty()) connection.setRequestProperty("Referer", referer);
+        try {
+            int code = connection.getResponseCode();
+            if (code == 404 || code == 410) return null;
+            if (code != 200) throw new IOException("API answered with HTTP " + code + ": " + address);
+            try (InputStream input = connection.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[32768];
+                int total = 0;
+                for (int count; (count = input.read(buffer)) != -1;) {
+                    total += count;
+                    if (total > (6L << 20)) throw new IOException("API response exceeded the 6 MB limit");
+                    output.write(buffer, 0, count);
+                }
+                return new String(output.toByteArray(), StandardCharsets.UTF_8);
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
     static void download(Release release, File target, LongConsumer progress) throws IOException {
         download(release.url, digest("SHA-256"), release.sha256, target, progress);
     }

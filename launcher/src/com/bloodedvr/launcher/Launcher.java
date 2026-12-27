@@ -20,6 +20,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -52,6 +54,14 @@ final class Launcher {
     private String soundState = "wait";
     private String soundText = "Checking";
     private Map<String, Long> sounds = new HashMap<>();
+    private final List<WorkshopProject> inventions = new ArrayList<>();
+    private final List<CatalogSound> catalogSounds = new ArrayList<>();
+    private final Set<String> importedInventions = new HashSet<>();
+    private final Set<String> importedCatalogSounds = new HashSet<>();
+    private String workshopCursor = "";
+    private boolean workshopHasMore;
+    private boolean workshopLoaded;
+    private boolean catalogSoundsLoaded;
     private boolean loaderInstalled;
     private boolean menuInstalled;
     private boolean newestInstalled;
@@ -64,6 +74,9 @@ final class Launcher {
         this.context = context;
         this.show = show;
         work = new File(context.getFilesDir(), "work");
+        android.content.SharedPreferences saved = context.getSharedPreferences("catalog-imports", Context.MODE_PRIVATE);
+        importedInventions.addAll(saved.getStringSet("inventions", Collections.emptySet()));
+        importedCatalogSounds.addAll(saved.getStringSet("sounds", Collections.emptySet()));
     }
 
     void refresh() {
@@ -100,6 +113,132 @@ final class Launcher {
         });
     }
 
+    void refreshInventions() {
+        start(() -> {
+            note("Loading recent Mikeybox Workshop inventions");
+            WorkshopApi.Page page = WorkshopApi.page("");
+            synchronized (this) {
+                inventions.clear();
+                addProjects(page.projects);
+                workshopCursor = page.nextCursor;
+                workshopHasMore = !workshopCursor.isEmpty();
+                workshopLoaded = true;
+                publish();
+            }
+            note("Loaded " + page.projects.size() + " public Workshop projects");
+        });
+    }
+
+    void moreInventions() {
+        start(() -> {
+            String cursor;
+            synchronized (this) {
+                if (!workshopHasMore || workshopCursor.isEmpty()) return;
+                cursor = workshopCursor;
+            }
+            note("Loading more Workshop inventions");
+            WorkshopApi.Page page = WorkshopApi.page(cursor);
+            synchronized (this) {
+                addProjects(page.projects);
+                workshopCursor = page.nextCursor;
+                workshopHasMore = !workshopCursor.isEmpty();
+                publish();
+            }
+            note("Loaded " + page.projects.size() + " more Workshop projects");
+        });
+    }
+
+    void downloadInvention(String id) {
+        start(() -> {
+            if (!root.ready() || game == null) check();
+            if (!root.ready() || game == null) throw new IOException("Superuser and Animal Company are needed to install inventions");
+            WorkshopProject project = findProject(id);
+            if (project == null) throw new IOException("Refresh the Inventions tab and choose a public project");
+            if (importedInventions.contains(project.id)) {
+                note(project.title + " is already in your Inventions folder");
+                return;
+            }
+            note("Downloading " + project.title + " from Mikeybox Workshop");
+            String json;
+            try { json = WorkshopApi.download(project); }
+            catch (WorkshopApi.IOExceptionLike failure) { throw new IOException(failure.getMessage(), failure); }
+            byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+            if (bytes.length == 0 || bytes.length > WorkshopApi.MAX_BYTES) throw new IOException("Invention is empty or larger than 5 MB");
+            File folder = inventionFolder();
+            if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Could not make the invention download folder");
+            File target = new File(folder, project.fileName());
+            Files.write(target, new ByteArrayInputStream(bytes));
+            run("inventions.sh");
+            importedInventions.add(project.id);
+            context.getSharedPreferences("catalog-imports", Context.MODE_PRIVATE).edit()
+                    .putStringSet("inventions", new HashSet<>(importedInventions)).apply();
+            synchronized (this) { publish(); }
+            note("Added " + project.title + " to Blooded.AC/unityitems");
+        });
+    }
+
+    void refreshCatalogSounds() {
+        start(() -> {
+            note("Loading BlueStar sound catalog");
+            List<CatalogSound> found;
+            try { found = CatalogSound.all(); }
+            catch (Exception failure) { throw new IOException(failure.getMessage(), failure); }
+            synchronized (this) {
+                catalogSounds.clear();
+                catalogSounds.addAll(found);
+                catalogSoundsLoaded = true;
+                publish();
+            }
+            note("Loaded " + found.size() + " sounds");
+        });
+    }
+
+    void downloadCatalogSound(String id) {
+        start(() -> {
+            if (!root.ready() || game == null) check();
+            if (!root.ready() || game == null) throw new IOException("Superuser and Animal Company are needed to install sounds");
+            CatalogSound sound = findCatalogSound(id);
+            if (sound == null) throw new IOException("Refresh the Sounds tab and choose a catalog sound");
+            if (importedCatalogSounds.contains(sound.id)) {
+                note(sound.name + " is already in your Sound Board folder");
+                return;
+            }
+            note("Downloading " + sound.name + " from BlueStar");
+            sound.download(soundFolder(), total -> progress((int) Math.min(99, total * 100 / Math.max(sound.size, 1))));
+            progress(-1);
+            run("sounds.sh");
+            Files.clear(soundFolder());
+            importedCatalogSounds.add(sound.id);
+            context.getSharedPreferences("catalog-imports", Context.MODE_PRIVATE).edit()
+                    .putStringSet("sounds", new HashSet<>(importedCatalogSounds)).apply();
+            readInstalled();
+            synchronized (this) { publish(); }
+            note("Added " + sound.name + " to Sound Board. It appears automatically when you open Sound Board");
+        });
+    }
+
+    private synchronized void addProjects(List<WorkshopProject> found) {
+        for (WorkshopProject project : found) {
+            boolean duplicate = false;
+            for (WorkshopProject entry : inventions) if (entry.id.equals(project.id)) { duplicate = true; break; }
+            if (!duplicate) inventions.add(project);
+        }
+    }
+
+    private synchronized WorkshopProject findProject(String id) {
+        for (WorkshopProject project : inventions) if (project.id.equals(id)) return project;
+        return null;
+    }
+
+    private synchronized CatalogSound findCatalogSound(String id) {
+        for (CatalogSound sound : catalogSounds) if (sound.id.equals(id)) return sound;
+        return null;
+    }
+
+    private File inventionFolder() {
+        return new File(work, "inventions");
+    }
+
     void importSounds() {
         start(() -> {
             if (!root.ready() || game == null) check();
@@ -123,7 +262,7 @@ final class Launcher {
             fetch(missing, size);
             run("sounds.sh");
             Files.clear(soundFolder());
-            note("Added " + missing.size() + " emote sounds. If the game is open, press Reload Sounds in the Sound Board");
+            note("Added " + missing.size() + " emote sounds. The Sound Board refreshes its file list automatically");
             readInstalled();
         });
     }
@@ -217,7 +356,7 @@ final class Launcher {
 
     private void findMenu() {
         Release found = null;
-        String text = "No release with " + Release.FILE + " on GitHub";
+        String text = "No published release containing " + Release.FILE + " in " + Release.REPO;
         try {
             found = Release.newest(Files.read(Release.LIST));
             if (found != null) text = found.name + ", " + (found.size >> 20) + " MB";
@@ -317,6 +456,18 @@ final class Launcher {
             state.put("game", part(gameState, gameText));
             state.put("menu", part(menuState, menuText));
             state.put("sounds", part(soundState, soundText));
+            JSONArray inventionItems = new JSONArray();
+            for (WorkshopProject project : inventions) inventionItems.put(project.state(importedInventions.contains(project.id)));
+            JSONArray soundItems = new JSONArray();
+            for (CatalogSound sound : catalogSounds) {
+                soundItems.put(new JSONObject().put("id", sound.id).put("name", sound.name)
+                        .put("size", sound.size).put("imported", importedCatalogSounds.contains(sound.id)));
+            }
+            state.put("inventions", inventionItems);
+            state.put("inventionsLoaded", workshopLoaded);
+            state.put("inventionsHasMore", workshopHasMore);
+            state.put("catalogSounds", soundItems);
+            state.put("catalogSoundsLoaded", catalogSoundsLoaded);
             state.put("patched", loaderInstalled && menuInstalled);
             state.put("newest", newestInstalled);
             state.put("busy", busy);

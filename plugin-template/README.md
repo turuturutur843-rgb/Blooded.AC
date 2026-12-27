@@ -1,6 +1,6 @@
 # Blooded.AC plugin template
 
-Make your own mods for the [Blooded.AC](https://github.com/Paka0987/Blooded.AC) menu. A plugin is one `.so` file. It gets its own page in the menu's **Plugins** tab, with your mods and your settings on it.
+Make your own mods for the [Blooded.AC](https://github.com/turuturutur843-rgb/Blooded.AC) menu. A plugin is one `.so` file. It gets its own page in the menu's **Plugins** tab, with your mods and your settings on it.
 
 ## Make a plugin
 
