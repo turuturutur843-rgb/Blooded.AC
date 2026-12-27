@@ -68,6 +68,7 @@ final class CatalogSound {
         try { encoded = URLEncoder.encode(id, "UTF-8"); }
         catch (Exception impossible) { throw new IOException("Could not encode sound ID", impossible); }
         String[] urls = {
+            BASE + "/s/" + encoded + ".mp3?dl=1",
             BASE + "/api/download?type=sound&id=" + encoded,
             BASE + "/api/download?id=" + encoded,
             BASE + "/api/sound?id=" + encoded,
