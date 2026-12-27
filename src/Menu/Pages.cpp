@@ -5,6 +5,8 @@
 #include "GoopStore.hpp"
 #include "Inventions.hpp"
 #include "ItemMods.hpp"
+#include "Music.hpp"
+#include "RockStudio.hpp"
 #include "Kits.hpp"
 #include "Mods.hpp"
 #include "NameList.hpp"
@@ -270,6 +272,34 @@ namespace BloodedVR::Pages {
             return rows;
         }
 
+        std::vector<Row> MusicRows() {
+            std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kMusic; });
+            for (const std::string& name : Music::Songs()) {
+                Row row = ActionRow(name, "Plays this song on the instruments, press it again to stop", [name] { Music::Toggle(name); });
+                row.fixed = false;
+                row.active = Music::Playing(name);
+                rows.push_back(std::move(row));
+            }
+            rows.push_back(ActionRow("Reload Songs", "Looks for new .mid files in files/Blooded.AC/Songs", [] { Runtime::Post(Music::Reload); }));
+            return rows;
+        }
+
+        std::vector<Row> RockRows() {
+            std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kRock; });
+            const std::string text = RockStudio::Text();
+            const std::string picked = RockStudio::Picked();
+            rows.push_back(AskRow("Type Text", "Prints words in rock, short words get the biggest letters", {"Rock text", text, RockStudio::SetText}));
+            for (const std::string& name : RockStudio::Names()) {
+                if (name == RockStudio::kText && text.empty()) continue;
+                Row row = ActionRow(name == RockStudio::kText ? "Text: " + text : name, "Picks what the Rock Printer prints", [name] { RockStudio::Pick(name); });
+                row.fixed = false;
+                row.active = picked == name;
+                rows.push_back(std::move(row));
+            }
+            rows.push_back(ActionRow("Reload Models", "Looks for .obj and .stl files in files/Blooded.AC/Models", [] { Runtime::Post(RockStudio::Reload); }));
+            return rows;
+        }
+
         std::vector<Row> RoomRows() {
             std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kRoom; });
             for (Row& row : rows) {
@@ -325,7 +355,7 @@ namespace BloodedVR::Pages {
         }
 
         bool IsPage(const std::string& name) {
-            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom}) {
+            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom}) {
                 if (name == page) return true;
             }
             return false;
@@ -406,6 +436,8 @@ namespace BloodedVR::Pages {
             if (category == Category::kRoom) return RoomRows();
             if (category == Category::kBloodBot) return BurgerBotRows();
             if (category == Category::kSoundBoard) return SoundRows();
+            if (category == Category::kMusic) return MusicRows();
+            if (category == Category::kRock) return RockRows();
             if (category == kConfig) return ConfigRows();
             if (category == kCredits) return CreditRows();
             std::vector<Row> rows;
