@@ -10,6 +10,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.io.File;
+
 public final class MainActivity extends Activity {
     private static final String PAGE = "file:///android_asset/index.html";
 
