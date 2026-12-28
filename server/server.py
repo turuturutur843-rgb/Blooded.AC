@@ -690,6 +690,58 @@ async def ban_user(request: web.Request) -> web.Response:
     return json_response({"id": account_id, **status})
 
 
+async def pull_into_room(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return json_response(ok=False, status=400, error="invalid request")
+    if not isinstance(body, dict):
+        return json_response(ok=False, status=400, error="invalid request")
+
+    target_id = str(body.get("target_account_id") or "").strip()[:128]
+    destination_id = str(body.get("destination_account_id") or "").strip()[:128]
+    room = "".join(ch for ch in str(body.get("room") or "").upper() if ch.isascii() and ch.isalnum())[:16]
+
+    if not target_id:
+        return json_response(ok=False, status=400, error="Choose a player to pull")
+    if bool(destination_id) == bool(room):
+        return json_response(ok=False, status=400, error="Choose another player's lobby or enter a room code")
+
+    target_sockets = [(ws, state) for ws, state in list(CONNECTIONS.items())
+                      if not ws.closed and state.get("account_id") == target_id and state.get("hello")]
+    if not target_sockets:
+        return json_response(ok=False, status=404, error="That player is not online")
+    if any(current_ban(target_id)["banned"] for _, _ in target_sockets):
+        return json_response(ok=False, status=403, error="That player is banned")
+
+    if destination_id:
+        if destination_id == target_id:
+            return json_response(ok=False, status=400, error="Choose a different destination player")
+        destination = next((state for ws, state in CONNECTIONS.items()
+                            if not ws.closed and state.get("account_id") == destination_id
+                            and state.get("hello") and state.get("room")), None)
+        if not destination:
+            return json_response(ok=False, status=404, error="The destination player is not online in a room")
+        room = str(destination.get("room") or "")
+    if not room:
+        return json_response(ok=False, status=400, error="Enter a valid room code")
+
+    payload = json.dumps({"t": "join_room", "room": room}, separators=(",", ":"))
+    delivered = 0
+    for ws, _ in target_sockets:
+        try:
+            await ws.send_str(payload)
+            delivered += 1
+        except Exception:
+            pass
+    if not delivered:
+        return json_response(ok=False, status=503, error="Could not send the room command")
+    audit(session["username"], "player_pulled_into_room", target_id, room)
+    return json_response({"sent": True, "room": room, "target_account_id": target_id})
+
+
 async def unban_user(request: web.Request) -> web.Response:
     session = staff_session(request)
     check_csrf(request, session)
@@ -787,6 +839,7 @@ def make_app() -> web.Application:
     app.router.add_post("/staff/api/users/{account_id}/role", set_role)
     app.router.add_post("/staff/api/users/{account_id}/ban", ban_user)
     app.router.add_post("/staff/api/users/{account_id}/unban", unban_user)
+    app.router.add_post("/staff/api/pull-room", pull_into_room)
     app.router.add_post("/staff/api/announcement", announce)
     app.router.add_post("/staff/api/build", set_build)
     app.router.add_delete("/staff/api/builds/{code}", delete_build)
