@@ -23,6 +23,37 @@ if (-not $Ndk) {
 if (-not $Ndk -or -not (Test-Path (Join-Path $Ndk 'build\cmake\android.toolchain.cmake'))) {
     throw 'Android NDK 27 was not found. Set ANDROID_NDK_HOME or pass -Ndk with its folder.'
 }
+$sourceRoot = Join-Path $env:TEMP 'Blooded.AC-emote-sources'
+New-Item -ItemType Directory -Force -Path $sourceRoot | Out-Null
+$sources = @(
+    @{ Name = 'Colossal-Emotes'; Url = 'https://github.com/gorillatagcheater/Colossal-Emotes.git'; Sha = 'f5c093833f07bbaf3cac39987c42704a1ee23a3e' },
+    @{ Name = 'FortniteEmoteWheel'; Url = 'https://github.com/DeezVrOfficial/FortniteEmoteWheel.git'; Sha = '576c33d909f66e15d3a9635b1930b50fe6235fcf' }
+)
+foreach ($source in $sources) {
+    $folder = Join-Path $sourceRoot $source.Name
+    if (-not (Test-Path (Join-Path $folder '.git'))) {
+        git clone --no-checkout $source.Url $folder
+        if ($LASTEXITCODE -ne 0) { throw "Could not clone $($source.Name)." }
+    }
+    git -C $folder fetch --depth 1 origin $source.Sha
+    if ($LASTEXITCODE -ne 0) { throw "Could not fetch $($source.Name) revision." }
+    git -C $folder checkout --detach $source.Sha
+    if ($LASTEXITCODE -ne 0) { throw "Could not select $($source.Name) revision." }
+}
+$colossal = Join-Path $sourceRoot 'Colossal-Emotes'
+$fortnite = Join-Path $sourceRoot 'FortniteEmoteWheel'
+if (-not (Test-Path (Join-Path $fortnite 'Resources\fn'))) { throw 'Fortnite Emote Wheel assets are missing.' }
+$generator = Join-Path $PSScriptRoot 'tools\build_emotes.py'
+$soundsZip = Join-Path $PSScriptRoot 'Emote-Sounds.zip'
+if (Get-Command py -ErrorAction SilentlyContinue) {
+    & py -3 $generator --source $colossal --output (Join-Path $PSScriptRoot 'assets\emotes.pack') --sounds (Join-Path $PSScriptRoot 'Emote-Sounds') --sound-zip $soundsZip
+} elseif (Get-Command python -ErrorAction SilentlyContinue) {
+    & python $generator --source $colossal --output (Join-Path $PSScriptRoot 'assets\emotes.pack') --sounds (Join-Path $PSScriptRoot 'Emote-Sounds') --sound-zip $soundsZip
+} else {
+    throw 'Python 3 is required to build the emote pack.'
+}
+if ($LASTEXITCODE -ne 0) { throw 'The emote pack could not be generated.' }
+
 $CMake = (Get-Command $CMake).Source
 $Ninja = (Get-Command $Ninja).Source
 
