@@ -279,10 +279,8 @@ async def send_room(room: str) -> None:
         game_id = int(state.get("game_id") or 0)
         if game_id <= 0:
             continue
-        existing = users.get(game_id)
         role = int(state.get("role") or 0)
-        if existing is None or role > existing["role"]:
-            users[game_id] = {"id": game_id, "role": role}
+        users[game_id] = {"id": game_id, "role": role}
     payload = {"t": "room", "room": room, "users": list(users.values())}
     text = json.dumps(payload, separators=(",", ":"))
     for ws, state in list(CONNECTIONS.items()):
