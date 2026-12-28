@@ -69,6 +69,8 @@ namespace BloodedVR::Online {
         std::string announcedDisplayName;
         Place wanted;
         std::map<std::uint32_t, int> members;
+        std::map<std::uint32_t, BlackHoleState> blackholes;
+        double nextBlackHoleSend = 0.0;
         std::deque<std::string> outbox;
         std::map<int, Answer> waiting;
         int nextQuestion = 0;
@@ -198,6 +200,23 @@ namespace BloodedVR::Online {
             const std::string kind = Text(message, "t");
             if (kind == "welcome") Welcome(message, claimed);
             else if (kind == "room") ShowRoom(message);
+            else if (kind == "blackhole") {
+                const std::string room = Text(message, "room");
+                const auto id = static_cast<std::uint32_t>(Number(message, "id"));
+                std::scoped_lock guard(lock);
+                if (room != wanted.room || id == 0) return;
+                if (!message.value("active", false)) {
+                    blackholes.erase(id);
+                } else {
+                    BlackHoleState hole;
+                    hole.x = message.value("x", 0.0f);
+                    hole.y = message.value("y", 0.0f);
+                    hole.z = message.value("z", 0.0f);
+                    hole.size = message.value("size", 0.0f);
+                    hole.phase = static_cast<int>(Number(message, "phase"));
+                    blackholes[id] = hole;
+                }
+            }
             else if (kind == "join_room") {
                 const std::string room = Text(message, "room");
                 if (!room.empty()) Runtime::Post([room] { Room::Join(room); });
@@ -234,6 +253,7 @@ namespace BloodedVR::Online {
                 status = reason;
                 count = 0;
                 members.clear();
+                blackholes.clear();
                 outbox.clear();
                 lost.swap(waiting);
             }
@@ -353,7 +373,9 @@ namespace BloodedVR::Online {
             outbox.push_back(json({{"t", "profile"}, {"name", name}}).dump());
             announcedDisplayName = name;
         }
-        wanted = id == 0 || room.empty() ? Place{} : Place{room, id};
+        const Place next = id == 0 || room.empty() ? Place{} : Place{room, id};
+        if (!(wanted == next)) blackholes.clear();
+        wanted = next;
     }
 
     bool Connected() {
@@ -402,6 +424,21 @@ namespace BloodedVR::Online {
     int RoomCount() {
         std::scoped_lock guard(lock);
         return connected ? static_cast<int>(members.size()) : 0;
+    }
+
+    void SetBlackHole(bool active, float x, float y, float z, float size, int phase) {
+        std::scoped_lock guard(lock);
+        if (!connected || wanted.id == 0) return;
+        const double now = Runtime::Now();
+        if (active && now < nextBlackHoleSend) return;
+        nextBlackHoleSend = now + 0.1;
+        outbox.push_back(json({{"t", "blackhole"}, {"active", active}, {"x", x}, {"y", y}, {"z", z},
+                               {"size", size}, {"phase", phase}}).dump());
+    }
+
+    std::map<std::uint32_t, BlackHoleState> BlackHoles() {
+        std::scoped_lock guard(lock);
+        return blackholes;
     }
 
     void SaveBuild(const std::string& name, const std::string& data, Saved done) {
