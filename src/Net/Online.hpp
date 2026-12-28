@@ -26,6 +26,7 @@ namespace BloodedVR::Online {
     bool PermanentBan();
     int BanRemainingSeconds();
     std::map<std::uint32_t, int> Room();
+    int RoomCount();
     void SaveBuild(const std::string& name, const std::string& data, Saved done);
     void FindBuild(const std::string& code, Found done);
     void DeleteBuild(const std::string& code);
