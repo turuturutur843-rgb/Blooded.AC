@@ -12,7 +12,7 @@ namespace BloodedVR::Online {
     using Saved = std::function<void(bool worked, const std::string& codeOrProblem)>;
     using Found = std::function<void(bool worked, const std::string& nameOrProblem, const std::string& data)>;
 
-    void Tick(const std::string& room, std::uint32_t id);
+    void Tick(const std::string& room, std::uint32_t id, const std::string& displayName);
     bool Connected();
     int Count();
     int Role();
