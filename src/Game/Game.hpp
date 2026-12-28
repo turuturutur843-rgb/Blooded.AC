@@ -66,6 +66,7 @@ namespace BloodedVR::Game {
     struct NetPlayer : ::Component {
         static BNM::Class Type();
         bool IsMine();
+        int PlayerID();
         std::string DisplayName();
         ::Transform* Part(const char* field);
         std::optional<float> Scale();
