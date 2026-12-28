@@ -255,7 +255,7 @@ namespace BloodedVR::Online {
             Place told;
             double nextPing = Runtime::Now() + kPingGap;
             double nextBanCheck = Runtime::Now() + 5.0;
-            while (Options::menuOnline.On()) {
+            while (true) {
                 for (const std::string& text : link.Receive()) {
                     Handle(text, claimed);
                     if (!Connected()) continue;
@@ -289,17 +289,13 @@ namespace BloodedVR::Online {
 
         void Rest(double seconds) {
             std::unique_lock guard(lock);
-            changed.wait_for(guard, std::chrono::duration<double>(seconds), [] { return !Options::menuOnline.On(); });
+            changed.wait_for(guard, std::chrono::duration<double>(seconds));
         }
 
         void Run() {
             std::mt19937 random{std::random_device{}()};
             double wait = kFirstWait;
             while (true) {
-                if (!Options::menuOnline.On()) {
-                    std::unique_lock guard(lock);
-                    changed.wait(guard, [] { return Options::menuOnline.On(); });
-                }
                 try {
                     Talk(wait);
                     Lose("Off");
@@ -332,8 +328,7 @@ namespace BloodedVR::Online {
 
     void Tick(const std::string& room, std::uint32_t id, const std::string& name) {
         static bool started = false;
-        static bool on = false;
-        if (!started && Options::menuOnline.On()) {
+        if (!started) {
             started = true;
             std::thread(Run).detach();
         }
@@ -344,8 +339,6 @@ namespace BloodedVR::Online {
             announcedDisplayName = name;
         }
         wanted = id == 0 || room.empty() ? Place{} : Place{room, id};
-        if (on != Options::menuOnline.On()) changed.notify_all();
-        on = Options::menuOnline.On();
     }
 
     bool Connected() {
