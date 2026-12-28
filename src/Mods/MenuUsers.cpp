@@ -7,7 +7,6 @@
 #include <android/log.h>
 
 #include <algorithm>
-#include <cstdio>
 #include <list>
 #include <set>
 #include <string>
@@ -36,24 +35,6 @@ namespace BloodedVR::MenuUsers {
             static BNM::Class type("Fusion", "NetworkRunner");
             return type;
         }
-
-        std::string RoomKey() {
-            static BNM::Method<Il2CppObject*> runner = Find("PrefabGenerator").GetMethod("get_runner", 0);
-            static BNM::Method<Il2CppObject*> session = RunnerType().GetMethod("get_SessionInfo", 0);
-            static BNM::Method<BNM::Structures::Mono::String*> name = BNM::Class("Fusion", "SessionInfo").GetMethod("get_Name", 0);
-            Il2CppObject* current = runner();
-            if (!current || !reinterpret_cast<UnityObject*>(current)->Alive()) return "";
-            Il2CppObject* info = session[current]();
-            BNM::Structures::Mono::String* text = info ? name[info]() : nullptr;
-            const std::string room = text ? text->str() : "";
-            if (room.empty()) return "";
-            std::uint64_t hash = 0xcbf29ce484222325ULL;
-            for (const char letter : room) hash = (hash ^ static_cast<unsigned char>(letter)) * 0x100000001b3ULL;
-            char key[13];
-            std::snprintf(key, sizeof key, "%012llX", static_cast<unsigned long long>(hash & 0xFFFFFFFFFFFFULL));
-            return key;
-        }
-
 
         std::uint32_t Id(NetPlayer* other) {
             static BNM::Method<std::uint32_t> method = NetPlayer::Type().GetMethod("get_objectID", 0);
@@ -150,7 +131,6 @@ namespace BloodedVR::MenuUsers {
         try {
             const std::uint32_t mine = MyId();
             NetPlayer* local = NetPlayer::Local();
-            Online::Tick(mine != 0 ? RoomKey() : "", mine, local ? local->DisplayName() : "");
             Exchange(others);
             errors = 0;
         } catch (...) {
