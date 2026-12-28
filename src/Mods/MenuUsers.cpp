@@ -74,7 +74,7 @@ namespace BloodedVR::MenuUsers {
         void Exchange(const std::vector<NetPlayer*>& others) {
             const std::uint32_t mine = MyId();
             NetPlayer* local = NetPlayer::Local();
-            Online::Tick(mine != 0 && Options::showMenuUser.On() ? RoomKey() : "", mine, local ? local->DisplayName() : "");
+            Online::Tick(mine != 0 ? RoomKey() : "", mine, local ? local->DisplayName() : "");
             const auto roles = Online::Room();
             users.clear();
             std::set<std::uint32_t> present;
