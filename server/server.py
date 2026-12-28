@@ -709,15 +709,19 @@ async def pull_into_room(request: web.Request) -> web.Response:
     if not pull_everyone and not target_id:
         return json_response(ok=False, status=400, error="Choose a player to pull")
     if destination_mode == "owner":
-        if destination_id or room:
+        if room:
             return json_response(ok=False, status=400, error="Choose only one destination")
         owners = [(ws, state) for ws, state in list(CONNECTIONS.items())
                   if not ws.closed and state.get("hello") and state.get("room")
-                  and int(state.get("role") or 0) == ROLE_OWNER]
+                  and int(state.get("role") or 0) == ROLE_OWNER
+                  and (not destination_id or state.get("account_id") == destination_id)]
         if not owners:
-            return json_response(ok=False, status=404, error="No Owner account is online in a lobby")
-        owners.sort(key=lambda item: int(item[1].get("game_id") or 0))
+            return json_response(ok=False, status=404, error="That Owner account is not online in a lobby")
+        owner_ids = {state.get("account_id") for _, state in owners}
+        if not destination_id and len(owner_ids) > 1:
+            return json_response(ok=False, status=400, error="Choose which connected Owner account to pull to")
         room = str(owners[0][1].get("room") or "")
+        destination_id = ""
     elif bool(destination_id) == bool(room):
         return json_response(ok=False, status=400, error="Choose another player's lobby or enter a room code")
 
