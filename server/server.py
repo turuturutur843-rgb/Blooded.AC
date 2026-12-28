@@ -231,18 +231,20 @@ def current_ban(account_id: str) -> dict:
             return {"banned": False}
         reason = row["banned_reason"] or ""
         until = row["banned_until"] or ""
+        remaining = 0
         if reason and until:
             try:
                 expires = datetime.fromisoformat(until)
                 if expires.tzinfo is None:
                     expires = expires.replace(tzinfo=timezone.utc)
-                if expires <= datetime.now(timezone.utc):
+                remaining = max(0, int((expires - datetime.now(timezone.utc)).total_seconds()))
+                if remaining <= 0:
                     db.execute("UPDATE accounts SET banned_reason='',banned_at='',banned_until='' WHERE id=?", (account_id,))
                     reason = ""
                     until = ""
             except ValueError:
-                pass
-        return {"banned": bool(reason), "reason": reason, "until": until, "permanent": bool(reason and not until)}
+                remaining = 0
+        return {"banned": bool(reason), "reason": reason, "until": until, "permanent": bool(reason and not until), "remaining_seconds": remaining}
 
 def connected_count() -> int:
     return sum(1 for ws, state in CONNECTIONS.items() if not ws.closed and state.get("account_id"))
@@ -449,8 +451,13 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                 if not state["hello"]:
                     await ws.close(code=1008, message=b"hello required")
                     break
+                ban = current_ban(account_id)
+                if ban["banned"] and kind != "ban_check":
+                    if kind in {"build_save", "build_get", "build_delete"}:
+                        await result(ws, int(message.get("seq") or 0), error="This account is banned")
+                    continue
                 if kind == "ban_check":
-                    await ws.send_str(json.dumps({"t": "ban_status", **current_ban(account_id)}, separators=(",", ":")))
+                    await ws.send_str(json.dumps({"t": "ban_status", **ban}, separators=(",", ":")))
                 elif kind == "profile":
                     display_name = safe_display_name(message.get("name"))
                     if display_name:
@@ -631,10 +638,11 @@ async def ban_user(request: web.Request) -> web.Response:
         if int(row["role"]) == ROLE_OWNER:
             return json_response(ok=False, status=409, error="The owner account cannot be banned here")
         db.execute("UPDATE accounts SET banned_reason=?,banned_at=? WHERE id=?", (reason, utc_now(), account_id))
+    status = current_ban(account_id)
     for ws, state in list(CONNECTIONS.items()):
         if state.get("account_id") == account_id and not ws.closed:
             try:
-                await ws.send_str(json.dumps({"t": "ban_status", "banned": True, "reason": reason, "until": "", "permanent": True}, separators=(",", ":")))
+                await ws.send_str(json.dumps({"t": "ban_status", **status}, separators=(",", ":")))
             except Exception:
                 pass
     audit(session["username"], "user_banned", account_id, reason)
@@ -650,6 +658,12 @@ async def unban_user(request: web.Request) -> web.Response:
         if not row:
             return json_response(ok=False, status=404, error="account not found")
         db.execute("UPDATE accounts SET banned_reason='',banned_at='',banned_until='' WHERE id=?", (account_id,))
+    for ws, state in list(CONNECTIONS.items()):
+        if state.get("account_id") == account_id and not ws.closed:
+            try:
+                await ws.send_str(json.dumps({"t": "ban_status", "banned": False, "reason": "", "until": "", "permanent": False, "remaining_seconds": 0}, separators=(",", ":")))
+            except Exception:
+                pass
     audit(session["username"], "user_unbanned", account_id)
     return json_response({"id": account_id, "banned": False})
 
