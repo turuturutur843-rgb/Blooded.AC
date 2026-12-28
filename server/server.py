@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -293,6 +294,30 @@ async def send_room(room: str) -> None:
             pass
 
 
+async def send_blackhole(room: str, state: dict, active: bool | None = None) -> None:
+    game_id = int(state.get("game_id") or 0)
+    if not room or game_id <= 0:
+        return
+    hole = state.get("blackhole") if active is None else (state.get("blackhole") if active else None)
+    message = {"t": "blackhole", "room": room, "id": game_id, "active": bool(hole)}
+    if hole:
+        message.update(hole)
+    payload = json.dumps(message, separators=(",", ":"))
+    for ws, other in list(CONNECTIONS.items()):
+        if ws.closed or other.get("room") != room or not other.get("hello"):
+            continue
+        try:
+            await ws.send_str(payload)
+        except Exception:
+            pass
+
+
+async def send_blackholes(room: str) -> None:
+    for ws, state in list(CONNECTIONS.items()):
+        if not ws.closed and state.get("room") == room and state.get("blackhole"):
+            await send_blackhole(room, state)
+
+
 async def result(ws: web.WebSocketResponse, seq: int, *, data=None, error: str | None = None) -> None:
     message = {"t": "result", "seq": int(seq), "ok": error is None}
     if data is not None:
@@ -441,7 +466,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
     account_id = entry[0]
     ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
     await ws.prepare(request)
-    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "watch": True, "hello": False}
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False}
     CONNECTIONS[ws] = state
     await broadcast_online()
     try:
@@ -478,6 +503,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     await broadcast_online()
                     if state["room"]:
                         await send_room(state["room"])
+                        await send_blackholes(state["room"])
                     continue
                 if not state["hello"]:
                     await ws.close(code=1008, message=b"hello required")
@@ -504,15 +530,42 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     state["room"] = room if room and game_id > 0 else ""
                     state["game_id"] = max(0, min(game_id, 0xFFFFFFFF)) if state["room"] else 0
                     if old_room and old_room != state["room"]:
+                        if state.get("blackhole"):
+                            state["blackhole"] = None
+                            await send_blackhole(old_room, state, False)
                         await send_room(old_room)
                     if state["room"]:
                         await send_room(state["room"])
+                        await send_blackholes(state["room"])
+                elif kind == "blackhole":
+                    room = state.get("room", "")
+                    if not room or int(state.get("game_id") or 0) <= 0:
+                        continue
+                    active = message.get("active") is True
+                    if active:
+                        try:
+                            values = [float(message.get(key)) for key in ("x", "y", "z", "size")]
+                            phase = int(message.get("phase"))
+                        except (TypeError, ValueError, OverflowError):
+                            continue
+                        if not all(math.isfinite(value) for value in values):
+                            continue
+                        x, y, z, size = values
+                        if any(abs(value) > 100000 for value in (x, y, z)) or not 0.05 <= size <= 10 or phase not in {1, 2, 3}:
+                            continue
+                        state["blackhole"] = {"x": x, "y": y, "z": z, "size": size, "phase": phase}
+                    else:
+                        state["blackhole"] = None
+                    await send_blackhole(room, state, active)
                 elif kind in {"build_save", "build_get", "build_delete"}:
                     await handle_build_message(ws, state, message)
             elif packet.type == WSMsgType.ERROR:
                 break
     finally:
         old_room = state.get("room", "")
+        if old_room and state.get("blackhole"):
+            state["blackhole"] = None
+            await send_blackhole(old_room, state, False)
         CONNECTIONS.pop(ws, None)
         await ws.close()
         await broadcast_online()
