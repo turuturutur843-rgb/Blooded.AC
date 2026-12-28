@@ -27,6 +27,7 @@ namespace BloodedVR::Labels {
             std::array<float, 3> colour{};
             bool crown = false;
             bool wrench = false;
+            bool diamond = false;
         };
 
         struct Board {
@@ -60,19 +61,53 @@ namespace BloodedVR::Labels {
                 const Vector3 place = Scene::Turn(back, label.position - eyes);
                 paint.depth = place.z;
                 if (label.crown) {
-                    paint.Crown(place.x, place.y, label.size, Canvas::Solid(label.colour));
+                    const auto gold = Canvas::Solid(label.colour);
+                    paint.RadialGlow(place.x, place.y, label.size * 1.65f, Canvas::Fade(gold, 0.24f), 28);
+                    paint.Crown(place.x + label.size * 0.045f, place.y - label.size * 0.08f, label.size * 1.08f,
+                                Canvas::Solid({0.16f, 0.09f, 0.025f}));
+                    paint.Crown(place.x, place.y, label.size, gold);
+                    paint.Line(place.x - label.size * 0.42f, place.y - label.size * 0.12f,
+                               place.x + label.size * 0.42f, place.y - label.size * 0.12f,
+                               label.size * 0.055f, Canvas::Fade(Canvas::Solid({1.0f, 0.98f, 0.72f}), 0.85f));
                     continue;
                 }
                 if (label.wrench) {
                     const auto colour = Canvas::Solid(label.colour);
-                    paint.Line(place.x - label.size * 0.28f, place.y - label.size * 0.28f,
+                    const auto shadow = Canvas::Solid({0.035f, 0.075f, 0.12f});
+                    paint.RadialGlow(place.x, place.y, label.size * 1.55f, Canvas::Fade(colour, 0.24f), 24);
+                    paint.Line(place.x - label.size * 0.34f, place.y - label.size * 0.34f,
+                               place.x + label.size * 0.13f, place.y + label.size * 0.13f,
+                               label.size * 0.22f, shadow);
+                    paint.Line(place.x - label.size * 0.34f, place.y - label.size * 0.34f,
                                place.x + label.size * 0.13f, place.y + label.size * 0.13f,
                                label.size * 0.13f, colour);
-                    paint.Arc(place.x + label.size * 0.22f, place.y + label.size * 0.22f,
-                              label.size * 0.10f, label.size * 0.17f, 0.35f, 2.65f, colour, 0.2f);
-                    paint.Line(place.x + label.size * 0.10f, place.y + label.size * 0.34f,
-                               place.x + label.size * 0.32f, place.y + label.size * 0.12f,
-                               label.size * 0.10f, colour);
+                    paint.Disc(place.x - label.size * 0.34f, place.y - label.size * 0.34f,
+                               label.size * 0.105f, shadow);
+                    paint.Disc(place.x - label.size * 0.34f, place.y - label.size * 0.34f,
+                               label.size * 0.055f, colour);
+                    paint.Arc(place.x + label.size * 0.23f, place.y + label.size * 0.23f,
+                              label.size * 0.10f, label.size * 0.20f, 0.35f, 2.65f, shadow, 0.16f);
+                    paint.Arc(place.x + label.size * 0.23f, place.y + label.size * 0.23f,
+                              label.size * 0.075f, label.size * 0.16f, 0.35f, 2.65f, colour, 0.16f);
+                    continue;
+                }
+                if (label.diamond) {
+                    const float half = label.size * 0.5f;
+                    const std::vector<std::array<float, 2>> outer = {
+                        {place.x, place.y + half}, {place.x + half * 0.72f, place.y},
+                        {place.x, place.y - half}, {place.x - half * 0.72f, place.y}
+                    };
+                    const std::vector<std::array<float, 2>> inner = {
+                        {place.x, place.y + half * 0.76f}, {place.x + half * 0.53f, place.y},
+                        {place.x, place.y - half * 0.76f}, {place.x - half * 0.53f, place.y}
+                    };
+                    const auto colour = Canvas::Solid(label.colour);
+                    paint.RadialGlow(place.x, place.y, label.size * 1.25f, Canvas::Fade(colour, 0.25f), 20);
+                    paint.Shape(outer, Canvas::Solid({0.025f, 0.08f, 0.11f}));
+                    paint.Shape(inner, colour);
+                    paint.Line(place.x - half * 0.26f, place.y + half * 0.12f,
+                               place.x + half * 0.18f, place.y + half * 0.40f,
+                               label.size * 0.045f, Canvas::Fade(Canvas::Solid({1.0f, 1.0f, 1.0f}), 0.75f));
                     continue;
                 }
                 std::vector<std::string> lines(1);
@@ -85,7 +120,10 @@ namespace BloodedVR::Labels {
                 const float width = kWidth * label.size;
                 for (std::size_t i = 0; i < lines.size(); ++i) {
                     const float bottom = place.y + label.size * 0.5f - static_cast<float>(i + 1) * line;
-                    paint.Text({place.x - width * 0.5f, bottom, width, line}, lines[i], line, Canvas::Solid(label.colour));
+                    paint.Text({place.x - width * 0.5f + line * 0.045f, bottom - line * 0.06f, width, line},
+                               lines[i], line, Canvas::Solid({0.015f, 0.02f, 0.035f}));
+                    paint.Text({place.x - width * 0.5f, bottom, width, line}, lines[i], line,
+                               Canvas::Solid(label.colour));
                 }
             }
             board->surface.Draw(board->mesh);
@@ -102,6 +140,10 @@ namespace BloodedVR::Labels {
 
     void DrawWrench(Vector3 position, float size, const std::array<float, 3>& colour) {
         if (!broken) wanted.push_back({"", position, size, colour, false, true});
+    }
+
+    void DrawDiamond(Vector3 position, float size, const std::array<float, 3>& colour) {
+        if (!broken) wanted.push_back({"", position, size, colour, false, false, true});
     }
 
     void Tick() {
