@@ -57,6 +57,7 @@ namespace BloodedVR::BlackHole {
         }
 
         void Close() {
+            Online::SetBlackHole(false, centre.x, centre.y, centre.z, visualSize, 0);
             for (Caught& entry : caught) Release(entry);
             caught.clear();
             ball.Destroy();
@@ -156,6 +157,8 @@ namespace BloodedVR::BlackHole {
         }
 
         void Show(float size) {
+            visualSize = size;
+            Online::SetBlackHole(true, centre.x, centre.y, centre.z, size, static_cast<int>(phase));
             const float time = static_cast<float>(Runtime::Now());
             ::GameObject* sphere = ball.Get();
             if (!sphere) {
