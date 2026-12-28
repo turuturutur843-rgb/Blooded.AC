@@ -154,8 +154,14 @@ namespace BloodedVR::Emotes {
                 if (c == '&') plain += "and";
                 else if (std::isalnum(static_cast<unsigned char>(c))) plain += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             }
-            constexpr std::pair<const char*, const char*> kSame[] = {{"getgriddy", "griddy"}, {"therobot", "robot"}, {"therenegade", "renegade"},
-                                                                    {"jabbaswitchwaylong", "jabbaswitchway"}};
+            if (plain.ends_with("player1")) plain.resize(plain.size() - 7);
+            if (plain.ends_with("loop")) plain.resize(plain.size() - 4);
+            constexpr std::pair<const char*, const char*> kSame[] = {
+                {"getgriddy", "griddy"}, {"therobot", "robot"}, {"therenegade", "renegade"},
+                {"jabbaswitchwaylong", "jabbaswitchway"}, {"chickenwingit", "chickenwing"},
+                {"themacarena", "macarena"}, {"emotewave2cmm", "alliwantisyou"},
+                {"vegtablejuice", "vegetablejuice"}
+            };
             for (const auto& [longer, shorter] : kSame) if (plain == longer) return shorter;
             return plain;
         }
