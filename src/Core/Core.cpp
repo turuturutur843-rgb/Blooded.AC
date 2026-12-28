@@ -308,7 +308,6 @@ namespace BloodedVR {
         Setting& emoteHeight = Decimal("Emotes", "emote_height", "Emote Hover Height", 1.0f, 0.2f, 5.0f, 0.2f);
 
         Setting& showMenuUser = Toggle("Menu", "show_menu_user", "Show Others I Use This Menu", true);
-        Setting& menuOnline = Toggle("Menu", "menu_online", "Connect To Blooded.AC Server", true);
         Setting& inventionStashable = Toggle("Inventions", "invention_stashable", "Spawn Inventions As Stashable", false);
         Setting& showMyCrown = Toggle("", "show_my_crown", "See My Crown", true);
 
