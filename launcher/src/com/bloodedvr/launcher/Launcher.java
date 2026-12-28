@@ -213,6 +213,11 @@ final class Launcher {
         return null;
     }
 
+    private synchronized CatalogSound findCatalogSound(String id) {
+        for (CatalogSound sound : catalogSounds) if (sound.id.equals(id)) return sound;
+        return null;
+    }
+
     private File inventionFolder() {
         return new File(work, "inventions");
     }
