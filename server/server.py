@@ -152,6 +152,7 @@ def initialize_db() -> None:
                 banned_reason TEXT NOT NULL DEFAULT '',
                 banned_at TEXT NOT NULL DEFAULT '',
                 banned_until TEXT NOT NULL DEFAULT '',
+                display_name TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
                 last_seen TEXT NOT NULL
             );
@@ -178,6 +179,8 @@ def initialize_db() -> None:
         columns = {row["name"] for row in db.execute("PRAGMA table_info(accounts)").fetchall()}
         if "banned_until" not in columns:
             db.execute("ALTER TABLE accounts ADD COLUMN banned_until TEXT NOT NULL DEFAULT ''")
+        if "display_name" not in columns:
+            db.execute("ALTER TABLE accounts ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
         db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('build','1')")
         db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('owner_claim_used','0')")
 
@@ -303,6 +306,12 @@ def safe_build_name(value: object) -> str:
     return value
 
 
+def safe_display_name(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    return "".join(ch for ch in value[:32] if ch.isalnum() or ch in " _.-'").strip()
+
+
 def safe_code() -> str:
     with connect_db() as db:
         for _ in range(40):
@@ -423,6 +432,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         state["role"] = ROLE_OWNER
                     else:
                         state["role"] = account_role(account_id)
+                    display_name = safe_display_name(message.get("name"))
+                    if display_name:
+                        with connect_db() as db:
+                            db.execute("UPDATE accounts SET display_name=? WHERE id=?", (display_name, account_id))
                     state["hello"] = True
                     state["watch"] = bool(message.get("watch", True))
                     await ws.send_str(json.dumps({"t": "welcome", "online": connected_count(), "me": {"role": state["role"]}}, separators=(",", ":")))
@@ -539,17 +552,18 @@ async def staff_state(request: web.Request) -> web.Response:
     if not session:
         return json_response(ok=False, status=401, error="login required")
     with connect_db() as db:
-        account_rows = db.execute("SELECT id,role,banned_reason,created_at,last_seen FROM accounts ORDER BY created_at DESC LIMIT 500").fetchall()
+        account_rows = db.execute("SELECT id,display_name,role,banned_reason,created_at,last_seen FROM accounts ORDER BY created_at DESC LIMIT 500").fetchall()
         build_rows = db.execute("SELECT code,name,owner_id,created_at FROM builds ORDER BY created_at DESC LIMIT 200").fetchall()
         audit_rows = db.execute("SELECT created_at,actor,action,target,detail FROM audit ORDER BY id DESC LIMIT 30").fetchall()
         total_accounts = db.execute("SELECT COUNT(*) AS n FROM accounts").fetchone()["n"]
         total_builds = db.execute("SELECT COUNT(*) AS n FROM builds").fetchone()["n"]
     online_by_account = {state.get("account_id"): state for ws, state in CONNECTIONS.items() if not ws.closed and state.get("account_id")}
     users = []
+    display_names = {row["id"]: row["display_name"] for row in account_rows if row["display_name"]}
     for row in account_rows:
         account_id = row["id"]
         live = online_by_account.get(account_id)
-        users.append({"id": account_id, "role": row["role"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
+        users.append({"id": account_id, "display_name": row["display_name"] or "Unknown player", "role": row["role"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
                       "created_at": row["created_at"], "last_seen": row["last_seen"], "online": bool(live),
                       "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0})
     return json_response({
@@ -557,8 +571,8 @@ async def staff_state(request: web.Request) -> web.Response:
         "build": int(db_value("build", "1") or "1"), "owner_claim_available": db_value("owner_claim_used", "0") != "1",
         "owner_claim_key": CONFIG["owner_claim_key"] if db_value("owner_claim_used", "0") != "1" else "",
         "users": users,
-        "builds": [dict(row) for row in build_rows],
-        "audit": [dict(row) for row in audit_rows],
+        "builds": [{**dict(row), "owner_name": display_names.get(row["owner_id"], "Unknown player")} for row in build_rows],
+        "audit": [{**dict(row), "actor_name": display_names.get(row["actor"], row["actor"]), "target_name": display_names.get(row["target"], row["target"])} for row in audit_rows],
     })
 
 
