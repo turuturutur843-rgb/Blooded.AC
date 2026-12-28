@@ -62,6 +62,7 @@ namespace BloodedVR::Emotes {
             bool holdFacing = true;
             bool anchored = false;
             float facing = 0.0f;
+            Vector3 handAnchor[2];
         };
 
         std::mutex danceLock;
@@ -91,6 +92,7 @@ namespace BloodedVR::Emotes {
         int restarts = 0;
         bool hovering = false;
         Vector3 hoverStart;
+        Vector3 handAnchor[2];
         double started = 0.0;
         float weight = 0.0f;
         bool stopping = false;
@@ -204,7 +206,7 @@ namespace BloodedVR::Emotes {
             Follow(dance.facing, live, dance.holdFacing);
             const Frame frame = Sample(*dance.motion, now - dance.started);
             const Quaternion turn = Scene::Euler(0.0f, dance.facing, 0.0f);
-            const Vector3 reach = dance.holdFacing ? frame.head + frame.hands[side] : frame.hands[side];
+            const Vector3 reach = dance.handAnchor[side] + frame.hands[side] + (dance.holdFacing ? frame.head : Vector3());
             const Vector3 position = FromXr(head.position) + Scene::Turn(turn, reach) * kBodyScale;
             Point(target, position, turn * frame.handRotations[side] * Scene::Euler(dance.tilt, 0.0f, 0.0f));
             weightOut = dance.weight;
@@ -251,6 +253,8 @@ namespace BloodedVR::Emotes {
                 dance.weight = weight * weight * (3.0f - 2.0f * weight);
                 dance.tilt = Options::emoteTilt.Float();
                 dance.holdFacing = Options::emoteHead.On();
+                dance.handAnchor[0] = handAnchor[0];
+                dance.handAnchor[1] = handAnchor[1];
             }
             IgnoreHands(active);
         }
@@ -281,6 +285,12 @@ namespace BloodedVR::Emotes {
         void Play(const Pack::EmoteEntry& emote) {
             StopSound();
             motion = emote.motion;
+            if (player && player->Head() && player->LeftHand() && player->RightHand()) {
+                const Vector3 head = player->Head()->GetPosition();
+                const Quaternion turn = Scene::Euler(0.0f, Heading(player->Head()->GetRotation()), 0.0f);
+                handAnchor[0] = Scene::Turn(Inverse(turn), player->LeftHand()->GetPosition() - head);
+                handAnchor[1] = Scene::Turn(Inverse(turn), player->RightHand()->GetPosition() - head);
+            }
             started = Runtime::Now();
             stopping = false;
             if (weight <= 0.0f) {
@@ -376,7 +386,7 @@ namespace BloodedVR::Emotes {
             Vector3& head = At<Vector3>(data, offsets.headPosition);
             const Vector3 centre = moveHead ? head + Scene::Turn(turn, frame.head) * scale : head;
             for (int side = 0; side < 2; ++side) {
-                reach[side] = Scene::Turn(turn, frame.hands[side]) * scale;
+                reach[side] = Scene::Turn(turn, handAnchor[side] + frame.hands[side]) * scale;
                 const Quaternion controller = turn * frame.handRotations[side] * tilt;
                 rotations[side] = controller * grips[side];
                 const auto apply = [&](int position, int rotation, const Quaternion& target) {
