@@ -1277,7 +1277,7 @@ namespace BloodedVR::HandMenu {
             paint.alpha = 1.0f;
             paint.Box({0.0f, 0.0f, kWidth, kHeight}, 0.0f, kBlack);
             if (Online::PermanentBan()) {
-                paint.Text({8.0f, 101.0f, kWidth - 16.0f, 22.0f}, "You Are Permanently Banned From Blooded.AC", 10.0f, kWhite, Align::Center);
+                paint.Text({8.0f, 101.0f, kWidth - 16.0f, 22.0f}, "You Are Permanently Banned From Blooded.AC", 10.0f, kWhite, Align::Centre);
             } else {
                 const int total = Online::BanRemainingSeconds();
                 const int days = total / 86400;
@@ -1286,8 +1286,8 @@ namespace BloodedVR::HandMenu {
                 const int seconds = total % 60;
                 const std::string duration = "For " + std::to_string(days) + " Days " + std::to_string(hours) + " Hours "
                     + std::to_string(minutes) + " Mins " + std::to_string(seconds) + "s";
-                paint.Text({8.0f, 88.0f, kWidth - 16.0f, 22.0f}, "You Are Banned From Using Blooded.AC", 10.0f, kWhite, Align::Center);
-                paint.Text({8.0f, 115.0f, kWidth - 16.0f, 22.0f}, duration, 10.0f, kWhite, Align::Center);
+                paint.Text({8.0f, 88.0f, kWidth - 16.0f, 22.0f}, "You Are Banned From Using Blooded.AC", 10.0f, kWhite, Align::Centre);
+                paint.Text({8.0f, 115.0f, kWidth - 16.0f, 22.0f}, duration, 10.0f, kWhite, Align::Centre);
             }
         }
 
