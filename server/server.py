@@ -451,6 +451,11 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     break
                 if kind == "ban_check":
                     await ws.send_str(json.dumps({"t": "ban_status", **current_ban(account_id)}, separators=(",", ":")))
+                elif kind == "profile":
+                    display_name = safe_display_name(message.get("name"))
+                    if display_name:
+                        with connect_db() as db:
+                            db.execute("UPDATE accounts SET display_name=? WHERE id=?", (display_name, account_id))
                 elif kind == "room":
                     old_room = state["room"]
                     room = str(message.get("room") or "")[:128]
