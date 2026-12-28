@@ -6,6 +6,7 @@
 #include "Core.hpp"
 #include "Game.hpp"
 #include "Experimental.hpp"
+#include "ModelExport.hpp"
 #include "Giveaway.hpp"
 #include "HandMenu.hpp"
 #include "Kits.hpp"
@@ -207,6 +208,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     JNIEnv* env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
     Net::UseJava(vm);
+    BloodedVR::ModelExport::UseJava(vm, env);
     Mods::Register();
     Plugins::Load();
     XrHook::EnsureInstalled();
