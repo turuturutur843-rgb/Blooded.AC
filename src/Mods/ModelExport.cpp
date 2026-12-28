@@ -479,7 +479,7 @@ namespace BloodedVR::ModelExport {
         if (!env || unityPlayerClass) return;
         jclass local = env->FindClass("com/unity3d/player/UnityPlayer");
         if (ClearException(env) || !local) return;
-        unityPlayerClass = static_cast<jclass>(env->NewGlobalRef(local));
+        unityPlayerClass = reinterpret_cast<jclass>(env->NewGlobalRef(local));
         ClearException(env);
     }
 
