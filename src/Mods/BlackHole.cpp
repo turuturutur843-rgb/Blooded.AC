@@ -191,7 +191,7 @@ namespace BloodedVR::BlackHole {
     void Tick() {
         try {
             const auto states = Online::BlackHoles();
-            const auto* local = NetPlayer::Local();
+            auto* local = NetPlayer::Local();
             for (const auto& [id, state] : states) {
                 if (local && id == static_cast<std::uint32_t>(local->PlayerID())) continue;
                 ::GameObject* sphere = remoteBalls[id].Get();
