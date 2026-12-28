@@ -63,6 +63,7 @@ namespace BloodedVR::Online {
         std::string banReason;
         std::string banUntil;
         std::string displayName;
+        std::string announcedDisplayName;
         Place wanted;
         std::map<std::uint32_t, int> members;
         std::deque<std::string> outbox;
@@ -243,6 +244,10 @@ namespace BloodedVR::Online {
             json hello = {{"t", "hello"}, {"ver", kVersion}, {"watch", true}, {"name", name}};
             if (!key.empty()) hello["owner"] = key;
             link.Send(hello.dump());
+            {
+                std::scoped_lock guard(lock);
+                announcedDisplayName = name;
+            }
             bool claimed = !key.empty();
             Place told;
             double nextPing = Runtime::Now() + kPingGap;
@@ -331,6 +336,10 @@ namespace BloodedVR::Online {
         }
         std::scoped_lock guard(lock);
         displayName = name;
+        if (connected && announcedDisplayName != name) {
+            outbox.push_back(json({{"t", "profile"}, {"name", name}}).dump());
+            announcedDisplayName = name;
+        }
         wanted = id == 0 || room.empty() ? Place{} : Place{room, id};
         if (on != Options::menuOnline.On()) changed.notify_all();
         on = Options::menuOnline.On();
