@@ -128,7 +128,7 @@ namespace BloodedVR::MenuUsers {
         constexpr int kMostErrors = 5;
         static const bool supported = Supported();
         static int errors = 0;
-        if (!supported || errors >= kMostErrors) return Online::Tick("", 0, "");
+        if (!supported || errors >= kMostErrors) return;
         try {
             Exchange(others);
             errors = 0;
