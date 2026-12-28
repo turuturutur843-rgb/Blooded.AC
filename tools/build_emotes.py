@@ -73,7 +73,8 @@ def build_motion(path):
         left=vec(c,"LeftHandT.",t); right=vec(c,"RightHandT.",t)
         lq=mul(inv(body),quat(c,"LeftHandQ.",t)); rq=mul(inv(body),quat(c,"RightHandQ.",t))
         hq=mul(inv(head0),headq(t)); bq=mul(inv(body0),body)
-        frames.append((*[root[j]-root0[j] for j in range(3)],*hq,*[left[j]-root[j] for j in range(3)],*lq,*[right[j]-root[j] for j in range(3)],*rq,*bq))
+        left0=vec(c,"LeftHandT.",0); right0=vec(c,"RightHandT.",0)
+        frames.append((*[root[j]-root0[j] for j in range(3)],*hq,*[(left[j]-root[j])-(left0[j]-root0[j]) for j in range(3)],*lq,*[(right[j]-root[j])-(right0[j]-root0[j]) for j in range(3)],*rq,*bq))
     return name,loop,rate,frames
 
 def putstr(out,value):
