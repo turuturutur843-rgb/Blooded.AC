@@ -152,6 +152,9 @@ final class Launcher {
         });
     }
 
+    void moreInventions() {
+    }
+
     void refreshCatalogSounds() {
         start(() -> {
             note("Loading BlueStar sound catalog");
