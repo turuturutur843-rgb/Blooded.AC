@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - src/**
+      - server/**
       - assets/**
       - extern/**
       - CMakeLists.txt
