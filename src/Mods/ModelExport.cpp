@@ -12,6 +12,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -149,8 +150,9 @@ namespace BloodedVR::ModelExport {
                     jbyteArray chunk = env->NewByteArray(static_cast<jsize>(count));
                     if (ClearException(env) || !chunk) break;
                     env->SetByteArrayRegion(chunk, 0, static_cast<jsize>(count), reinterpret_cast<const jbyte*>(bytes.data() + offset));
-                    if (ClearException(env)) break;
+                    if (ClearException(env)) { env->DeleteLocalRef(chunk); break; }
                     env->CallVoidMethod(output, write, chunk);
+                    env->DeleteLocalRef(chunk);
                     if (ClearException(env)) break;
                     if (offset + count >= bytes.size()) success = true;
                 }
@@ -256,7 +258,7 @@ namespace BloodedVR::ModelExport {
                     try { color = getColor[material](); } catch (...) {}
                 }
                 materials.push_back({
-                    {"name", material ? material->GetName() : "Default"},
+                    {"name", "Material"},
                     {"pbrMetallicRoughness", {
                         {"baseColorFactor", {color.r, color.g, color.b, color.a}},
                         {"metallicFactor", 0.0f},
