@@ -83,8 +83,8 @@ namespace BloodedVR::MenuUsers {
             Labels::Draw(label, "Owner", middle + kUp * (size * 0.8f), size * 0.5f, {kGold[0], kGold[1], kGold[2]});
         }
 
-        float LabelSize(Vector3 head) {
-            return std::max(Vector3::Distance(player->Head()->GetPosition(), head) * 0.045f, 0.24f);
+        float LabelSize(Vector3) {
+            return 0.24f;
         }
 
         void DrawTheirs(Vector3 head) {
