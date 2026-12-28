@@ -313,6 +313,37 @@ def safe_display_name(value: object) -> str:
         return ""
     return "".join(ch for ch in value[:32] if ch.isalnum() or ch in " _.-'").strip()
 
+def load_display_name_store() -> dict[str, str]:
+    path = DATA / "display-names.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        str(account_id): safe_display_name(name)
+        for account_id, name in raw.items()
+        if isinstance(account_id, str) and safe_display_name(name)
+    }
+
+
+def remember_display_name(account_id: str, display_name: str) -> None:
+    name = safe_display_name(display_name)
+    if not account_id or not name:
+        return
+    names = load_display_name_store()
+    names[account_id] = name
+    path = DATA / "display-names.json"
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(
+        json.dumps(names, ensure_ascii=False, indent=2) + "\\n",
+        encoding="utf-8",
+    )
+    os.replace(temporary, path)
+    with connect_db() as db:
+        db.execute("UPDATE accounts SET display_name=? WHERE id=?", (name, account_id))
+
 
 def safe_code() -> str:
     with connect_db() as db:
@@ -436,8 +467,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         state["role"] = account_role(account_id)
                     display_name = safe_display_name(message.get("name"))
                     if display_name:
-                        with connect_db() as db:
-                            db.execute("UPDATE accounts SET display_name=? WHERE id=?", (display_name, account_id))
+                        remember_display_name(account_id, display_name)
                     state["hello"] = True
                     state["watch"] = bool(message.get("watch", True))
                     await ws.send_str(json.dumps({"t": "welcome", "online": connected_count(), "me": {"role": state["role"]}}, separators=(",", ":")))
@@ -571,11 +601,12 @@ async def staff_state(request: web.Request) -> web.Response:
         total_builds = db.execute("SELECT COUNT(*) AS n FROM builds").fetchone()["n"]
     online_by_account = {state.get("account_id"): state for ws, state in CONNECTIONS.items() if not ws.closed and state.get("account_id")}
     users = []
-    display_names = {row["id"]: row["display_name"] for row in account_rows if row["display_name"]}
+    saved_names = load_display_name_store()
     for row in account_rows:
         account_id = row["id"]
         live = online_by_account.get(account_id)
-        users.append({"id": account_id, "display_name": row["display_name"] or "Unknown player", "role": row["role"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
+        display_name = row["display_name"] or saved_names.get(account_id) or "Name not received yet"
+        users.append({"id": account_id, "display_name": display_name, "role": row["role"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
                       "created_at": row["created_at"], "last_seen": row["last_seen"], "online": bool(live),
                       "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0})
     return json_response({
