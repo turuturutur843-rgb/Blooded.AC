@@ -599,9 +599,12 @@ async def staff_state(request: web.Request) -> web.Response:
         audit_rows = db.execute("SELECT created_at,actor,action,target,detail FROM audit ORDER BY id DESC LIMIT 30").fetchall()
         total_accounts = db.execute("SELECT COUNT(*) AS n FROM accounts").fetchone()["n"]
         total_builds = db.execute("SELECT COUNT(*) AS n FROM builds").fetchone()["n"]
+        name_rows = db.execute("SELECT id,display_name FROM accounts").fetchall()
     online_by_account = {state.get("account_id"): state for ws, state in CONNECTIONS.items() if not ws.closed and state.get("account_id")}
     users = []
     saved_names = load_display_name_store()
+    display_names = dict(saved_names)
+    display_names.update({row["id"]: row["display_name"] for row in name_rows if row["display_name"]})
     for row in account_rows:
         account_id = row["id"]
         live = online_by_account.get(account_id)
