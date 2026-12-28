@@ -299,7 +299,6 @@ namespace BloodedVR {
         extern Setting& emoteHover;
         extern Setting& emoteHeight;
         extern Setting& showMenuUser;
-        extern Setting& menuOnline;
         extern Setting& inventionStashable;
         extern Setting& showMyCrown;
         extern Setting& botVoice;
