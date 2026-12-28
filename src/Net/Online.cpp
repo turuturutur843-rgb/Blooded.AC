@@ -391,6 +391,11 @@ namespace BloodedVR::Online {
         return members;
     }
 
+    int RoomCount() {
+        std::scoped_lock guard(lock);
+        return connected ? static_cast<int>(members.size()) : 0;
+    }
+
     void SaveBuild(const std::string& name, const std::string& data, Saved done) {
         Ask({{"t", "build_save"}, {"name", name}, {"data", data}}, [done = std::move(done)](const json& answer) {
             if (Worked(answer)) done(true, Text(Part(answer, "data"), "code"));
