@@ -148,6 +148,9 @@ namespace {
         const double inputEnd = Runtime::Now();
         if (!Playable(instance)) return;
         Game::player = instance;
+        NetPlayer* localPlayer = NetPlayer::Local();
+        Online::Tick(localPlayer ? Room::Code() : "", localPlayer ? static_cast<std::uint32_t>(localPlayer->PlayerID()) : 0,
+                     localPlayer ? localPlayer->DisplayName() : "");
         if (!configLoaded) {
             configLoaded = true;
             Runtime::CheckSupport();
