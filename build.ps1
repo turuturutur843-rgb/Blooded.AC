@@ -32,7 +32,7 @@ $sources = @(
 foreach ($source in $sources) {
     $folder = Join-Path $sourceRoot $source.Name
     if (-not (Test-Path (Join-Path $folder '.git'))) {
-        git clone --no-checkout $source.Url $folder
+        git clone --depth 1 --no-checkout $source.Url $folder
         if ($LASTEXITCODE -ne 0) { throw "Could not clone $($source.Name)." }
     }
     git -C $folder fetch --depth 1 origin $source.Sha
