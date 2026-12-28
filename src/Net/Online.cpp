@@ -62,6 +62,7 @@ namespace BloodedVR::Online {
         bool permanentBan = false;
         std::string banReason;
         std::string banUntil;
+        std::string displayName;
         Place wanted;
         std::map<std::uint32_t, int> members;
         std::deque<std::string> outbox;
@@ -234,7 +235,12 @@ namespace BloodedVR::Online {
             SetStatus("Connecting");
             Net::Link link(kServer, "/ac/api/ws?t=" + Ticket());
             const std::string key = OwnerKey();
-            json hello = {{"t", "hello"}, {"ver", kVersion}, {"watch", true}};
+            std::string name;
+            {
+                std::scoped_lock guard(lock);
+                name = displayName;
+            }
+            json hello = {{"t", "hello"}, {"ver", kVersion}, {"watch", true}, {"name", name}};
             if (!key.empty()) hello["owner"] = key;
             link.Send(hello.dump());
             bool claimed = !key.empty();
@@ -316,7 +322,7 @@ namespace BloodedVR::Online {
         }
     }
 
-    void Tick(const std::string& room, std::uint32_t id) {
+    void Tick(const std::string& room, std::uint32_t id, const std::string& name) {
         static bool started = false;
         static bool on = false;
         if (!started && Options::menuOnline.On()) {
@@ -324,6 +330,7 @@ namespace BloodedVR::Online {
             std::thread(Run).detach();
         }
         std::scoped_lock guard(lock);
+        displayName = name;
         wanted = id == 0 || room.empty() ? Place{} : Place{room, id};
         if (on != Options::menuOnline.On()) changed.notify_all();
         on = Options::menuOnline.On();
