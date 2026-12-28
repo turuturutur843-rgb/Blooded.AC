@@ -49,6 +49,7 @@ namespace {
 
     void (*oldUpdate)(Game::Player*, void*) = nullptr;
     bool configLoaded = false;
+    bool banCleared = false;
     int previousMenuStyle = -1;
     HandMenu::Buttons handButtons;
 
@@ -156,12 +157,18 @@ namespace {
             Runtime::Notify("Credits", "Menu by BloodedVR, mods by Rain.lol");
         }
         if (Online::Banned()) {
+            if (!banCleared) {
+                Runtime::DisableAll();
+                Runtime::Tick();
+                banCleared = true;
+            }
             if (previousMenuStyle < 0) previousMenuStyle = Options::menuStyle.Int();
             if (Options::menuStyle.Int() != 0) Options::menuStyle.Set(0.0f);
             if (newFrame) TickHandMenu();
             ReportCost(start, inputEnd, Runtime::Now(), newFrame);
             return;
         }
+        banCleared = false;
         if (previousMenuStyle >= 0) {
             Options::menuStyle.Set(static_cast<float>(previousMenuStyle));
             previousMenuStyle = -1;
