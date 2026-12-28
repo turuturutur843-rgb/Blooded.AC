@@ -326,6 +326,11 @@ namespace BloodedVR::Game {
         return method[this]();
     }
 
+    int NetPlayer::PlayerID() {
+        static BNM::Method<int> method = Type().GetMethod("get_playerID", 0);
+        return method.IsValid() ? method[this]() : 0;
+    }
+
     std::string NetPlayer::DisplayName() {
         static BNM::Method<BNM::Structures::Mono::String*> method = Type().GetMethod("get_displayName", 0);
         auto* text = method[this]();
