@@ -11,6 +11,6 @@ namespace BloodedVR::Labels {
     void Draw(std::uintptr_t key, const std::string& text, BNM::Structures::Unity::Vector3 position, float size, const std::array<float, 3>& colour);
     void DrawCrown(BNM::Structures::Unity::Vector3 position, float size, const std::array<float, 3>& colour);
     void DrawWrench(BNM::Structures::Unity::Vector3 position, float size, const std::array<float, 3>& colour);
-    void DrawDiamond(BNM::Structures::Unity::Vector3 position, float size, const std::array<float, 3>& colour);
+    void DrawDrop(BNM::Structures::Unity::Vector3 position, float size, const std::array<float, 3>& colour);
     void Tick();
 }

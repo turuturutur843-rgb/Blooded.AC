@@ -18,8 +18,11 @@ namespace BloodedVR::MenuUsers {
         constexpr std::uintptr_t kCrownLabel = 2;
         constexpr std::uintptr_t kMyCrownLabel = 3;
         constexpr std::uintptr_t kAdminLabel = 4;
+        constexpr std::uintptr_t kMenuUserLabel = 5;
         constexpr float kGold[] = {1.0f, 0.8f, 0.15f};
         constexpr float kAdminColour[] = {0.35f, 0.78f, 1.0f};
+        constexpr float kBlood[] = {0.86f, 0.06f, 0.12f};
+        constexpr float kMenuUserText[] = {1.0f, 0.55f, 0.58f};
 
         struct User {
             Ref<NetPlayer> player;
@@ -143,7 +146,11 @@ namespace BloodedVR::MenuUsers {
             else if (user.role == Online::kAdmin) DrawAdmin(position);
             else {
                 const float size = LabelSize(position);
-                Labels::DrawDiamond(position + kUp * 0.58f, size * 0.42f, {0.25f, 0.88f, 1.0f});
+                const float drop = size * 0.5f;
+                const Vector3 middle = position + kUp * (0.62f + drop * 0.5f);
+                Labels::DrawDrop(middle, drop, {kBlood[0], kBlood[1], kBlood[2]});
+                Labels::Draw(kMenuUserLabel, "Menu User", middle - kUp * (drop * 0.78f), size * 0.26f,
+                             {kMenuUserText[0], kMenuUserText[1], kMenuUserText[2]});
             }
         }
         if (Online::Role() == Online::kOwner || Online::Role() == Online::kAdmin) DrawMine();

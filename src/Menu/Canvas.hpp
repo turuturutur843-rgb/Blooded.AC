@@ -70,6 +70,7 @@ namespace BloodedVR::Canvas {
         void Arc(float x, float y, float inner, float outer, float from, float to, const Colour& colour, float step = 0.2618f);
         void Line(float fromX, float fromY, float toX, float toY, float width, const Colour& colour);
         void Shape(const std::vector<std::array<float, 2>>& points, const Colour& colour);
+        void Poly(const std::vector<std::array<float, 2>>& points, const Colour& colour);
 
         float Width(const std::string& text, float size) const;
         float Text(const Rect& area, const std::string& text, float size, const Colour& colour, Align align = Align::Centre, int lines = 1);
@@ -82,6 +83,7 @@ namespace BloodedVR::Canvas {
         void Tick(float x, float y, float size, const Colour& colour);
         void Cross(float x, float y, float size, const Colour& colour);
         void Crown(float x, float y, float size, const Colour& colour);
+        void Wrench(float x, float y, float size, const Colour& colour, float grow = 0.0f);
         void Erase(float x, float y, float size, const Colour& colour, const Colour& mark);
 
         void RadialGlow(float x, float y, float radius, const Colour& colour, int segments = 18) { RadialGlow(x, y, radius, colour, Rect{}, segments); }

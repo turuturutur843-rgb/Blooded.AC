@@ -391,15 +391,138 @@ namespace BloodedVR::Canvas {
         Line(x - reach, y + reach, x + reach, y - reach, size * 0.15f, colour);
     }
 
+    void Painter::Poly(const Points& points, const Colour& colour) {
+        const int count = static_cast<int>(points.size());
+        if (count < 3) return;
+        const int first = static_cast<int>(mesh.positions.size() / 3);
+        for (const auto& point : points) Put(point[0], point[1], colour);
+        const auto cross = [&](int a, int b, int c) {
+            return (points[b][0] - points[a][0]) * (points[c][1] - points[a][1]) - (points[b][1] - points[a][1]) * (points[c][0] - points[a][0]);
+        };
+        float area = 0.0f;
+        for (int i = 0; i < count; ++i) {
+            const auto& from = points[i];
+            const auto& to = points[(i + 1) % count];
+            area += from[0] * to[1] - to[0] * from[1];
+        }
+        const float turn = area >= 0.0f ? 1.0f : -1.0f;
+        std::vector<int> left(count);
+        for (int i = 0; i < count; ++i) left[i] = i;
+        while (left.size() > 3) {
+            bool clipped = false;
+            const int size = static_cast<int>(left.size());
+            for (int i = 0; i < size && !clipped; ++i) {
+                const int a = left[(i + size - 1) % size];
+                const int b = left[i];
+                const int c = left[(i + 1) % size];
+                if (cross(a, b, c) * turn <= 0.0f) continue;
+                bool empty = true;
+                for (const int other : left) {
+                    if (other == a || other == b || other == c) continue;
+                    if (cross(a, b, other) * turn >= 0.0f && cross(b, c, other) * turn >= 0.0f && cross(c, a, other) * turn >= 0.0f) {
+                        empty = false;
+                        break;
+                    }
+                }
+                if (!empty) continue;
+                mesh.triangles.insert(mesh.triangles.end(), {first + a, first + b, first + c});
+                left.erase(left.begin() + i);
+                clipped = true;
+            }
+            if (!clipped) break;
+        }
+        if (left.size() == 3) mesh.triangles.insert(mesh.triangles.end(), {first + left[0], first + left[1], first + left[2]});
+    }
+
     void Painter::Crown(float x, float y, float size, const Colour& colour) {
         const float side = down ? -1.0f : 1.0f;
-        const auto at = [&](float across, float up) { return std::array<float, 2>{x + across * size, y + up * size * side}; };
-        const Colour dark = Mix(colour, {0.0f, 0.0f, 0.0f, colour[3]}, 0.28f);
-        Shape({at(-0.42f, -0.34f), at(-0.5f, 0.26f), at(-0.12f, -0.12f), at(-0.12f, -0.34f)}, colour);
-        Shape({at(0.42f, -0.34f), at(0.5f, 0.26f), at(0.12f, -0.12f), at(0.12f, -0.34f)}, colour);
-        Shape({at(-0.26f, -0.34f), at(0.0f, 0.44f), at(0.26f, -0.34f)}, colour);
-        Shape({at(-0.42f, -0.46f), at(-0.42f, -0.3f), at(0.42f, -0.3f), at(0.42f, -0.46f)}, dark);
-        for (const auto& tip : {at(-0.5f, 0.28f), at(0.0f, 0.46f), at(0.5f, 0.28f)}) Disc(tip[0], tip[1], size * 0.07f, colour);
+        // drawn from a 1000 wide sketch: five spikes with round tips and a separate band underneath
+        const auto at = [&](float px, float py) { return std::array<float, 2>{x + (px - 500.0f) / 800.0f * size, y + (485.0f - py) / 800.0f * size * side}; };
+        Poly({at(235, 650), at(157, 437), at(245, 497), at(262, 505), at(278, 497), at(283, 485), at(285, 325),
+              at(395, 460), at(412, 470), at(430, 466), at(500, 275), at(570, 466), at(588, 470), at(605, 460),
+              at(715, 325), at(717, 485), at(722, 497), at(738, 505), at(755, 497), at(843, 437), at(765, 650),
+              at(500, 632)}, colour);
+        for (const auto& ball : {at(145, 411), at(277, 297), at(500, 248), at(722, 297), at(855, 411)}) Disc(ball[0], ball[1], size * 0.03f, colour);
+        Poly({at(240, 676), at(300, 668), at(500, 660), at(700, 668), at(760, 676), at(762, 705), at(752, 718),
+              at(700, 728), at(500, 738), at(300, 728), at(248, 718), at(240, 705)}, colour);
+    }
+
+    void Painter::Wrench(float x, float y, float size, const Colour& colour, float grow) {
+        const float side = down ? -1.0f : 1.0f;
+        constexpr float kLean = 0.70710678f;
+        const bool lit = grow <= 0.0f;
+        const float pad = grow;
+        // along runs from the box end up to the open jaw (up and to the right), across is sideways
+        const auto at = [&](float along, float across) {
+            const float rightward = (along - across) * kLean;
+            const float upward = (along + across) * kLean;
+            return std::array<float, 2>{x + rightward * size, y + upward * size * side};
+        };
+        const auto black = [&](const Colour& ink, float amount) { return Mix(ink, {0.0f, 0.0f, 0.0f, ink[3]}, amount); };
+        const auto white = [&](const Colour& ink, float amount) { return Mix(ink, {1.0f, 1.0f, 1.0f, ink[3]}, amount); };
+        constexpr float kRingAt = -0.39f;
+        constexpr float kRingSize = 0.17f;
+        constexpr float kHeadAt = 0.33f;
+        constexpr float kHeadSize = 0.25f;
+        constexpr float kHalf = 0.125f;
+        const float slot = std::max(0.095f - pad, 0.02f);
+        const float slotFloor = kHeadAt + 0.01f + pad;
+        const Colour steel{0.74f, 0.75f, 0.79f, colour[3]};
+        // head: a solid disc with a square slot cut in, made from three convex pieces
+        const auto solidHead = [&](float reach, float gap, float floorAt, const Colour& ink) {
+            const float wall = std::asin(std::min(gap / reach, 0.95f));
+            const float cut = std::acos(std::clamp((floorAt - kHeadAt) / reach, -0.95f, 0.95f));
+            const auto rim = [&](float angle) { return at(kHeadAt + std::cos(angle) * reach, std::sin(angle) * reach); };
+            Points back;
+            for (int i = 0; i <= 20; ++i) back.push_back(rim(cut + (kPi * 2.0f - cut * 2.0f) * static_cast<float>(i) / 20.0f));
+            Shape(back, ink);
+            for (const float way : {1.0f, -1.0f}) {
+                Points jaw{at(floorAt, way * gap)};
+                for (int i = 0; i <= 8; ++i) {
+                    const float angle = wall + (cut - wall) * static_cast<float>(i) / 8.0f;
+                    jaw.push_back(at(kHeadAt + std::cos(angle) * reach, way * std::sin(angle) * reach));
+                }
+                jaw.push_back(at(floorAt, way * std::sin(cut) * reach));
+                Shape(jaw, ink);
+            }
+        };
+        const auto ring = at(kRingAt, 0.0f);
+        if (!lit) {
+            // flat silhouette used as the outline behind the real icon
+            Shape({at(kRingAt, -(kHalf + pad)), at(kHeadAt, -(kHalf + pad)), at(kHeadAt, kHalf + pad), at(kRingAt, kHalf + pad)}, colour);
+            Disc(ring[0], ring[1], (kRingSize + pad) * size, colour);
+            solidHead(kHeadSize + pad, slot, slotFloor, colour);
+            return;
+        }
+        // wide handle with a darker lower edge and a raised panel down the middle
+        const Colour edge = black(colour, 0.3f);
+        const Colour panel = black(colour, 0.2f);
+        Shape({at(kRingAt, -kHalf), at(kHeadAt, -kHalf), at(kHeadAt, kHalf), at(kRingAt, kHalf)}, colour);
+        Shape({at(kRingAt, -kHalf), at(kHeadAt, -kHalf), at(kHeadAt, -kHalf * 0.75f), at(kRingAt, -kHalf * 0.75f)}, edge);
+        const auto panelFrom = at(-0.2f, 0.0f);
+        const auto panelTo = at(0.14f, 0.0f);
+        Line(panelFrom[0], panelFrom[1], panelTo[0], panelTo[1], size * 0.105f, black(colour, 0.36f));
+        Line(panelFrom[0], panelFrom[1], panelTo[0], panelTo[1], size * 0.08f, panel);
+        const auto shineFrom = at(-0.25f, kHalf * 0.8f);
+        const auto shineTo = at(0.2f, kHalf * 0.8f);
+        Line(shineFrom[0], shineFrom[1], shineTo[0], shineTo[1], size * 0.022f, white(colour, 0.8f));
+        // round box end with a hexagon hole
+        Disc(ring[0], ring[1], kRingSize * size, colour);
+        Arc(ring[0], ring[1], kRingSize * size * 0.72f, kRingSize * size, -2.35f, 0.3f, edge);
+        Points outer;
+        Points inner;
+        for (int i = 0; i < 6; ++i) {
+            const float angle = kPi / 6.0f + kPi / 3.0f * static_cast<float>(i);
+            outer.push_back({ring[0] + std::cos(angle) * size * 0.092f, ring[1] + std::sin(angle) * size * 0.092f * side});
+            inner.push_back({ring[0] + std::cos(angle) * size * 0.064f, ring[1] + std::sin(angle) * size * 0.064f * side});
+        }
+        Shape(outer, black(steel, 0.55f));
+        Shape(inner, white(steel, 0.75f));
+        // steel open-end head
+        solidHead(kHeadSize, slot, slotFloor, black(steel, 0.4f));
+        solidHead(kHeadSize - 0.04f, slot + 0.04f, slotFloor + 0.04f, steel);
+        const auto glint = at(kHeadAt, 0.0f);
+        Arc(glint[0], glint[1], (kHeadSize - 0.105f) * size, (kHeadSize - 0.08f) * size, kPi * 0.25f + 1.45f, kPi * 0.25f + 2.55f, white(steel, 0.8f), 0.15f);
     }
 
     void Painter::Erase(float x, float y, float size, const Colour& colour, const Colour& mark) {
