@@ -21,6 +21,7 @@ namespace BloodedVR::MenuUsers {
         constexpr std::uintptr_t kCrownLabel = 2;
         constexpr std::uintptr_t kMyCrownLabel = 3;
         constexpr float kGold[] = {1.0f, 0.8f, 0.15f};
+        constexpr float kAdminColour[] = {0.35f, 0.78f, 1.0f};
 
         struct User {
             Ref<NetPlayer> player;
@@ -107,16 +108,34 @@ namespace BloodedVR::MenuUsers {
             Labels::Draw(label, "Owner", middle + kUp * (size * 0.8f), size * 0.5f, {kGold[0], kGold[1], kGold[2]});
         }
 
+        float LabelSize(Vector3 head) {
+            return std::max(Vector3::Distance(player->Head()->GetPosition(), head) * 0.045f, 0.24f);
+        }
+
         void DrawTheirs(Vector3 head) {
-            const float size = std::max(Vector3::Distance(player->Head()->GetPosition(), head) * 0.045f, 0.24f);
+            const float size = LabelSize(head);
             DrawOwner(kCrownLabel, head + kUp * (0.42f + size * 0.5f), size);
+        }
+
+        void DrawAdmin(Vector3 head) {
+            const float size = LabelSize(head);
+            const Vector3 middle = head + kUp * (0.42f + size * 0.5f);
+            Labels::DrawWrench(middle, size * 0.78f, {kAdminColour[0], kAdminColour[1], kAdminColour[2]});
+            Labels::Draw(4, "Admin", middle + kUp * (size * 0.72f), size * 0.5f,
+                         {kAdminColour[0], kAdminColour[1], kAdminColour[2]});
         }
 
         void DrawMine() {
             constexpr float kAbove = 0.52f;
             constexpr float kSize = 0.12f;
             ::Transform* head = player->Head();
-            DrawOwner(kMyCrownLabel, head->GetPosition() + kUp * kAbove, kSize);
+            const Vector3 middle = head->GetPosition() + kUp * kAbove;
+            if (Online::Role() == Online::kOwner) DrawOwner(kMyCrownLabel, middle, kSize);
+            else if (Online::Role() == Online::kAdmin) {
+                Labels::DrawWrench(middle, kSize * 0.9f, {kAdminColour[0], kAdminColour[1], kAdminColour[2]});
+                Labels::Draw(5, "Admin", middle + kUp * (kSize * 0.72f), kSize * 0.5f,
+                             {kAdminColour[0], kAdminColour[1], kAdminColour[2]});
+            }
         }
 
         void DrawMarkers() {
@@ -160,10 +179,13 @@ namespace BloodedVR::MenuUsers {
     }
 
     void Tick() {
-        const auto owner = std::find_if(users.begin(), users.end(), [](const User& user) { return user.role == Online::kOwner; });
-        ::Transform* head = owner != users.end() ? HeadOf(*owner) : nullptr;
-        if (head) DrawTheirs(head->GetPosition());
-        if (Online::Role() == Online::kOwner) DrawMine();
+        for (const User& user : users) {
+            ::Transform* head = HeadOf(user);
+            if (!head) continue;
+            if (user.role == Online::kOwner) DrawTheirs(head->GetPosition());
+            else if (user.role == Online::kAdmin) DrawAdmin(head->GetPosition());
+        }
+        if (Online::Role() == Online::kOwner || Online::Role() == Online::kAdmin) DrawMine();
     }
 
     int Role(NetPlayer* other) {
