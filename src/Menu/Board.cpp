@@ -1275,7 +1275,19 @@ namespace BloodedVR::HandMenu {
             paint.originY = kHeight * 0.5f;
             paint.down = true;
             paint.alpha = 1.0f;
+
             paint.Box({0.0f, 0.0f, kWidth, kHeight}, 0.0f, kBlack);
+
+            const float pulse = Animated() ? 0.5f + 0.5f * Wave(0.65) : 0.7f;
+            const Colour danger = Canvas::Mix(look.accent, {1.0f, 0.035f, 0.08f, 1.0f}, 0.62f);
+            const Rect card{22.0f, 28.0f, kWidth - 44.0f, kHeight - 56.0f};
+
+            paint.Glow(card, 13.0f, 5.0f, Canvas::Fade(danger, 0.12f + 0.08f * pulse), 4);
+            paint.Gradient(card, 13.0f, Canvas::Mix(look.panel, {0.12f, 0.015f, 0.025f, 1.0f}, 0.35f),
+                Canvas::Mix(look.back, kBlack, 0.4f));
+            paint.Frame(card, 13.0f, 1.1f, Canvas::Fade(danger, 0.62f + 0.22f * pulse));
+            paint.GradientH({card.x + 1.5f, card.y + 1.5f, card.w - 3.0f, 3.0f}, 1.5f,
+                Canvas::Fade(danger, 0.95f), Canvas::Fade(danger, 0.08f));
 
             const std::string reason = Online::BanReason().empty() ? "No reason provided" : Online::BanReason();
             std::string time;
@@ -1287,13 +1299,36 @@ namespace BloodedVR::HandMenu {
                 const int hours = (total / 3600) % 24;
                 const int minutes = (total / 60) % 60;
                 const int seconds = total % 60;
-                time = std::to_string(days) + " Days " + std::to_string(hours) + " Hours "
-                    + std::to_string(minutes) + " Mins " + std::to_string(seconds) + "s";
+                time = std::to_string(days) + "d  " + std::to_string(hours) + "h  "
+                    + std::to_string(minutes) + "m  " + std::to_string(seconds) + "s";
             }
 
-            paint.Text({8.0f, 58.0f, kWidth - 16.0f, 30.0f}, "YOU ARE BANNED FROM USING BLOODED.AC", 13.0f, kWhite, Align::Centre);
-            paint.Text({8.0f, 105.0f, kWidth - 16.0f, 30.0f}, "REASON: " + reason, 10.5f, kWhite, Align::Centre, 2);
-            paint.Text({8.0f, 157.0f, kWidth - 16.0f, 30.0f}, "TIME: " + time, 10.5f, kWhite, Align::Centre, 2);
+            paint.Text({card.x + 14.0f, card.y + 15.0f, card.w - 28.0f, 10.0f},
+                "BLOODED.AC  /  ACCESS RESTRICTED", 7.4f, Canvas::Fade(danger, 0.95f), Align::Centre);
+            paint.Text({card.x + 12.0f, card.y + 34.0f, card.w - 24.0f, 27.0f},
+                "YOU ARE BANNED", 19.0f, kWhite, Align::Centre);
+            paint.Text({card.x + 12.0f, card.y + 59.0f, card.w - 24.0f, 13.0f},
+                "FROM USING BLOODED.AC", 9.0f, Canvas::Fade(kWhite, 0.76f), Align::Centre);
+            paint.GradientH({card.x + 28.0f, card.y + 81.0f, card.w - 56.0f, 0.8f}, 0.4f,
+                Canvas::Fade(danger, 0.0f), Canvas::Fade(danger, 0.7f));
+
+            const Rect reasonBox{card.x + 14.0f, card.y + 91.0f, card.w - 28.0f, 30.0f};
+            paint.Box(reasonBox, 6.0f, Canvas::Fade(kBlack, 0.35f));
+            paint.Text({reasonBox.x + 7.0f, reasonBox.y + 3.0f, reasonBox.w - 14.0f, 8.0f},
+                "REASON", 6.8f, Canvas::Fade(danger, 1.0f), Align::Left);
+            paint.Text({reasonBox.x + 7.0f, reasonBox.y + 12.0f, reasonBox.w - 14.0f, 15.0f},
+                reason, 8.3f, kWhite, Align::Left, 2);
+
+            const Rect timeBox{card.x + 14.0f, card.y + 127.0f, card.w - 28.0f, 27.0f};
+            paint.Box(timeBox, 6.0f, Canvas::Fade(kBlack, 0.42f));
+            paint.Text({timeBox.x + 7.0f, timeBox.y + 3.0f, 48.0f, 8.0f},
+                "TIME LEFT", 6.8f, Canvas::Fade(danger, 1.0f), Align::Left);
+            paint.Text({timeBox.x + 58.0f, timeBox.y + 2.0f, timeBox.w - 65.0f, 20.0f},
+                time, 10.0f, kWhite, Align::Right);
+
+            paint.Text({card.x + 10.0f, card.y + 160.0f, card.w - 20.0f, 9.0f},
+                "PRESS MENU TO HIDE  •  YOUR BAN REMAINS ACTIVE", 6.1f,
+                Canvas::Fade(look.text, 0.55f), Align::Centre);
         }
 
         void PaintBoard(float base) {
