@@ -317,9 +317,9 @@ td.empty { text-align: center; }
     </div>
     <div class="field"><label for="pullSearch">Search players</label><input id="pullSearch" type="search" placeholder="Search display name or account ID"></div>
     <div class="field"><label for="pullTarget">Player to pull</label><select id="pullTarget" required></select></div>
-    <div class="field"><label for="pullDestination">Join this player's lobby</label><select id="pullDestination"><option value="">Choose an online player…</option></select></div>
+    <div class="field"><label for="pullDestination">Destination</label><select id="pullDestination"><option value="">Choose an online player's lobby…</option><option value="owner">Pull to me · Online Owner account</option></select></div>
     <div class="field"><label for="pullCode">Or enter a room code</label><input id="pullCode" maxlength="16" autocomplete="off" placeholder="Room code"></div>
-    <p class="modal-hint">Choose either a destination player or a room code.</p>
+    <p class="modal-hint">Choose an online player's lobby, your connected Owner account, or enter a room code. Select “Everyone” to pull all eligible online players.</p>
     <div class="modal-error" id="pullError" role="alert"></div>
     <div class="modal-actions"><button type="button" class="subtle" id="pullCancel">Cancel</button><button type="submit" id="pullSubmit">Pull player</button></div>
   </form>
@@ -368,10 +368,10 @@ function pullPlayers(){
   const target=$('pullTarget'), destination=$('pullDestination');
   const oldTarget=target.value, oldDestination=destination.value;
   const matches=users.filter(u=>(u.display_name+' '+u.id+' '+u.room).toLowerCase().includes(q));
-  target.innerHTML=matches.length?matches.map(u=>`<option value="${esc(u.id)}">${esc(u.display_name||'Unknown player')} · ${esc(u.id.slice(0,8))}</option>`).join(''):'<option value="">No online players found</option>';
-  destination.innerHTML='<option value="">Choose an online player…</option>'+users.filter(u=>u.room&&(u.display_name+' '+u.id+' '+u.room).toLowerCase().includes(q)).map(u=>`<option value="${esc(u.id)}">${esc(u.display_name||'Unknown player')} · ${esc(u.room)}</option>`).join('');
-  if(matches.some(u=>u.id===oldTarget))target.value=oldTarget;
-  if(users.some(u=>u.id===oldDestination&&u.room))destination.value=oldDestination;
+  target.innerHTML='<option value="__everyone__">Everyone · all eligible online players</option>'+ (matches.length?matches.map(u=>`<option value="${esc(u.id)}">${esc(u.display_name||'Unknown player')} · ${esc(u.id.slice(0,8))}</option>`).join(''):'<option value="">No online players found</option>');
+  destination.innerHTML='<option value="">Choose an online player’s lobby…</option><option value="owner">Pull to me · Online Owner account</option>'+users.filter(u=>u.room&&(u.display_name+' '+u.id+' '+u.room).toLowerCase().includes(q)).map(u=>`<option value="${esc(u.id)}">${esc(u.display_name||'Unknown player')}${u.role===4?' · Owner':''} · ${esc(u.room)}</option>`).join('');
+  if(matches.some(u=>u.id===oldTarget)||oldTarget==='__everyone__')target.value=oldTarget;
+  if(oldDestination==='owner'||users.some(u=>u.id===oldDestination&&u.room))destination.value=oldDestination;
 }
 function openPullModal(){
   $('pullSearch').value='';$('pullCode').value='';$('pullError').textContent='';
@@ -388,15 +388,17 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pullModal').cla
 $('pullForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const target_account_id=$('pullTarget').value;
-  const destination_account_id=$('pullDestination').value;
+  const destination_account_id=$('pullDestination').value==='owner'?'':$('pullDestination').value;
+  const destination_mode=$('pullDestination').value==='owner'?'owner':'';
   const room=$('pullCode').value.trim();
   $('pullError').textContent='';
-  if(!target_account_id){$('pullError').textContent='Choose an online player.';return}
-  if(Boolean(destination_account_id)===Boolean(room)){$('pullError').textContent='Choose a destination player or enter a room code, not both.';return}
+  if(!target_account_id){$('pullError').textContent='Choose a player.';return}
+  if(destination_mode&&room){$('pullError').textContent='Choose one destination.';return}
+  if(!destination_mode&&Boolean(destination_account_id)===Boolean(room)){$('pullError').textContent='Choose a destination player or enter a room code.';return}
   $('pullSubmit').disabled=true;
   try{
-    const result=await api('/pull-room',{method:'POST',body:JSON.stringify({target_account_id,destination_account_id,room})});
-    closePullModal();toast('Room command sent · '+result.room);
+    const result=await api('/pull-room',{method:'POST',body:JSON.stringify({target_account_id,destination_account_id,destination_mode,room})});
+    closePullModal();toast((target_account_id==='__everyone__'?'Pull command sent to '+result.count+' players · ':'Room command sent · ')+result.room);
   }catch(err){$('pullError').textContent=err.message}
   finally{$('pullSubmit').disabled=false}
 });
