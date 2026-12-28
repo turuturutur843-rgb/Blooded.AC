@@ -113,12 +113,10 @@ namespace BloodedVR::MenuUsers {
         }
 
         void DrawMine() {
-            constexpr float kAhead = 0.75f;
-            constexpr float kAbove = 0.42f;
-            constexpr float kSize = 0.1f;
+            constexpr float kAbove = 0.52f;
+            constexpr float kSize = 0.12f;
             ::Transform* head = player->Head();
-            const Vector3 ahead = Vector3::Cross(Flat(head->GetRight()), kUp);
-            DrawOwner(kMyCrownLabel, head->GetPosition() + ahead * kAhead + kUp * kAbove, kSize);
+            DrawOwner(kMyCrownLabel, head->GetPosition() + kUp * kAbove, kSize);
         }
 
         void DrawMarkers() {
@@ -165,7 +163,7 @@ namespace BloodedVR::MenuUsers {
         const auto owner = std::find_if(users.begin(), users.end(), [](const User& user) { return user.role == Online::kOwner; });
         ::Transform* head = owner != users.end() ? HeadOf(*owner) : nullptr;
         if (head) DrawTheirs(head->GetPosition());
-        if (Online::Role() == Online::kOwner && Options::showMyCrown.On()) DrawMine();
+        if (Online::Role() == Online::kOwner) DrawMine();
     }
 
     int Role(NetPlayer* other) {
