@@ -369,9 +369,10 @@ function pullPlayers(){
   const oldTarget=target.value, oldDestination=destination.value;
   const matches=users.filter(u=>(u.display_name+' '+u.id+' '+u.room).toLowerCase().includes(q));
   target.innerHTML='<option value="__everyone__">Everyone · all eligible online players</option>'+ (matches.length?matches.map(u=>`<option value="${esc(u.id)}">${esc(u.display_name||'Unknown player')} · ${esc(u.id.slice(0,8))}</option>`).join(''):'<option value="">No online players found</option>');
-  destination.innerHTML='<option value="">Choose an online player’s lobby…</option><option value="owner">Pull to me · Online Owner account</option>'+users.filter(u=>u.room&&(u.display_name+' '+u.id+' '+u.room).toLowerCase().includes(q)).map(u=>`<option value="${esc(u.id)}">${esc(u.display_name||'Unknown player')}${u.role===4?' · Owner':''} · ${esc(u.room)}</option>`).join('');
+  const owners=users.filter(u=>u.room&&u.role===4);
+  destination.innerHTML='<option value="">Choose an online player’s lobby…</option>'+owners.map(u=>`<option value="owner:${esc(u.id)}">Pull to me · ${esc(u.display_name||'Owner')} · ${esc(u.room)}</option>`).join('')+users.filter(u=>u.room&&(u.display_name+' '+u.id+' '+u.room).toLowerCase().includes(q)).map(u=>`<option value="${esc(u.id)}">${esc(u.display_name||'Unknown player')}${u.role===4?' · Owner':''} · ${esc(u.room)}</option>`).join('');
   if(matches.some(u=>u.id===oldTarget)||oldTarget==='__everyone__')target.value=oldTarget;
-  if(oldDestination==='owner'||users.some(u=>u.id===oldDestination&&u.room))destination.value=oldDestination;
+  if(oldDestination.startsWith('owner:')&&owners.some(u=>'owner:'+u.id===oldDestination)||users.some(u=>u.id===oldDestination&&u.room))destination.value=oldDestination;
 }
 function openPullModal(){
   $('pullSearch').value='';$('pullCode').value='';$('pullError').textContent='';
@@ -388,8 +389,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pullModal').cla
 $('pullForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const target_account_id=$('pullTarget').value;
-  const destination_account_id=$('pullDestination').value==='owner'?'':$('pullDestination').value;
-  const destination_mode=$('pullDestination').value==='owner'?'owner':'';
+  const destinationValue=$('pullDestination').value;
+  const destination_mode=destinationValue.startsWith('owner:')?'owner':'';
+  const destination_account_id=destination_mode?destinationValue.slice(6):destinationValue;
   const room=$('pullCode').value.trim();
   $('pullError').textContent='';
   if(!target_account_id){$('pullError').textContent='Choose a player.';return}
