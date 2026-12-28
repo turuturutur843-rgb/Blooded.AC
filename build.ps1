@@ -46,9 +46,13 @@ if (-not (Test-Path (Join-Path $fortnite 'Resources\fn'))) { throw 'Fortnite Emo
 $generator = Join-Path $PSScriptRoot 'tools\build_emotes.py'
 $soundsZip = Join-Path $PSScriptRoot 'Emote-Sounds.zip'
 if (Get-Command py -ErrorAction SilentlyContinue) {
-    & py -3 $generator --source $colossal --output (Join-Path $PSScriptRoot 'assets\emotes.pack') --sounds (Join-Path $PSScriptRoot 'Emote-Sounds') --sound-zip $soundsZip
+    & py -3 -m pip install --disable-pip-version-check UnityPy
+    if ($LASTEXITCODE -ne 0) { throw 'UnityPy could not be installed.' }
+    & py -3 $generator --source $colossal --fortnite (Join-Path $fortnite 'Resources\fn') --output (Join-Path $PSScriptRoot 'assets\emotes.pack') --sounds (Join-Path $PSScriptRoot 'Emote-Sounds') --sound-zip $soundsZip
 } elseif (Get-Command python -ErrorAction SilentlyContinue) {
-    & python $generator --source $colossal --output (Join-Path $PSScriptRoot 'assets\emotes.pack') --sounds (Join-Path $PSScriptRoot 'Emote-Sounds') --sound-zip $soundsZip
+    & python -m pip install --disable-pip-version-check UnityPy
+    if ($LASTEXITCODE -ne 0) { throw 'UnityPy could not be installed.' }
+    & python $generator --source $colossal --fortnite (Join-Path $fortnite 'Resources\fn') --output (Join-Path $PSScriptRoot 'assets\emotes.pack') --sounds (Join-Path $PSScriptRoot 'Emote-Sounds') --sound-zip $soundsZip
 } else {
     throw 'Python 3 is required to build the emote pack.'
 }
