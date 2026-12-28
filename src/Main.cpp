@@ -164,6 +164,9 @@ namespace {
             }
             if (previousMenuStyle < 0) previousMenuStyle = Options::menuStyle.Int();
             if (Options::menuStyle.Int() != 0) Options::menuStyle.Set(0.0f);
+            MenuState::panelAllowed = false;
+            MenuState::boardOpen = true;
+            MenuState::hudWanted = false;
             if (newFrame) TickHandMenu();
             ReportCost(start, inputEnd, Runtime::Now(), newFrame);
             return;
