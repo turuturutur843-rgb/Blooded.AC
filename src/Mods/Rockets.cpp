@@ -1,4 +1,5 @@
 #include "Rockets.hpp"
+#include "Monsters.hpp"
 #include "Scene.hpp"
 
 #include <cmath>
@@ -34,6 +35,9 @@ namespace BloodedVR::Rockets {
     bool Living(::Component* monster) {
         static BNM::Method<int> health = MobType().GetMethod("get_n_health", 0);
         static BNM::Method<bool> dying = MobType().GetMethod("get_isDying", 0);
+        static BNM::Method<bool> dead = Monsters::NewerType().GetMethod("get_isDead", 0);
+        if (!Monsters::Ready(monster)) return false;
+        if (Monsters::Newer(monster)) return dead.IsValid() && !dead[monster]();
         return health[monster]() > 0 && !dying[monster]();
     }
 
