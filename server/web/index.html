@@ -5,34 +5,287 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blooded.AC Staff</title>
 <style>
-:root{color-scheme:dark;--bg:#090d14;--panel:#111925;--panel2:#172231;--line:#253448;--text:#e9f1fb;--muted:#91a2b8;--accent:#70a7ff;--danger:#ff7777;--good:#67d6a0}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 20% 0%,#14243a 0,transparent 34%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-button,input,textarea,select{font:inherit}button{border:1px solid #355078;background:#1a3557;color:#eaf3ff;border-radius:9px;padding:9px 13px;cursor:pointer}button:hover{background:#234875}button.subtle{background:#1b2635;border-color:#34465d}button.danger{background:#4b2229;border-color:#86404a}button:disabled{opacity:.5;cursor:not-allowed}
-input,textarea,select{width:100%;padding:10px 12px;color:var(--text);background:#0b131e;border:1px solid var(--line);border-radius:9px;outline:none}input:focus,textarea:focus,select:focus{border-color:var(--accent)}textarea{min-height:84px;resize:vertical}
-.wrap{max-width:1400px;margin:0 auto;padding:24px}.top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:22px}.brand{display:flex;align-items:center;gap:13px}.mark{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#7bb2ff,#3159a1);display:grid;place-items:center;color:#07111d;font-weight:900;font-size:19px}.brand h1{font-size:20px;margin:0}.brand p{margin:1px 0 0;color:var(--muted);font-size:13px}.hidden{display:none!important}.login{max-width:420px;margin:12vh auto 0;background:var(--panel);border:1px solid var(--line);padding:26px;border-radius:16px;box-shadow:0 20px 70px #0008}.login h2{margin:0 0 5px}.muted{color:var(--muted)}.field{display:grid;gap:6px;margin:14px 0}.field label{font-size:13px;color:var(--muted)}.error{color:#ff9797;min-height:22px;font-size:13px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:0 0 18px}.stat,.card{background:linear-gradient(180deg,var(--panel),#0f1722);border:1px solid var(--line);border-radius:14px}.stat{padding:16px}.stat strong{font-size:27px;display:block;letter-spacing:-.7px}.stat span{font-size:12px;color:var(--muted)}.layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(320px,.8fr);gap:14px;align-items:start}.card{padding:16px;margin-bottom:14px}.cardhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:13px}.cardhead h2{font-size:16px;margin:0}.pill{font-size:11px;padding:3px 8px;border-radius:30px;background:#1d2b3d;color:#aac0dc;border:1px solid #31445e}.pill.online{color:var(--good);border-color:#285a49;background:#112c24}.pill.admin{color:#a7c7ff}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:620px}th,td{text-align:left;border-bottom:1px solid #223143;padding:10px 8px;font-size:13px;vertical-align:middle}th{color:var(--muted);font-weight:600}td small{display:block;color:var(--muted)}.actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{padding:6px 9px;font-size:12px}.formrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}.notice{border:1px solid #4d4229;background:#2c2415;color:#f8df9f;padding:12px;border-radius:10px;margin:0 0 15px;font-size:13px}.statusline{color:var(--muted);font-size:12px}.buildrow{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid #223143;padding:9px 0}.buildrow:last-child{border:0}.code{font-family:ui-monospace,Consolas,monospace;color:#b8d2ff}.toast{position:fixed;right:20px;bottom:20px;background:#1b2b40;border:1px solid #3c5a80;border-radius:10px;padding:12px 16px;max-width:360px;box-shadow:0 10px 40px #0008}.empty{padding:22px;color:var(--muted);text-align:center}
-@media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}.layout{grid-template-columns:1fr}.wrap{padding:15px}}@media(max-width:480px){.grid{gap:8px}.stat{padding:12px}.stat strong{font-size:22px}.top{align-items:flex-start}.formrow{grid-template-columns:1fr}}
+/* Staff panel in the Blooded.AC in-game menu style ("Blooded Red" theme, Palette::Build).
+   "u" is one in-game menu unit, so spacing, radii and rims keep the menu's proportions. */
+:root {
+    --u: 1.6px;
+    --back: #090205;
+    --panel: #1b0509;
+    --row: #2b161a;
+    --accent: #ff1f38;
+    --on-accent: #fafaff;
+    --text: #fff0f5;
+    --dim: #988c90;
+    --alert: #ff7184;
+    --tint: #ff1f38;
+    --hot: color-mix(in srgb, var(--accent), var(--tint) 40%);
+    --card-off: #22090d;
+    --card-off: color-mix(in srgb, color-mix(in srgb, color-mix(in srgb, var(--panel), var(--row)), var(--tint) 7%), color-mix(in srgb, var(--panel), black 30%));
+    --card-on: #7f101c;
+    --card-on: color-mix(in srgb, var(--hot), black 50%);
+    --font: Roboto, "Segoe UI", system-ui, -apple-system, sans-serif;
+    color-scheme: dark;
+}
+@media (max-width: 760px) { :root { --u: 1.32px; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: #050102; color: var(--text); font: 400 calc(var(--u) * 8.8)/1.35 var(--font); -webkit-tap-highlight-color: transparent; }
+button, input, textarea, select { font: inherit; color: inherit; }
+.hidden { display: none !important; }
+svg.i { width: 100%; height: 100%; display: block; fill: currentColor; stroke: none; }
+.muted { color: var(--dim); }
+.code { font-family: ui-monospace, Consolas, monospace; font-size: calc(var(--u) * 7.8); color: color-mix(in srgb, var(--hot) 55%, var(--text)); }
+
+/* ---------- board ---------- */
+.board {
+    position: relative; isolation: isolate; overflow: hidden;
+    max-width: calc(var(--u) * 760); height: 100%; margin: 0 auto;
+    display: flex; flex-direction: column;
+    background: var(--back);
+}
+@media (min-width: 900px) { body { padding: 14px; } .board { height: 100%; border-radius: calc(var(--u) * 16); } .frame { border-radius: calc(var(--u) * 16); } }
+.board > canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
+.frame { position: absolute; inset: 0; z-index: 20; border: calc(var(--u) * 1.3) solid rgba(255, 31, 56, .45); border: calc(var(--u) * 1.3) solid color-mix(in srgb, var(--tint) 45%, transparent); pointer-events: none; }
+
+/* ---------- top bar ---------- */
+.top { flex: none; display: flex; align-items: center; gap: calc(var(--u) * 6); min-height: calc(var(--u) * 40); padding: calc(var(--u) * 9) calc(var(--u) * 10) calc(var(--u) * 9); }
+.brand { display: flex; align-items: center; gap: calc(var(--u) * 7); min-width: 0; }
+.logo { position: relative; flex: none; width: calc(var(--u) * 11); height: calc(var(--u) * 16.3); margin: 0 calc(var(--u) * 2.5) 0 calc(var(--u) * 2.5); color: var(--accent); }
+.logo .shine { position: absolute; left: calc(var(--u) * 2.4); top: calc(var(--u) * 6.3); width: calc(var(--u) * 3.2); height: calc(var(--u) * 4.8); color: #fff; opacity: .45; }
+.brand h1 { margin: 0; font: 400 calc(var(--u) * 11)/calc(var(--u) * 20) var(--font); white-space: nowrap; }
+.brand p { margin: 0; font-size: calc(var(--u) * 7.4); color: var(--dim); white-space: nowrap; }
+.spacer { flex: 1; }
+.right { display: flex; align-items: center; gap: calc(var(--u) * 6); flex-wrap: wrap; justify-content: flex-end; }
+.chip, .pill {
+    display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--u) * 4);
+    height: calc(var(--u) * 16); min-height: 0; min-width: 0; padding: 0 calc(var(--u) * 8); border-radius: calc(var(--u) * 8); border: 0;
+    background: rgba(0, 0, 0, .38);
+    box-shadow: inset 0 0 0 calc(var(--u) * .9) rgba(255, 31, 56, .2);
+    box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--accent) 20%, transparent);
+    font-size: calc(var(--u) * 7.4); line-height: 1; color: var(--dim); white-space: nowrap;
+}
+.pill.online, .chip.lit { background: color-mix(in srgb, rgba(0, 0, 0, .4), var(--tint) 50%); box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--tint) 70%, transparent); color: var(--text); }
+.pill.online::before, .chip.lit::before { content: ""; width: calc(var(--u) * 4); height: calc(var(--u) * 4); border-radius: 50%; background: #fff; }
+.pill.admin { color: var(--text); box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--tint) 45%, transparent); }
+.pill.banned { color: var(--alert); box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--alert) 45%, transparent); }
+.power { width: calc(var(--u) * 22); height: calc(var(--u) * 22); padding: calc(var(--u) * 4.5); border-radius: calc(var(--u) * 11); }
+
+/* ---------- buttons ---------- */
+button {
+    cursor: pointer; border: 0; min-height: calc(var(--u) * 22); padding: 0 calc(var(--u) * 12); border-radius: calc(var(--u) * 11);
+    background: var(--card-on); color: var(--on-accent);
+    box-shadow: inset 0 0 0 calc(var(--u) * .9) rgba(255, 255, 255, .5);
+    font-size: calc(var(--u) * 8.4); line-height: 1; white-space: nowrap;
+    transition: transform .12s, background .18s, box-shadow .18s;
+}
+button:hover:not(:disabled) { background: color-mix(in srgb, var(--card-on), white 8%); }
+button:active:not(:disabled) { transform: scale(.95); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.subtle {
+    background: rgba(0, 0, 0, .38); color: var(--text);
+    box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--accent) 22%, transparent);
+}
+button.subtle:hover:not(:disabled) { background: color-mix(in srgb, rgba(0, 0, 0, .38), var(--accent) 22%); box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--accent) 65%, transparent); }
+button.danger {
+    background: rgba(0, 0, 0, .38); color: var(--alert);
+    box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--alert) 45%, transparent);
+}
+button.danger:hover:not(:disabled) { background: color-mix(in srgb, rgba(0, 0, 0, .38), var(--alert) 22%); }
+.actions { display: flex; gap: calc(var(--u) * 6); flex-wrap: wrap; align-items: center; }
+.actions button { min-height: calc(var(--u) * 16); padding: 0 calc(var(--u) * 8); border-radius: calc(var(--u) * 8); font-size: calc(var(--u) * 7.4); }
+:focus-visible { outline: calc(var(--u) * 1.2) solid var(--text); outline-offset: calc(var(--u) * 1); }
+
+/* ---------- tab strip ---------- */
+.strip {
+    flex: none; position: relative; margin: 0 calc(var(--u) * 10); height: calc(var(--u) * 34); border-radius: calc(var(--u) * 12); background: rgba(0, 0, 0, .3);
+    box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--accent) 12%, transparent);
+    display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 2.8);
+}
+.tab {
+    --fill: color-mix(in srgb, var(--panel), var(--tint) 14%);
+    --hole: var(--fill);
+    position: relative; min-height: 0; width: calc(var(--u) * 19); height: calc(var(--u) * 19); border-radius: calc(var(--u) * 5.7); padding: calc(var(--u) * 3.2);
+    color: color-mix(in srgb, var(--text) 75%, var(--dim));
+    background: color-mix(in srgb, color-mix(in srgb, var(--fill), white 6%), color-mix(in srgb, var(--fill), black 20%));
+    box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--accent) 22%, transparent);
+    transition: width .18s, height .18s, border-radius .18s, transform .18s, background .18s, color .18s, box-shadow .18s;
+}
+.tab:hover:not(:disabled) { color: var(--text); transform: translateY(calc(var(--u) * -1.6)) scale(1.06); background: color-mix(in srgb, color-mix(in srgb, var(--fill), white 6%), color-mix(in srgb, var(--fill), black 20%)); box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--accent) 72%, transparent); }
+.tab.active, .tab.active:hover {
+    --fill: color-mix(in srgb, var(--tint), black 50%);
+    --hole: var(--fill);
+    width: calc(var(--u) * 29); height: calc(var(--u) * 29); border-radius: calc(var(--u) * 8.7); padding: calc(var(--u) * 5); transform: translateY(calc(var(--u) * -1.5)); color: var(--on-accent);
+    background: color-mix(in srgb, color-mix(in srgb, var(--fill), white 6%), color-mix(in srgb, var(--fill), black 5%));
+    box-shadow: none;
+}
+.tab em { position: absolute; left: 50%; top: calc(100% + calc(var(--u) * 3.2)); transform: translateX(-50%); font: normal 400 calc(var(--u) * 6.8)/calc(var(--u) * 8) var(--font); white-space: nowrap; color: var(--text); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 3; }
+.tab.active em { opacity: .9; }
+.tab:hover:not(.active) em { opacity: 1; padding: calc(var(--u) * 1) calc(var(--u) * 5); background: rgba(0, 0, 0, .7); border-radius: calc(var(--u) * 5); }
+.rule { flex: none; position: relative; margin: calc(var(--u) * 1) calc(var(--u) * 14) 0; height: calc(var(--u) * .8); overflow: hidden; pointer-events: none; }
+.rule::before { content: ""; position: absolute; top: 0; height: 100%; width: calc(var(--u) * 43); left: calc(var(--u) * -20); background: linear-gradient(90deg, transparent, var(--tint), transparent); opacity: 0; animation: sweep 5.5s cubic-bezier(.2, .6, .2, 1) infinite; }
+@keyframes sweep { 0% { transform: translateX(0); opacity: .75; } 22% { transform: translateX(calc(var(--u) * 700)); opacity: .1; } 23%, 100% { transform: translateX(calc(var(--u) * 700)); opacity: 0; } }
+
+/* ---------- pages ---------- */
+.pane { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: calc(var(--u) * 14) calc(var(--u) * 10) calc(var(--u) * 12); scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent) 35%, transparent) transparent; }
+.page > .head { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: calc(var(--u) * 8); margin: 0 0 calc(var(--u) * 9); min-height: calc(var(--u) * 32); }
+.head h2 { position: relative; display: inline-block; margin: 0; font: 500 calc(var(--u) * 16.5)/calc(var(--u) * 19) var(--font); white-space: nowrap; }
+.head h2::after { content: ""; position: absolute; left: 0; top: calc(var(--u) * 20); height: calc(var(--u) * 1.6); width: min(100%, calc(var(--u) * 40)); border-radius: calc(var(--u) * .8); background: linear-gradient(90deg, var(--tint), transparent); }
+.head p { margin: calc(var(--u) * 4) 0 0; font-size: calc(var(--u) * 7.2); line-height: calc(var(--u) * 9); color: var(--dim); }
+.head .tools { display: flex; gap: calc(var(--u) * 6); align-items: center; padding-top: calc(var(--u) * 2); }
+.statusline { font-size: calc(var(--u) * 7.2); color: var(--dim); }
+.head .statusline { display: inline-flex; align-items: center; height: calc(var(--u) * 16); padding: 0 calc(var(--u) * 8); border-radius: calc(var(--u) * 8); background: rgba(0, 0, 0, .38); box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--accent) 20%, transparent); white-space: nowrap; }
+
+/* cards: the same fill, rim and radius as a grid card in the menu */
+.card {
+    position: relative; margin: 0 0 calc(var(--u) * 8); padding: calc(var(--u) * 10);
+    border-radius: calc(var(--u) * 8); background: var(--card-off);
+    box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--hot) 20%, transparent);
+}
+.card .cardhead { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 8); margin: 0 0 calc(var(--u) * 8); }
+.card .cardhead h2 { margin: 0; font-size: calc(var(--u) * 8.8); font-weight: 500; }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(var(--u) * 6); margin: 0 0 calc(var(--u) * 8); }
+.stat {
+    position: relative; min-height: calc(var(--u) * 35); padding: calc(var(--u) * 7) calc(var(--u) * 8) calc(var(--u) * 6) calc(var(--u) * 35); border-radius: calc(var(--u) * 8); background: var(--card-off);
+    box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--hot) 20%, transparent);
+}
+.stat::before { content: ""; position: absolute; left: calc(var(--u) * 6); top: calc(var(--u) * 6.5); width: calc(var(--u) * 22); height: calc(var(--u) * 22); border-radius: calc(var(--u) * 7); background: color-mix(in srgb, rgba(0, 0, 0, .34), var(--hot) 10%); }
+.stat::after { content: ""; position: absolute; left: calc(var(--u) * 14.5); top: calc(var(--u) * 15); width: calc(var(--u) * 5); height: calc(var(--u) * 5); border-radius: 50%; background: var(--hot); }
+.stat strong { display: block; font-size: calc(var(--u) * 13); font-weight: 500; line-height: calc(var(--u) * 14); letter-spacing: 0; }
+.stat span { display: block; font-size: calc(var(--u) * 6.6); line-height: calc(var(--u) * 8); color: var(--dim); }
+.layout2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * 8); align-items: start; }
+.layout2 .card { margin: 0; }
+
+.pane[data-current="players"] .notice, .pane[data-current="builds"] .notice, .pane[data-current="activity"] .notice { display: none; }
+.notice { margin: 0 0 calc(var(--u) * 8); padding: calc(var(--u) * 7) calc(var(--u) * 10); border-radius: calc(var(--u) * 8); background: color-mix(in srgb, rgba(0, 0, 0, .4), var(--tint) 30%); box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--tint) 55%, transparent); font-size: calc(var(--u) * 7.6); line-height: calc(var(--u) * 10); }
+
+/* fields: the search pill of the top bar */
+.field { display: grid; gap: calc(var(--u) * 4); margin: 0 0 calc(var(--u) * 8); }
+.field label { font-size: calc(var(--u) * 7.2); color: var(--dim); }
+input, textarea, select {
+    width: 100%; border: 0; outline: 0; color: var(--text);
+    background: rgba(0, 0, 0, .4);
+    box-shadow: inset 0 0 0 calc(var(--u) * .9) rgba(255, 31, 56, .24);
+    box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--accent) 24%, transparent);
+    transition: box-shadow .18s;
+}
+input { height: calc(var(--u) * 22); padding: 0 calc(var(--u) * 11); border-radius: calc(var(--u) * 11); font-size: calc(var(--u) * 7.8); }
+textarea { min-height: calc(var(--u) * 52); padding: calc(var(--u) * 7) calc(var(--u) * 10); border-radius: calc(var(--u) * 8); resize: vertical; font-size: calc(var(--u) * 7.8); line-height: 1.4; }
+select { width: auto; min-width: calc(var(--u) * 54); height: calc(var(--u) * 16); padding: 0 calc(var(--u) * 6); border-radius: calc(var(--u) * 8); font-size: calc(var(--u) * 7.4); }
+select option { background: var(--panel); color: var(--text); }
+input:focus, textarea:focus, select:focus { box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--accent) 85%, transparent); }
+input::placeholder, textarea::placeholder { color: var(--dim); opacity: 1; }
+input[readonly] { color: var(--dim); }
+.error { min-height: calc(var(--u) * 12); margin: 0 0 calc(var(--u) * 6); font-size: calc(var(--u) * 7.4); color: var(--alert); }
+.field + .error { margin-top: calc(var(--u) * -2); }
+
+/* tables read like a list of menu rows */
+.tablewrap { overflow-x: auto; margin: 0 calc(var(--u) * -2); scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent) 35%, transparent) transparent; }
+table { width: 100%; border-collapse: separate; border-spacing: 0 calc(var(--u) * 4); min-width: calc(var(--u) * 540); }
+th { padding: 0 calc(var(--u) * 8) calc(var(--u) * 2); text-align: left; font-size: calc(var(--u) * 6.8); font-weight: 400; color: var(--dim); }
+td { padding: calc(var(--u) * 6) calc(var(--u) * 8); font-size: calc(var(--u) * 7.8); vertical-align: middle; background: color-mix(in srgb, var(--card-off) 70%, black); }
+td:first-child { border-radius: calc(var(--u) * 8) 0 0 calc(var(--u) * 8); }
+td:last-child { border-radius: 0 calc(var(--u) * 8) calc(var(--u) * 8) 0; }
+tr:hover td { background: color-mix(in srgb, var(--card-off), var(--hot) 8%); }
+td small { display: block; margin-top: calc(var(--u) * 1); font-size: calc(var(--u) * 6.6); color: var(--dim); }
+td.empty { text-align: center; }
+.empty { padding: calc(var(--u) * 14); text-align: center; color: var(--dim); font-size: calc(var(--u) * 8); }
+.buildrow { display: flex; justify-content: space-between; align-items: center; gap: calc(var(--u) * 8); margin: 0 0 calc(var(--u) * 4); padding: calc(var(--u) * 6) calc(var(--u) * 8) calc(var(--u) * 6) calc(var(--u) * 10); border-radius: calc(var(--u) * 8); background: color-mix(in srgb, var(--card-off) 70%, black); }
+.buildrow:last-child { margin-bottom: 0; }
+.buildrow strong { font-weight: 400; font-size: calc(var(--u) * 8.4); }
+.buildrow small { display: block; font-size: calc(var(--u) * 6.8); margin-top: calc(var(--u) * 1); }
+
+.toast { position: fixed; right: 16px; bottom: 16px; z-index: 40; max-width: min(360px, calc(100vw - 32px)); padding: calc(var(--u) * 7) calc(var(--u) * 12); border-radius: calc(var(--u) * 8); background: rgba(0, 0, 0, .78); box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--tint) 55%, transparent); font-size: calc(var(--u) * 8); }
+
+/* ---------- sign in ---------- */
+.login { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: calc(var(--u) * 12); overflow: auto; }
+.loginbox { width: min(100%, calc(var(--u) * 250)); padding: calc(var(--u) * 14); border-radius: calc(var(--u) * 12); background: rgba(0, 0, 0, .34); box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--accent) 22%, transparent); }
+.loginbox .brand { margin-bottom: calc(var(--u) * 14); }
+.loginbox h2 { position: relative; display: inline-block; margin: 0 0 calc(var(--u) * 3); font: 500 calc(var(--u) * 16.5)/calc(var(--u) * 19) var(--font); }
+.loginbox h2::after { content: ""; position: absolute; left: 0; top: calc(var(--u) * 20); height: calc(var(--u) * 1.6); width: min(100%, calc(var(--u) * 40)); border-radius: calc(var(--u) * .8); background: linear-gradient(90deg, var(--tint), transparent); }
+.loginbox > p { margin: calc(var(--u) * 8) 0 calc(var(--u) * 8); font-size: calc(var(--u) * 7.2); color: var(--dim); }
+.loginbox button[type="submit"], .loginbox form > button { width: 100%; min-height: calc(var(--u) * 26); border-radius: calc(var(--u) * 8); }
+
+@media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .layout2 { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .brand p { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<section id="login" class="login">
-  <div class="brand"><div class="mark">B</div><div><h1>Blooded.AC</h1><p>Staff control panel</p></div></div>
-  <h2 style="margin-top:24px">Sign in</h2><p class="muted">Use your server staff credentials.</p>
-  <form id="loginForm"><div class="field"><label for="username">Username</label><input id="username" autocomplete="username" required></div><div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div><div class="error" id="loginError"></div><button style="width:100%">Open dashboard</button></form>
-</section>
-<main id="app" class="wrap hidden">
-  <header class="top"><div class="brand"><div class="mark">B</div><div><h1>Blooded.AC</h1><p>Server staff control panel</p></div></div><div class="actions"><span class="pill online" id="connection">Connected</span><button class="subtle" id="refresh">Refresh</button><button class="subtle" id="logout">Sign out</button></div></header>
-  <div id="ownerNotice" class="notice hidden"></div>
-  <section class="grid"><div class="stat"><strong id="online">0</strong><span>Online connections</span></div><div class="stat"><strong id="accounts">0</strong><span>Registered accounts</span></div><div class="stat"><strong id="buildCount">0</strong><span>Shared builds</span></div><div class="stat"><strong id="buildNumber">1</strong><span>Current release build</span></div></section>
-  <div class="layout"><section>
-    <div class="card"><div class="cardhead"><h2>Player accounts</h2><span class="statusline" id="userCount"></span></div><div class="field" style="margin-top:0"><input id="search" placeholder="Filter by account ID or room"></div><div class="tablewrap"><table><thead><tr><th>Account / room</th><th>Status</th><th>Role</th><th>Actions</th></tr></thead><tbody id="users"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody></table></div></div>
-    <div class="card"><div class="cardhead"><h2>Shared inventions / builds</h2><span class="statusline">Goop build codes</span></div><div id="builds"><div class="empty">No shared builds</div></div></div>
-    <div class="card"><div class="cardhead"><h2>Recent staff activity</h2></div><div class="tablewrap"><table><thead><tr><th>Time</th><th>Staff / actor</th><th>Action</th><th>Target</th><th>Details</th></tr></thead><tbody id="audit"></tbody></table></div></div>
-  </section><aside>
-    <div class="card"><div class="cardhead"><h2>Server controls</h2></div><form id="buildForm"><div class="field"><label for="buildInput">Current build number</label><input id="buildInput" type="number" min="1" step="1" required></div><button>Publish build number</button></form><p class="statusline">Connected clients receive the update notice immediately.</p></div>
-    <div class="card"><div class="cardhead"><h2>Global announcement</h2></div><form id="announceForm"><div class="field"><label for="announcementTitle">Title</label><input id="announcementTitle" maxlength="48" value="Blooded.AC Staff"></div><div class="field"><label for="announcementMessage">Message</label><textarea id="announcementMessage" maxlength="500" required placeholder="Message shown to every connected player…"></textarea></div><button>Broadcast to online users</button></form></div>
-    <div class="card"><div class="cardhead"><h2>Owner claim</h2><span class="pill" id="ownerStatus">Checking</span></div><p class="muted" style="font-size:13px">The first account that claims this one-time key becomes the server owner. Put the key in <span class="code">files/Blooded.AC/owner.txt</span> on the headset, then connect once.</p><div class="field"><input id="ownerKey" readonly value="Owner key already claimed"></div><button class="subtle" id="copyOwner">Copy owner key</button></div>
-  </aside></div>
-</main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+        <path id="drop" d="M54,17 C45,31 29,47 29,64 C29,79 40,90 54,90 C68,90 79,79 79,64 C79,47 63,31 54,17 Z"/>
+        <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="18.5" cy="12" r="2.5"/></symbol>
+        <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0z"/></symbol>
+        <symbol id="i-cube" viewBox="0 0 24 24"><polygon points="21.4,17.4 12,22.8 2.6,17.4 2.6,6.6 12,1.2 21.4,6.6"/><path fill="none" stroke-linecap="round" d="M12 12 L12 22.8 M12 12 L2.6 6.6 M12 12 L21.4 6.6" style="stroke:var(--hole,#000);stroke-width:1.6"/></symbol>
+        <symbol id="i-chevrons" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" d="M5.5 10.5 12 4.5l6.5 6M5.5 19 12 13l6.5 6" style="stroke-width:2.8"/></symbol>
+        <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" style="stroke-width:2.2"/><ellipse cx="12" cy="12" rx="4" ry="9" fill="none" stroke="currentColor" style="stroke-width:1.8"/><path d="M3 12h18" fill="none" stroke="currentColor" style="stroke-width:1.8"/></symbol>
+        <symbol id="i-power" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" d="M12 3.5v8M7 6.6a7.8 7.8 0 1 0 10 0" style="stroke-width:2.4"/></symbol>
+    </defs>
+</svg>
+
+<div class="board" id="board">
+    <canvas id="vig" aria-hidden="true"></canvas>
+    <canvas id="sky" aria-hidden="true"></canvas>
+
+    <section id="login" class="login">
+        <div class="loginbox">
+            <div class="brand"><div class="logo"><svg class="i" viewBox="27 15 54 77" aria-hidden="true"><use href="#drop" fill="currentColor"/></svg><svg class="shine i" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0C3.6 2 0 4.4 0 6.8 0 8.6 2 10 5 10S10 8.6 10 6.8C10 4.4 6.4 2 5 0Z" fill="currentColor"/></svg></div><div><h1>Blooded.AC</h1><p>Staff control panel</p></div></div>
+            <h2>Sign in</h2><p>Use your server staff credentials.</p>
+            <form id="loginForm"><div class="field"><label for="username">Username</label><input id="username" autocomplete="username" required></div><div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div><div class="error" id="loginError"></div><button>Open dashboard</button></form>
+        </div>
+    </section>
+
+    <main id="app" class="hidden" style="display:contents">
+        <header class="top">
+            <div class="brand"><div class="logo"><svg class="i" viewBox="27 15 54 77" aria-hidden="true"><use href="#drop" fill="currentColor"/></svg><svg class="shine i" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0C3.6 2 0 4.4 0 6.8 0 8.6 2 10 5 10S10 8.6 10 6.8C10 4.4 6.4 2 5 0Z" fill="currentColor"/></svg></div><div><h1>Blooded.AC</h1><p>Server staff control panel</p></div></div>
+            <div class="spacer"></div>
+            <div class="right"><span class="pill online" id="connection">Connected</span><button class="subtle chip" id="refresh">Refresh</button><button class="subtle power" id="logout" title="Sign out" aria-label="Sign out"><svg class="i"><use href="#i-power"/></svg></button></div>
+        </header>
+
+        <nav class="strip" aria-label="Staff pages">
+            <button class="tab active" data-tab="overview" aria-label="Overview"><svg class="i"><use href="#i-dots"/></svg><em>Overview</em></button>
+            <button class="tab" data-tab="players" aria-label="Players"><svg class="i"><use href="#i-person"/></svg><em>Players</em></button>
+            <button class="tab" data-tab="builds" aria-label="Builds"><svg class="i"><use href="#i-cube"/></svg><em>Builds</em></button>
+            <button class="tab" data-tab="activity" aria-label="Activity"><svg class="i"><use href="#i-chevrons"/></svg><em>Activity</em></button>
+            <button class="tab" data-tab="server" aria-label="Server"><svg class="i"><use href="#i-globe"/></svg><em>Server</em></button>
+        </nav>
+        <div class="rule"></div>
+
+        <div class="pane">
+            <div id="ownerNotice" class="notice hidden"></div>
+
+            <section class="page" data-page="overview">
+                <div class="head"><div><h2>Overview</h2><p>How the server is doing</p></div></div>
+                <div class="grid"><div class="stat"><strong id="online">0</strong><span>Online connections</span></div><div class="stat"><strong id="accounts">0</strong><span>Registered accounts</span></div><div class="stat"><strong id="buildCount">0</strong><span>Shared builds</span></div><div class="stat"><strong id="buildNumber">1</strong><span>Current release build</span></div></div>
+            </section>
+
+            <section class="page hidden" data-page="players">
+                <div class="head"><div><h2>Players</h2><p>Accounts, roles and bans</p></div><div class="tools"><span class="statusline" id="userCount"></span></div></div>
+                <div class="card"><div class="field" style="margin-top:0"><input id="search" placeholder="Filter by account ID or room"></div><div class="tablewrap"><table><thead><tr><th>Account / room</th><th>Status</th><th>Role</th><th>Actions</th></tr></thead><tbody id="users"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody></table></div></div>
+            </section>
+
+            <section class="page hidden" data-page="builds">
+                <div class="head"><div><h2>Builds</h2><p>Shared inventions and Goop build codes</p></div></div>
+                <div class="card"><div id="builds"><div class="empty">No shared builds</div></div></div>
+            </section>
+
+            <section class="page hidden" data-page="activity">
+                <div class="head"><div><h2>Activity</h2><p>Recent staff actions</p></div></div>
+                <div class="card"><div class="tablewrap"><table><thead><tr><th>Time</th><th>Staff / actor</th><th>Action</th><th>Target</th><th>Details</th></tr></thead><tbody id="audit"></tbody></table></div></div>
+            </section>
+
+            <section class="page hidden" data-page="server">
+                <div class="head"><div><h2>Server</h2><p>Releases, announcements and the owner key</p></div></div>
+                <div class="layout2">
+                    <div class="card"><div class="cardhead"><h2>Server controls</h2></div><form id="buildForm"><div class="field"><label for="buildInput">Current build number</label><input id="buildInput" type="number" min="1" step="1" required></div><button>Publish build number</button></form><p class="statusline" style="margin:8u 0 0">Connected clients receive the update notice immediately.</p></div>
+                    <div class="card"><div class="cardhead"><h2>Owner claim</h2><span class="pill" id="ownerStatus">Checking</span></div><p class="muted" style="font-size:7.4u;margin:0 0 8u">The first account that claims this one-time key becomes the server owner. Put the key in <span class="code">files/Blooded.AC/owner.txt</span> on the headset, then connect once.</p><div class="field"><input id="ownerKey" readonly value="Owner key already claimed"></div><button class="subtle" id="copyOwner">Copy owner key</button></div>
+                    <div class="card" style="grid-column:1/-1"><div class="cardhead"><h2>Global announcement</h2></div><form id="announceForm"><div class="field"><label for="announcementTitle">Title</label><input id="announcementTitle" maxlength="48" value="Blooded.AC Staff"></div><div class="field"><label for="announcementMessage">Message</label><textarea id="announcementMessage" maxlength="500" required placeholder="Message shown to every connected player…"></textarea></div><button>Broadcast to online users</button></form></div>
+                </div>
+            </section>
+        </div>
+    </main>
+    <div class="frame"></div>
+</div>
 <div id="toast" class="toast hidden"></div>
 <script>
 let csrf = '';
@@ -54,11 +307,11 @@ async function boot(){try{const me=await api('/me');csrf=me.csrf;showApp();await
 function roleName(role){return role===4?'Owner':role===3?'Admin':'Menu'}
 function esc(text){return String(text??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function renderUsers(){const query=$('search').value.toLowerCase();const users=(state?.users||[]).filter(u=>(u.id+' '+u.room).toLowerCase().includes(query));$('userCount').textContent=users.length+' shown';if(!users.length){$('users').innerHTML='<tr><td colspan="4" class="empty">No matching accounts</td></tr>';return}
- $('users').innerHTML=users.map(u=>`<tr><td><span class="code">${esc(u.id)}</span><small>${u.room?'Room '+esc(u.room)+' · player '+esc(u.game_id):'Last seen '+esc(u.last_seen||'never')}</small></td><td><span class="pill ${u.online?'online':''}">${u.banned?'Banned':u.online?'Online':'Offline'}</span></td><td><select data-role="${esc(u.id)}" ${u.role===4?'disabled':''}><option value="0" ${u.role===0?'selected':''}>Menu</option><option value="3" ${u.role===3?'selected':''}>Admin</option><option value="4" ${u.role===4?'selected':''}>Owner</option></select></td><td><div class="actions">${u.banned?`<button class="subtle" data-action="unban" data-id="${esc(u.id)}">Unban</button>`:`<button class="danger" data-action="ban" data-id="${esc(u.id)}" ${u.role===4?'disabled':''}>Ban</button>`}</div></td></tr>`).join('');
+ $('users').innerHTML=users.map(u=>`<tr><td><span class="code">${esc(u.id)}</span><small>${u.room?'Room '+esc(u.room)+' · player '+esc(u.game_id):'Last seen '+esc(u.last_seen||'never')}</small></td><td><span class="pill ${u.banned?'banned':u.online?'online':''}">${u.banned?'Banned':u.online?'Online':'Offline'}</span></td><td><select data-role="${esc(u.id)}" ${u.role===4?'disabled':''}><option value="0" ${u.role===0?'selected':''}>Menu</option><option value="3" ${u.role===3?'selected':''}>Admin</option><option value="4" ${u.role===4?'selected':''}>Owner</option></select></td><td><div class="actions">${u.banned?`<button class="subtle" data-action="unban" data-id="${esc(u.id)}">Unban</button>`:`<button class="danger" data-action="ban" data-id="${esc(u.id)}" ${u.role===4?'disabled':''}>Ban</button>`}</div></td></tr>`).join('');
 }
 function renderBuilds(){const items=state?.builds||[];$('builds').innerHTML=items.length?items.map(b=>`<div class="buildrow"><div><strong>${esc(b.name)}</strong><small class="code">${esc(b.code)} · ${esc(b.owner_id)}</small></div><button class="danger" data-action="delete-build" data-code="${esc(b.code)}">Delete</button></div>`).join(''):'<div class="empty">No shared builds yet</div>'}
 function renderAudit(){const items=state?.audit||[];$('audit').innerHTML=items.length?items.map(a=>`<tr><td>${esc(a.created_at)}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td><td>${esc(a.target)}</td><td>${esc(a.detail)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">No activity yet</td></tr>'}
-async function refresh(){state=await api('/state');$('online').textContent=state.online;$('accounts').textContent=state.accounts;$('buildCount').textContent=state.build_count;$('buildNumber').textContent=state.build;$('buildInput').value=state.build;$('connection').textContent='Live · '+state.online;$('ownerStatus').textContent=state.owner_claim_available?'Available':'Claimed';$('ownerKey').value=state.owner_claim_available?state.owner_claim_key:'Owner key already claimed';$('copyOwner').disabled=!state.owner_claim_available; if(state.owner_claim_available){$('ownerNotice').textContent='First-start setup: save the one-time owner claim key shown below. It grants the first claiming account Owner role.';$('ownerNotice').classList.remove('hidden')}else{$('ownerNotice').classList.add('hidden')}renderUsers();renderBuilds();renderAudit()}
+async function refresh(){state=await api('/state');$('online').textContent=state.online;$('accounts').textContent=state.accounts;$('buildCount').textContent=state.build_count;$('buildNumber').textContent=state.build;$('buildInput').value=state.build;$('connection').textContent='Live · '+state.online;$('ownerStatus').textContent=state.owner_claim_available?'Available':'Claimed';$('ownerKey').value=state.owner_claim_available?state.owner_claim_key:'Owner key already claimed';$('copyOwner').disabled=!state.owner_claim_available; if(state.owner_claim_available){$('ownerNotice').textContent='First-start setup: save the one-time owner claim key shown on the Server page. It grants the first claiming account Owner role.';$('ownerNotice').classList.remove('hidden')}else{$('ownerNotice').classList.add('hidden')}renderUsers();renderBuilds();renderAudit()}
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').textContent='';try{const data=await api('/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value})});csrf=data.csrf;showApp();await refresh()}catch(err){$('loginError').textContent=err.message}});
 $('refresh').addEventListener('click',()=>refresh().catch(e=>toast(e.message)));
 $('logout').addEventListener('click',async()=>{try{await api('/logout',{method:'POST',body:'{}'})}catch(e){}showLogin()});
@@ -68,7 +321,78 @@ document.body.addEventListener('click',async e=>{const b=e.target.closest('butto
 $('buildForm').addEventListener('submit',async e=>{e.preventDefault();try{await api('/build',{method:'POST',body:JSON.stringify({build:Number($('buildInput').value)})});toast('Build number published');await refresh()}catch(err){toast(err.message)}});
 $('announceForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await api('/announcement',{method:'POST',body:JSON.stringify({title:$('announcementTitle').value,message:$('announcementMessage').value})});toast('Announcement sent to '+r.online+' online users');$('announcementMessage').value=''}catch(err){toast(err.message)}});
 $('copyOwner').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('ownerKey').value);toast('Owner claim key copied')}catch(e){$('ownerKey').select();toast('Select and copy the key')}});
-boot();setInterval(()=>{if(! $('app').classList.contains('hidden'))refresh().catch(()=>{})},15000);
+
+/* ---------- menu-style page tabs ---------- */
+const TABS = ['overview', 'players', 'builds', 'activity', 'server'];
+function showTab(name){
+  if(!TABS.includes(name)) name='overview';
+  for(const tab of document.querySelectorAll('[data-tab]')) tab.classList.toggle('active',tab.dataset.tab===name);
+  for(const page of document.querySelectorAll('[data-page]')) page.classList.toggle('hidden',page.dataset.page!==name);
+  document.querySelector('.pane').scrollTop=0;document.querySelector('.pane').dataset.current=name;
+  setTint(TABS.indexOf(name));
+  try{history.replaceState(null,'','#'+name)}catch(e){}
+}
+for(const tab of document.querySelectorAll('[data-tab]')) tab.addEventListener('click',()=>showTab(tab.dataset.tab));
+
+/* ---------- board background: same vignette + constellation sky as the in-game shell ---------- */
+const board=$('board'), vig=$('vig'), sky=$('sky');
+const vctx=vig.getContext('2d'), sctx=sky.getContext('2d');
+const BACK=[9,2,5], ACCENT=[1.0,.12,.22];
+const SHIFTS=[0,-.018,.012,-.034,.02,-.05,.03,-.024,.008,-.042,.024,-.012,-.058,.016,-.03,.004];
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+function hsv(h,s,v){h=((h%1)+1)%1*6;const k=n=>{const x=(n+h)%6;return v-v*s*Math.max(0,Math.min(x,4-x,1))};return [k(5),k(3),k(1)]}
+function tintFor(index){const hi=Math.max(...ACCENT),lo=Math.min(...ACCENT),span=hi-lo;let hue=(ACCENT[1]-ACCENT[2])/span;hue=((hue+6)%6)/6;return hsv(hue+SHIFTS[index%16],Math.min(span/hi,1),hi*.95)}
+let tint=tintFor(0), tintWant=tint, px=1, boardW=392, boardH=248;
+function setTint(index){tintWant=tintFor(index)}
+function roundRect(ctx,x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function paintVignette(){
+  const centre=mix(BACK,tint.map(v=>v*255),.3), rings=56;
+  vctx.setTransform(1,0,0,1,0,0);vctx.clearRect(0,0,vig.width,vig.height);
+  const radius=parseFloat(getComputedStyle(board).borderTopLeftRadius)||0;
+  for(let i=rings;i>=0;--i){
+    const s=i/rings, c=mix(centre,BACK,Math.pow(s,1.4)).map(Math.round);
+    vctx.fillStyle=`rgb(${c[0]},${c[1]},${c[2]})`;
+    roundRect(vctx,vig.width*(1-s)/2,vig.height*(1-s)/2,vig.width*s,vig.height*s,radius*(vig.width/board.clientWidth)*s);
+    vctx.fill();
+  }
+}
+function applyTint(){document.documentElement.style.setProperty('--tint',`rgb(${tint.map(v=>Math.round(v*255)).join(',')})`)}
+function resize(){
+  const rect=board.getBoundingClientRect(), ratio=Math.min(devicePixelRatio||1,2);
+  const unit=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u'))||1.6;
+  boardW=rect.width/unit; boardH=rect.height/unit; px=rect.width*ratio/boardW;
+  for(const canvas of [vig,sky]){canvas.width=Math.max(1,Math.round(rect.width*ratio));canvas.height=Math.max(1,Math.round(rect.height*ratio))}
+  paintVignette();
+}
+const seed=(i,salt)=>{const v=Math.sin(i*12.9898+salt*78.233)*43758.5453;return v-Math.floor(v)};
+function star(ctx,x,y,r){ctx.beginPath();for(let i=0;i<10;++i){const a=-Math.PI/2+Math.PI/5*i,d=i%2?r*.45:r;ctx[i?'lineTo':'moveTo'](x+Math.cos(a)*d,y+Math.sin(a)*d)}ctx.closePath();ctx.fill()}
+function paintSky(seconds){
+  const stars=Math.min(70,Math.max(24,Math.round(24*boardW*boardH/(392*248)))), reach=62, drift=12, margin=drift+4;
+  sctx.setTransform(1,0,0,1,0,0);sctx.clearRect(0,0,sky.width,sky.height);sctx.setTransform(px,0,0,px,0,0);
+  const t=seconds%600, at=[];
+  for(let i=0;i<stars;++i) at.push([margin+seed(i,11)*(boardW-margin*2)+drift*Math.sin(t*(.12+.3*seed(i,15))+seed(i,13)*6.28),margin+seed(i,12)*(boardH-margin*2)+drift*Math.cos(t*(.12+.3*seed(i,16))+seed(i,14)*6.28)]);
+  const ink=mix(tint.map(v=>v*255),[255,255,255],.45).map(Math.round), drawn=new Set();
+  sctx.lineWidth=.45;
+  for(let i=0;i<stars;++i){
+    const best=[-1,-1], near=[reach,reach];
+    for(let j=0;j<stars;++j){if(j===i)continue;const d=Math.hypot(at[i][0]-at[j][0],at[i][1]-at[j][1]);if(d<near[0]){near[1]=near[0];best[1]=best[0];near[0]=d;best[0]=j}else if(d<near[1]){near[1]=d;best[1]=j}}
+    for(let k=0;k<2;++k){if(best[k]<0)continue;const key=Math.min(i,best[k])*1000+Math.max(i,best[k]);if(drawn.has(key))continue;drawn.add(key);sctx.strokeStyle=`rgba(${ink[0]},${ink[1]},${ink[2]},${.55*(1-near[k]/reach)})`;sctx.beginPath();sctx.moveTo(at[i][0],at[i][1]);sctx.lineTo(at[best[k]][0],at[best[k]][1]);sctx.stroke()}
+  }
+  for(let i=0;i<stars;++i){const twinkle=.8+.2*Math.sin(t*(.5+seed(i,17))+seed(i,18)*6.28);sctx.fillStyle=`rgba(${ink[0]},${ink[1]},${ink[2]},${twinkle})`;star(sctx,at[i][0],at[i][1],1.1+1.7*seed(i,19))}
+}
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let before=0;
+function tick(now){
+  const delta=Math.min((now-before)/1000,.05);before=now;
+  const gap=tintWant.reduce((sum,v,i)=>sum+Math.abs(v-tint[i]),0);
+  if(gap>.002){tint=mix(tint,tintWant,still?1:1-Math.exp(-4.5*delta));applyTint();paintVignette()}
+  paintSky(now/1000);
+  if(!still) requestAnimationFrame(tick);
+}
+new ResizeObserver(()=>{resize();paintSky(performance.now()/1000)}).observe(board);
+resize();applyTint();showTab(location.hash.slice(1));requestAnimationFrame(tick);
+
+boot();setInterval(()=>{if(!$('app').classList.contains('hidden'))refresh().catch(()=>{})},15000);
 </script>
 </body>
 </html>
