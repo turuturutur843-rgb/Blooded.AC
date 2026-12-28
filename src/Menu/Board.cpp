@@ -262,6 +262,8 @@ namespace BloodedVR::HandMenu {
 
         std::string Version() {
             if (Online::Outdated()) return "Update!";
+            const int room = Online::RoomCount();
+            if (room > 0) return std::to_string(room) + (room == 1 ? " in code" : " in code");
             const int online = Online::Count();
             return online > 0 ? std::to_string(online) + " online" : kVersion;
         }
