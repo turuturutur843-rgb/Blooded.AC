@@ -1276,19 +1276,24 @@ namespace BloodedVR::HandMenu {
             paint.down = true;
             paint.alpha = 1.0f;
             paint.Box({0.0f, 0.0f, kWidth, kHeight}, 0.0f, kBlack);
+
+            const std::string reason = Online::BanReason().empty() ? "No reason provided" : Online::BanReason();
+            std::string time;
             if (Online::PermanentBan()) {
-                paint.Text({8.0f, 101.0f, kWidth - 16.0f, 22.0f}, "You Are Permanently Banned From Blooded.AC", 10.0f, kWhite, Align::Centre);
+                time = "PERMANENT";
             } else {
                 const int total = Online::BanRemainingSeconds();
                 const int days = total / 86400;
                 const int hours = (total / 3600) % 24;
                 const int minutes = (total / 60) % 60;
                 const int seconds = total % 60;
-                const std::string duration = "For " + std::to_string(days) + " Days " + std::to_string(hours) + " Hours "
+                time = std::to_string(days) + " Days " + std::to_string(hours) + " Hours "
                     + std::to_string(minutes) + " Mins " + std::to_string(seconds) + "s";
-                paint.Text({8.0f, 88.0f, kWidth - 16.0f, 22.0f}, "You Are Banned From Using Blooded.AC", 10.0f, kWhite, Align::Centre);
-                paint.Text({8.0f, 115.0f, kWidth - 16.0f, 22.0f}, duration, 10.0f, kWhite, Align::Centre);
             }
+
+            paint.Text({8.0f, 70.0f, kWidth - 16.0f, 24.0f}, "YOU ARE BANNED FROM USING BLOODED.AC", 10.0f, kWhite, Align::Centre);
+            paint.Text({8.0f, 105.0f, kWidth - 16.0f, 20.0f}, "REASON: " + reason, 8.5f, kWhite, Align::Centre, 2);
+            paint.Text({8.0f, 151.0f, kWidth - 16.0f, 20.0f}, "TIME: " + time, 8.5f, kWhite, Align::Centre, 2);
         }
 
         void PaintBoard(float base) {
