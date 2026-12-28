@@ -299,14 +299,20 @@ namespace BloodedVR::Mods {
             if (now >= nextMobScan) {
                 nextMobScan = now + 0.5;
                 cachedMobs.clear();
-                for (UnityObject* object : Objects(MobType())) {
-                    auto entry = std::make_unique<Ref<::Component>>();
-                    entry->Set(reinterpret_cast<::Component*>(object));
-                    cachedMobs.push_back(std::move(entry));
+                for (const BNM::Class& type : {MobType(), Monsters::NewerType()}) {
+                    if (!type.IsValid()) continue;
+                    for (UnityObject* object : Objects(type)) {
+                        auto entry = std::make_unique<Ref<::Component>>();
+                        entry->Set(reinterpret_cast<::Component*>(object));
+                        cachedMobs.push_back(std::move(entry));
+                    }
                 }
             }
             std::vector<::Component*> result;
-            for (const auto& entry : cachedMobs) if (auto* mob = entry->Get()) result.push_back(mob);
+            for (const auto& entry : cachedMobs) {
+                ::Component* mob = entry->Get();
+                if (mob && Monsters::Ready(mob)) result.push_back(mob);
+            }
             return result;
         }
 
