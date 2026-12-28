@@ -31,19 +31,13 @@ namespace BloodedVR::MenuUsers {
         std::size_t lastSeen = 0;
         std::size_t lastHere = 0;
 
-        BNM::Class RunnerType() {
-            static BNM::Class type("Fusion", "NetworkRunner");
-            return type;
-        }
-
         std::uint32_t Id(NetPlayer* other) {
-            static BNM::Method<std::uint32_t> method = NetPlayer::Type().GetMethod("get_objectID", 0);
-            return method[other]();
+            return other ? static_cast<std::uint32_t>(other->PlayerID()) : 0;
         }
 
         std::uint32_t MyId() {
-            static BNM::Method<std::uint32_t> method = NetPlayer::Type().GetMethod("get_localObjectID", 0);
-            return method();
+            NetPlayer* local = NetPlayer::Local();
+            return local ? static_cast<std::uint32_t>(local->PlayerID()) : 0;
         }
 
         void Greet(std::uint32_t id, const std::string& name, int role) {
@@ -118,8 +112,8 @@ namespace BloodedVR::MenuUsers {
 
 
         bool Supported() {
-            return HasMethod("NetPlayer", "get_objectID", 0) && HasMethod("NetPlayer", "get_localObjectID", 0) && HasMethod("PrefabGenerator", "get_runner", 0)
-                    && RunnerType().GetMethod("get_SessionInfo", 0).IsValid() && BNM::Class("Fusion", "SessionInfo").GetMethod("get_Name", 0).IsValid();
+            return NetPlayer::Type().GetMethod("get_playerID", 0).IsValid()
+                    && NetPlayer::Type().GetMethod("get_localPlayer", 0).IsValid();
         }
     }
 
