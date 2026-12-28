@@ -194,6 +194,28 @@ td.empty { text-align: center; }
 .buildrow strong { font-weight: 400; font-size: calc(var(--u) * 8.4); }
 .buildrow small { display: block; font-size: calc(var(--u) * 6.8); margin-top: calc(var(--u) * 1); }
 
+
+/* ---------- ban dialog ---------- */
+.modal-backdrop { position:fixed; inset:0; z-index:60; display:grid; place-items:center; padding:18px; background:rgba(3,0,2,.82); backdrop-filter:blur(9px); }
+.modal { width:min(100%, 430px); padding:22px; border-radius:18px; background:linear-gradient(145deg,#26070d,#100307 72%); border:1px solid rgba(255,31,56,.48); box-shadow:0 24px 90px rgba(0,0,0,.7),0 0 42px rgba(255,31,56,.12),inset 0 1px rgba(255,255,255,.06); animation:modalIn .18s ease-out; }
+@keyframes modalIn { from { opacity:0; transform:translateY(10px) scale(.98) } to { opacity:1; transform:none } }
+.modal-top { display:flex; align-items:flex-start; gap:12px; margin-bottom:18px; }
+.modal-mark { flex:none; width:38px; height:38px; display:grid; place-items:center; border-radius:12px; color:#ff7184; background:rgba(255,31,56,.13); box-shadow:inset 0 0 0 1px rgba(255,31,56,.28); font-size:19px; }
+.modal h2 { margin:0; font-size:18px; font-weight:600; }
+.modal .sub { margin:4px 0 0; color:var(--dim); font-size:12px; }
+.modal .field { gap:7px; margin-bottom:13px; }
+.modal .field label { color:#e4cbd1; font-size:12px; }
+.modal input, .modal textarea, .modal select { font-size:13px; border-radius:9px; box-shadow:inset 0 0 0 1px rgba(255,31,56,.26); }
+.modal input { height:40px; }
+.modal textarea { min-height:86px; padding:10px 12px; }
+.modal select { width:100%; height:40px; padding:0 11px; }
+.duration-row { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+.modal-hint { margin:-3px 0 14px; color:var(--dim); font-size:11px; }
+.modal-error { min-height:16px; margin:0 0 8px; color:var(--alert); font-size:12px; }
+.modal-actions { display:flex; justify-content:flex-end; gap:8px; padding-top:5px; }
+.modal-actions button { min-height:36px; padding:0 16px; border-radius:9px; font-size:12px; }
+@media (max-width:480px) { .modal { padding:18px; } .duration-row { grid-template-columns:1fr; } }
+
 .toast { position: fixed; right: 16px; bottom: 16px; z-index: 40; max-width: min(360px, calc(100vw - 32px)); padding: calc(var(--u) * 7) calc(var(--u) * 12); border-radius: calc(var(--u) * 8); background: rgba(0, 0, 0, .78); box-shadow: inset 0 0 0 calc(var(--u) * .9) color-mix(in srgb, var(--tint) 55%, transparent); font-size: calc(var(--u) * 8); }
 
 /* ---------- sign in ---------- */
@@ -287,6 +309,19 @@ td.empty { text-align: center; }
     <div class="frame"></div>
 </div>
 <div id="toast" class="toast hidden"></div>
+<div id="banModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="banTitle">
+  <form class="modal" id="banForm">
+    <div class="modal-top">
+      <div class="modal-mark">!</div>
+      <div><h2 id="banTitle">Ban player</h2><p class="sub" id="banTargetLabel">Choose a reason and duration.</p></div>
+    </div>
+    <div class="field"><label for="banReason">Reason</label><textarea id="banReason" maxlength="240" required placeholder="Explain why this player is being banned…"></textarea></div>
+    <div class="field"><label for="banDuration">Ban duration</label><div class="duration-row"><input id="banDuration" maxlength="40" value="30m" placeholder="e.g. 30s, 12h, 3d" required><select id="banPreset" aria-label="Quick duration"><option value="">Quick select…</option><option value="30s">30 seconds</option><option value="5m">5 minutes</option><option value="30m">30 minutes</option><option value="12h">12 hours</option><option value="1d">1 day</option><option value="3d">3 days</option><option value="1w">1 week</option><option value="permanent">Permanent</option></select></div></div>
+    <p class="modal-hint">Use combinations like <span class="code">1w 2d</span>. Enter <span class="code">permanent</span> for a permanent ban.</p>
+    <div class="modal-error" id="banError" role="alert"></div>
+    <div class="modal-actions"><button type="button" class="subtle" id="banCancel">Cancel</button><button type="submit" class="danger" id="banSubmit">Apply ban</button></div>
+  </form>
+</div>
 <script>
 let csrf = '';
 let state = null;
@@ -317,7 +352,51 @@ $('refresh').addEventListener('click',()=>refresh().catch(e=>toast(e.message)));
 $('logout').addEventListener('click',async()=>{try{await api('/logout',{method:'POST',body:'{}'})}catch(e){}showLogin()});
 $('search').addEventListener('input',renderUsers);
 $('users').addEventListener('change',async e=>{const id=e.target.dataset.role;if(!id)return;try{await api('/users/'+encodeURIComponent(id)+'/role',{method:'POST',body:JSON.stringify({role:Number(e.target.value)})});toast('Role updated');await refresh()}catch(err){toast(err.message);await refresh()}});
-document.body.addEventListener('click',async e=>{const b=e.target.closest('button[data-action]');if(!b)return;const action=b.dataset.action;try{if(action==='ban'){const reason=prompt('Ban reason','Banned by staff');if(reason===null)return;const duration=prompt('Ban duration (30m, 12h, 3d, 1w 2d). Leave blank or type permanent for a permanent ban.','');if(duration===null)return;await api('/users/'+encodeURIComponent(b.dataset.id)+'/ban',{method:'POST',body:JSON.stringify({reason,duration})});toast(duration.trim()&&duration.trim().toLowerCase()!=='permanent'?'Timed ban applied':'Permanent ban applied')}else if(action==='unban'){await api('/users/'+encodeURIComponent(b.dataset.id)+'/unban',{method:'POST',body:'{}'});toast('Account unbanned')}else if(action==='delete-build'){if(!confirm('Delete build '+b.dataset.code+'?'))return;await api('/builds/'+encodeURIComponent(b.dataset.code),{method:'DELETE'});toast('Build deleted')}await refresh()}catch(err){toast(err.message)}});
+let banTargetId = '';
+function openBanModal(id, player){
+  banTargetId=id;
+  $('banTargetLabel').textContent=(player||'Player')+' · '+id;
+  $('banReason').value='Banned by staff';
+  $('banDuration').value='30m';
+  $('banPreset').value='';
+  $('banError').textContent='';
+  $('banModal').classList.remove('hidden');
+  setTimeout(()=>$('banReason').focus(),0);
+}
+function closeBanModal(){$('banModal').classList.add('hidden');banTargetId=''}
+$('banCancel').addEventListener('click',closeBanModal);
+$('banModal').addEventListener('click',e=>{if(e.target===$('banModal'))closeBanModal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('banModal').classList.contains('hidden'))closeBanModal()});
+$('banPreset').addEventListener('change',()=>{if($('banPreset').value)$('banDuration').value=$('banPreset').value});
+$('banForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const reason=$('banReason').value.trim(), duration=$('banDuration').value.trim();
+  $('banError').textContent='';
+  if(!reason){$('banError').textContent='Enter a reason for this ban.';return}
+  if(!duration){$('banError').textContent='Enter a duration or choose Permanent.';return}
+  $('banSubmit').disabled=true;
+  try{
+    await api('/users/'+encodeURIComponent(banTargetId)+'/ban',{method:'POST',body:JSON.stringify({reason,duration})});
+    closeBanModal();
+    toast(duration.toLowerCase()==='permanent'?'Permanent ban applied':'Timed ban applied');
+    await refresh();
+  }catch(err){$('banError').textContent=err.message}
+  finally{$('banSubmit').disabled=false}
+});
+document.body.addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-action]');if(!b)return;
+  const action=b.dataset.action;
+  try{
+    if(action==='ban'){
+      const player=b.closest('tr')?.querySelector('td strong')?.textContent||'Player';
+      openBanModal(b.dataset.id,player);
+      return;
+    }
+    if(action==='unban'){await api('/users/'+encodeURIComponent(b.dataset.id)+'/unban',{method:'POST',body:'{}'});toast('Account unbanned')}
+    else if(action==='delete-build'){if(!confirm('Delete build '+b.dataset.code+'?'))return;await api('/builds/'+encodeURIComponent(b.dataset.code),{method:'DELETE'});toast('Build deleted')}
+    await refresh();
+  }catch(err){toast(err.message)}
+});
 $('buildForm').addEventListener('submit',async e=>{e.preventDefault();try{await api('/build',{method:'POST',body:JSON.stringify({build:Number($('buildInput').value)})});toast('Build number published');await refresh()}catch(err){toast(err.message)}});
 $('announceForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await api('/announcement',{method:'POST',body:JSON.stringify({title:$('announcementTitle').value,message:$('announcementMessage').value})});toast('Announcement sent to '+r.online+' online users');$('announcementMessage').value=''}catch(err){toast(err.message)}});
 $('copyOwner').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('ownerKey').value);toast('Owner claim key copied')}catch(e){$('ownerKey').select();toast('Select and copy the key')}});
