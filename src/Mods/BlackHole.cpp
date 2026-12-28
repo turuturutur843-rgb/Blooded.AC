@@ -4,11 +4,13 @@
 #include "Game.hpp"
 #include "Loot.hpp"
 #include "Prefabs.hpp"
+#include "Online.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <exception>
 #include <list>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -38,12 +40,14 @@ namespace BloodedVR::BlackHole {
         std::list<Caught> caught;
         Ref<::GameObject> ball;
         Line ring;
+        std::map<std::uint32_t, Ref<::GameObject>> remoteBalls;
         Phase phase = Phase::Off;
         Vector3 centre;
         Vector3 direction;
         float travelled = 0.0f;
         double changed = 0.0;
         int turnToCheck = 0;
+        float visualSize = 0.3f;
 
         void Release(Caught& entry) {
             ::Rigidbody* body = entry.body.Get();
