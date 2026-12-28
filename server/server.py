@@ -1,0 +1,932 @@
+#!/usr/bin/env python3
+import asyncio
+import hashlib
+import hmac
+import json
+import math
+import os
+import re
+import secrets
+import sqlite3
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from aiohttp import web, WSMsgType
+
+ROOT = Path(__file__).resolve().parent
+
+
+def load_dotenv(path: Path) -> None:
+    if not path.is_file():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        if key:
+            os.environ.setdefault(key, value)
+
+
+load_dotenv(ROOT / ".env")
+
+DATA = Path(os.environ.get("BLOODED_DATA", ROOT / "data")).resolve()
+DB_PATH = DATA / "blooded-ac.sqlite3"
+CONFIG_PATH = DATA / "server-secrets.json"
+WEB = ROOT / "web"
+HOST = os.environ.get("BLOODED_HOST", "0.0.0.0")
+PORT = int(os.environ.get("BLOODED_PORT", "8787"))
+COOKIE_SECURE = os.environ.get("BLOODED_COOKIE_SECURE", "0").lower() in {"1", "true", "yes", "on"}
+COOKIE_NAME = "blooded_staff"
+SESSION_TTL = 12 * 60 * 60
+MAX_BUILD_BYTES = 48_000
+MAX_WS_BYTES = 64 * 1024
+ROLE_MENU = 0
+ROLE_ADMIN = 3
+ROLE_OWNER = 4
+
+DATA.mkdir(parents=True, exist_ok=True)
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def hash_password(password: str, salt: bytes | None = None) -> str:
+    salt = salt or secrets.token_bytes(16)
+    derived = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1, dklen=32)
+    return salt.hex() + "$" + derived.hex()
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        salt_hex, digest_hex = stored.split("$", 1)
+        salt = bytes.fromhex(salt_hex)
+        expected = bytes.fromhex(digest_hex)
+        actual = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1, dklen=len(expected))
+        return hmac.compare_digest(actual, expected)
+    except (ValueError, TypeError):
+        return False
+
+
+def load_config() -> dict:
+    if CONFIG_PATH.exists():
+        config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        changed = False
+    else:
+        config = {}
+        changed = True
+
+    if not config.get("session_secret"):
+        config["session_secret"] = secrets.token_hex(32)
+        changed = True
+    if not config.get("account_pepper"):
+        config["account_pepper"] = secrets.token_hex(32)
+        changed = True
+    if not config.get("owner_claim_key"):
+        config["owner_claim_key"] = "".join(secrets.choice("0123456789") for _ in range(156))
+        changed = True
+    if not config.get("panel_username"):
+        config["panel_username"] = os.environ.get("BLOODED_PANEL_USER", "admin")
+        changed = True
+
+    env_password = os.environ.get("BLOODED_PANEL_PASSWORD")
+    first_password = None
+    if env_password:
+        config["panel_password_hash"] = hash_password(env_password)
+        changed = True
+    elif not config.get("panel_password_hash"):
+        first_password = secrets.token_urlsafe(18)
+        config["panel_password_hash"] = hash_password(first_password)
+        changed = True
+
+    if changed:
+        temporary = CONFIG_PATH.with_suffix(".tmp")
+        temporary.write_text(json.dumps(config, indent=2), encoding="utf-8")
+        try:
+            os.chmod(temporary, 0o600)
+        except OSError:
+            pass
+        temporary.replace(CONFIG_PATH)
+        try:
+            os.chmod(CONFIG_PATH, 0o600)
+        except OSError:
+            pass
+
+    if first_password:
+        print("\nFIRST START - save these staff panel credentials now")
+        print(f"Panel URL: http://127.0.0.1:{PORT}/staff/")
+        print(f"Username: {config['panel_username']}")
+        print(f"Password: {first_password}")
+        print("The generated password is stored as a hash; it will not be printed again.\n")
+    return config
+
+
+CONFIG = load_config()
+SESSIONS: dict[str, dict] = {}
+TICKETS: dict[str, tuple[str, float]] = {}
+CONNECTIONS: dict[web.WebSocketResponse, dict] = {}
+LOGIN_ATTEMPTS: dict[str, list[float]] = {}
+REGISTER_ATTEMPTS: dict[str, list[float]] = {}
+DB_LOCK = asyncio.Lock()
+
+
+def connect_db() -> sqlite3.Connection:
+    connection = sqlite3.connect(DB_PATH, timeout=15)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA journal_mode=WAL")
+    connection.execute("PRAGMA foreign_keys=ON")
+    return connection
+
+
+def initialize_db() -> None:
+    with connect_db() as db:
+        db.executescript("""
+            CREATE TABLE IF NOT EXISTS accounts (
+                id TEXT PRIMARY KEY,
+                key_hash TEXT NOT NULL,
+                role INTEGER NOT NULL DEFAULT 0,
+                banned_reason TEXT NOT NULL DEFAULT '',
+                banned_at TEXT NOT NULL DEFAULT '',
+                banned_until TEXT NOT NULL DEFAULT '',
+                display_name TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                last_seen TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS builds (
+                code TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                data TEXT NOT NULL,
+                owner_id TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS audit (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                actor TEXT NOT NULL,
+                action TEXT NOT NULL,
+                target TEXT NOT NULL,
+                detail TEXT NOT NULL
+            );
+        """)
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(accounts)").fetchall()}
+        if "banned_until" not in columns:
+            db.execute("ALTER TABLE accounts ADD COLUMN banned_until TEXT NOT NULL DEFAULT ''")
+        if "display_name" not in columns:
+            db.execute("ALTER TABLE accounts ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
+        db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('build','1')")
+        db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('owner_claim_used','0')")
+
+
+initialize_db()
+
+
+def db_value(key: str, fallback: str = "") -> str:
+    with connect_db() as db:
+        row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else fallback
+
+
+def set_db_value(key: str, value: str) -> None:
+    with connect_db() as db:
+        db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+
+
+def account_key_hash(key: str) -> str:
+    return hashlib.sha256((CONFIG["account_pepper"] + key).encode("utf-8")).hexdigest()
+
+
+def audit(actor: str, action: str, target: str = "", detail: str = "") -> None:
+    with connect_db() as db:
+        db.execute("INSERT INTO audit(created_at,actor,action,target,detail) VALUES(?,?,?,?,?)", (utc_now(), actor[:128], action[:64], target[:128], detail[:1000]))
+
+
+def json_response(data=None, *, ok=True, status=200, error=None):
+    body = {"ok": bool(ok)}
+    if data is not None:
+        body["data"] = data
+    if error:
+        body["error"] = error
+    return web.json_response(body, status=status, headers={"Cache-Control": "no-store"})
+
+
+def account_role(account_id: str) -> int:
+    with connect_db() as db:
+        row = db.execute("SELECT role FROM accounts WHERE id=?", (account_id,)).fetchone()
+        return int(row["role"]) if row else 0
+
+
+
+def current_ban(account_id: str) -> dict:
+    with connect_db() as db:
+        row = db.execute("SELECT banned_reason,banned_until FROM accounts WHERE id=?", (account_id,)).fetchone()
+        if not row:
+            return {"banned": False}
+        reason = row["banned_reason"] or ""
+        until = row["banned_until"] or ""
+        remaining = 0
+        if reason and until:
+            try:
+                expires = datetime.fromisoformat(until)
+                if expires.tzinfo is None:
+                    expires = expires.replace(tzinfo=timezone.utc)
+                remaining = max(0, int((expires - datetime.now(timezone.utc)).total_seconds()))
+                if remaining <= 0:
+                    db.execute("UPDATE accounts SET banned_reason='',banned_at='',banned_until='' WHERE id=?", (account_id,))
+                    reason = ""
+                    until = ""
+            except ValueError:
+                remaining = 0
+        return {"banned": bool(reason), "reason": reason, "until": until, "permanent": bool(reason and not until), "remaining_seconds": remaining}
+
+def connected_count() -> int:
+    return sum(1 for ws, state in CONNECTIONS.items() if not ws.closed and state.get("account_id"))
+
+
+async def broadcast(message: dict) -> None:
+    payload = json.dumps(message, separators=(",", ":"), ensure_ascii=False)
+    stale = []
+    for ws, state in list(CONNECTIONS.items()):
+        if ws.closed:
+            stale.append(ws)
+            continue
+        try:
+            await ws.send_str(payload)
+        except Exception:
+            stale.append(ws)
+    for ws in stale:
+        CONNECTIONS.pop(ws, None)
+
+
+async def broadcast_online() -> None:
+    await broadcast({"t": "online", "n": connected_count()})
+
+
+async def send_room(room: str) -> None:
+    users: dict[int, dict] = {}
+    for ws, state in list(CONNECTIONS.items()):
+        if ws.closed or not state.get("account_id") or state.get("room") != room:
+            continue
+        game_id = int(state.get("game_id") or 0)
+        if game_id <= 0:
+            continue
+        role = int(state.get("role") or 0)
+        users[game_id] = {"id": game_id, "role": role}
+    payload = {"t": "room", "room": room, "users": list(users.values())}
+    text = json.dumps(payload, separators=(",", ":"))
+    for ws, state in list(CONNECTIONS.items()):
+        if ws.closed or state.get("room") != room:
+            continue
+        try:
+            await ws.send_str(text)
+        except Exception:
+            pass
+
+
+async def send_blackhole(room: str, state: dict, active: bool | None = None) -> None:
+    game_id = int(state.get("game_id") or 0)
+    if not room or game_id <= 0:
+        return
+    hole = state.get("blackhole") if active is None else (state.get("blackhole") if active else None)
+    message = {"t": "blackhole", "room": room, "id": game_id, "active": bool(hole)}
+    if hole:
+        message.update(hole)
+    payload = json.dumps(message, separators=(",", ":"))
+    for ws, other in list(CONNECTIONS.items()):
+        if ws.closed or other.get("room") != room or not other.get("hello"):
+            continue
+        try:
+            await ws.send_str(payload)
+        except Exception:
+            pass
+
+
+async def send_blackholes(room: str) -> None:
+    for ws, state in list(CONNECTIONS.items()):
+        if not ws.closed and state.get("room") == room and state.get("blackhole"):
+            await send_blackhole(room, state)
+
+
+async def result(ws: web.WebSocketResponse, seq: int, *, data=None, error: str | None = None) -> None:
+    message = {"t": "result", "seq": int(seq), "ok": error is None}
+    if data is not None:
+        message["data"] = data
+    if error:
+        message["error"] = error
+    await ws.send_str(json.dumps(message, separators=(",", ":"), ensure_ascii=False))
+
+
+def safe_build_name(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    value = "".join(ch for ch in value[:24] if ch.isalnum() or ch in " -_").strip()
+    return value
+
+
+def safe_display_name(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    return "".join(ch for ch in value[:32] if ch.isalnum() or ch in " _.-'").strip()
+
+def load_display_name_store() -> dict[str, str]:
+    path = DATA / "display-names.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        str(account_id): safe_display_name(name)
+        for account_id, name in raw.items()
+        if isinstance(account_id, str) and safe_display_name(name)
+    }
+
+
+def remember_display_name(account_id: str, display_name: str) -> None:
+    name = safe_display_name(display_name)
+    if not account_id or not name:
+        return
+    names = load_display_name_store()
+    names[account_id] = name
+    path = DATA / "display-names.json"
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(
+        json.dumps(names, ensure_ascii=False, indent=2) + "\\n",
+        encoding="utf-8",
+    )
+    os.replace(temporary, path)
+    with connect_db() as db:
+        db.execute("UPDATE accounts SET display_name=? WHERE id=?", (name, account_id))
+
+
+def safe_code() -> str:
+    with connect_db() as db:
+        for _ in range(40):
+            code = "".join(secrets.choice("23456789ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(6))
+            if not db.execute("SELECT 1 FROM builds WHERE code=?", (code,)).fetchone():
+                return code
+    raise RuntimeError("Could not allocate a build code")
+
+
+async def handle_build_message(ws: web.WebSocketResponse, state: dict, message: dict) -> None:
+    kind = message.get("t")
+    seq = int(message.get("seq") or 0)
+    account_id = state["account_id"]
+    if kind == "build_save":
+        name = safe_build_name(message.get("name"))
+        data = message.get("data")
+        if not name or not isinstance(data, str) or not data or len(data.encode("utf-8")) > MAX_BUILD_BYTES:
+            return await result(ws, seq, error="Build name or data is invalid")
+        try:
+            parsed = json.loads(data)
+        except (ValueError, TypeError):
+            return await result(ws, seq, error="Build data is not valid JSON")
+        if not isinstance(parsed, dict):
+            return await result(ws, seq, error="Build data must contain an item")
+        code = safe_code()
+        with connect_db() as db:
+            db.execute("INSERT INTO builds(code,name,data,owner_id,created_at) VALUES(?,?,?,?,?)", (code, name, json.dumps(parsed, separators=(",", ":")), account_id, utc_now()))
+        audit(account_id, "build_saved", code, name)
+        return await result(ws, seq, data={"code": code})
+
+    if kind == "build_get":
+        code = str(message.get("code") or "").strip().upper()[:16]
+        with connect_db() as db:
+            row = db.execute("SELECT name,data FROM builds WHERE code=?", (code,)).fetchone()
+        if not row:
+            return await result(ws, seq, error="Build code was not found")
+        return await result(ws, seq, data={"name": row["name"], "data": row["data"]})
+
+    if kind == "build_delete":
+        code = str(message.get("code") or "").strip().upper()[:16]
+        role = int(state.get("role") or 0)
+        with connect_db() as db:
+            row = db.execute("SELECT owner_id FROM builds WHERE code=?", (code,)).fetchone()
+            if not row:
+                return await result(ws, seq, error="Build code was not found")
+            if row["owner_id"] != account_id and role < ROLE_ADMIN:
+                return await result(ws, seq, error="You cannot delete another user's build")
+            db.execute("DELETE FROM builds WHERE code=?", (code,))
+        audit(account_id, "build_deleted", code, "client request")
+        return await result(ws, seq, data={"deleted": True})
+
+
+async def register(request: web.Request) -> web.Response:
+    ip = request.remote or "unknown"
+    times = [stamp for stamp in REGISTER_ATTEMPTS.get(ip, []) if time.time() - stamp < 900]
+    if len(times) >= 30:
+        return json_response(ok=False, status=429, error="Too many registrations. Try again later.")
+    REGISTER_ATTEMPTS[ip] = times + [time.time()]
+    account_id = secrets.token_hex(12)
+    account_key = secrets.token_urlsafe(32)
+    now = utc_now()
+    with connect_db() as db:
+        db.execute("INSERT INTO accounts(id,key_hash,role,created_at,last_seen) VALUES(?,?,0,?,?)", (account_id, account_key_hash(account_key), now, now))
+    audit("system", "account_registered", account_id)
+    return json_response({"id": account_id, "key": account_key})
+
+
+async def create_ticket(request: web.Request) -> web.Response:
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return json_response(ok=False, status=400, error="invalid request")
+    if not isinstance(body, dict):
+        return json_response(ok=False, status=400, error="invalid request")
+    account_id = str(body.get("id") or "")[:64]
+    account_key = str(body.get("key") or "")[:128]
+    with connect_db() as db:
+        row = db.execute("SELECT key_hash,role,banned_reason FROM accounts WHERE id=?", (account_id,)).fetchone()
+        if not row or not hmac.compare_digest(row["key_hash"], account_key_hash(account_key)):
+            return json_response(ok=False, status=403, error="bad account")
+        db.execute("UPDATE accounts SET last_seen=? WHERE id=?", (utc_now(), account_id))
+        role = int(row["role"])
+    ticket = secrets.token_urlsafe(32)
+    TICKETS[ticket] = (account_id, time.monotonic() + 90)
+    return json_response({"ticket": ticket, "role": role})
+
+
+async def websocket(request: web.Request) -> web.StreamResponse:
+    ticket = request.query.get("t", "")
+    entry = TICKETS.pop(ticket, None)
+    if not entry or entry[1] < time.monotonic():
+        return web.Response(status=401, text="invalid ticket")
+    account_id = entry[0]
+    ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
+    await ws.prepare(request)
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False}
+    CONNECTIONS[ws] = state
+    await broadcast_online()
+    try:
+        async for packet in ws:
+            if packet.type == WSMsgType.TEXT:
+                try:
+                    message = json.loads(packet.data)
+                except ValueError:
+                    await ws.close(code=1003, message=b"invalid json")
+                    break
+                if not isinstance(message, dict):
+                    continue
+                kind = message.get("t")
+                if kind == "hello" and not state["hello"]:
+                    claimed = str(message.get("owner") or "")
+                    if (claimed and not db_value("owner_claim_used", "0") == "1"
+                            and hmac.compare_digest(claimed, CONFIG["owner_claim_key"])):
+                        with connect_db() as db:
+                            db.execute("UPDATE accounts SET role=? WHERE id=?", (ROLE_OWNER, account_id))
+                        set_db_value("owner_claim_used", "1")
+                        audit("system", "owner_claimed", account_id)
+                        state["role"] = ROLE_OWNER
+                    else:
+                        state["role"] = account_role(account_id)
+                    display_name = safe_display_name(message.get("name"))
+                    if display_name:
+                        remember_display_name(account_id, display_name)
+                    state["hello"] = True
+                    state["watch"] = bool(message.get("watch", True))
+                    await ws.send_str(json.dumps({"t": "welcome", "online": connected_count(), "me": {"role": state["role"]}}, separators=(",", ":")))
+                    await ws.send_str(json.dumps({"t": "ban_status", **current_ban(account_id)}, separators=(",", ":")))
+                    build = int(db_value("build", "1") or "1")
+                    await ws.send_str(json.dumps({"t": "build", "n": build}, separators=(",", ":")))
+                    await broadcast_online()
+                    if state["room"]:
+                        await send_room(state["room"])
+                        await send_blackholes(state["room"])
+                    continue
+                if not state["hello"]:
+                    await ws.close(code=1008, message=b"hello required")
+                    break
+                ban = current_ban(account_id)
+                if ban["banned"] and kind != "ban_check":
+                    if kind in {"build_save", "build_get", "build_delete"}:
+                        await result(ws, int(message.get("seq") or 0), error="This account is banned")
+                    continue
+                if kind == "ban_check":
+                    await ws.send_str(json.dumps({"t": "ban_status", **ban}, separators=(",", ":")))
+                elif kind == "profile":
+                    display_name = safe_display_name(message.get("name"))
+                    if display_name:
+                        with connect_db() as db:
+                            db.execute("UPDATE accounts SET display_name=? WHERE id=?", (display_name, account_id))
+                elif kind == "room":
+                    old_room = state["room"]
+                    room = str(message.get("room") or "")[:128]
+                    try:
+                        game_id = int(message.get("id") or 0)
+                    except (ValueError, TypeError):
+                        game_id = 0
+                    state["room"] = room if room and game_id > 0 else ""
+                    state["game_id"] = max(0, min(game_id, 0xFFFFFFFF)) if state["room"] else 0
+                    if old_room and old_room != state["room"]:
+                        if state.get("blackhole"):
+                            state["blackhole"] = None
+                            await send_blackhole(old_room, state, False)
+                        await send_room(old_room)
+                    if state["room"]:
+                        await send_room(state["room"])
+                        await send_blackholes(state["room"])
+                elif kind == "blackhole":
+                    room = state.get("room", "")
+                    if not room or int(state.get("game_id") or 0) <= 0:
+                        continue
+                    active = message.get("active") is True
+                    if active:
+                        try:
+                            values = [float(message.get(key)) for key in ("x", "y", "z", "size")]
+                            phase = int(message.get("phase"))
+                        except (TypeError, ValueError, OverflowError):
+                            continue
+                        if not all(math.isfinite(value) for value in values):
+                            continue
+                        x, y, z, size = values
+                        if any(abs(value) > 100000 for value in (x, y, z)) or not 0.05 <= size <= 10 or phase not in {1, 2, 3}:
+                            continue
+                        state["blackhole"] = {"x": x, "y": y, "z": z, "size": size, "phase": phase}
+                    else:
+                        state["blackhole"] = None
+                    await send_blackhole(room, state, active)
+                elif kind in {"build_save", "build_get", "build_delete"}:
+                    await handle_build_message(ws, state, message)
+            elif packet.type == WSMsgType.ERROR:
+                break
+    finally:
+        old_room = state.get("room", "")
+        if old_room and state.get("blackhole"):
+            state["blackhole"] = None
+            await send_blackhole(old_room, state, False)
+        CONNECTIONS.pop(ws, None)
+        await ws.close()
+        await broadcast_online()
+        if old_room:
+            await send_room(old_room)
+    return ws
+
+
+async def panel_static(_: web.Request) -> web.Response:
+    return web.FileResponse(WEB / "index.html", headers={"Cache-Control": "no-store"})
+
+
+def staff_session(request: web.Request) -> dict | None:
+    token = request.cookies.get(COOKIE_NAME, "")
+    session = SESSIONS.get(token)
+    if not session:
+        return None
+    if session["expires"] < time.time():
+        SESSIONS.pop(token, None)
+        return None
+    session["expires"] = time.time() + SESSION_TTL
+    return session
+
+
+async def staff_me(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    if not session:
+        return json_response(ok=False, status=401, error="login required")
+    return json_response({"username": session["username"], "csrf": session["csrf"]})
+
+
+async def staff_login(request: web.Request) -> web.Response:
+    ip = request.remote or "unknown"
+    times = [stamp for stamp in LOGIN_ATTEMPTS.get(ip, []) if time.time() - stamp < 900]
+    if len(times) >= 8:
+        return json_response(ok=False, status=429, error="Too many login attempts. Try again in 15 minutes.")
+    LOGIN_ATTEMPTS[ip] = times + [time.time()]
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return json_response(ok=False, status=400, error="invalid request")
+    if not isinstance(body, dict):
+        return json_response(ok=False, status=400, error="invalid request")
+    username = str(body.get("username") or "")
+    password = str(body.get("password") or "")
+    username_ok = hmac.compare_digest(username.encode(), str(CONFIG["panel_username"]).encode())
+    password_ok = verify_password(password, CONFIG["panel_password_hash"])
+    if not (username_ok and password_ok):
+        return json_response(ok=False, status=401, error="Username or password is incorrect")
+    token = secrets.token_urlsafe(32)
+    session = {"username": username, "csrf": secrets.token_urlsafe(24), "expires": time.time() + SESSION_TTL}
+    SESSIONS[token] = session
+    LOGIN_ATTEMPTS.pop(ip, None)
+    response = json_response({"username": username, "csrf": session["csrf"]})
+    response.set_cookie(COOKIE_NAME, token, max_age=SESSION_TTL, httponly=True, secure=COOKIE_SECURE, samesite="Strict", path="/staff")
+    audit(username, "panel_login")
+    return response
+
+
+async def staff_logout(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    token = request.cookies.get(COOKIE_NAME, "")
+    SESSIONS.pop(token, None)
+    response = json_response({"logged_out": True})
+    response.del_cookie(COOKIE_NAME, path="/staff")
+    return response
+
+
+def check_csrf(request: web.Request, session: dict | None) -> None:
+    if not session:
+        raise web.HTTPUnauthorized(text="login required")
+    supplied = request.headers.get("X-CSRF-Token", "")
+    if not supplied or not hmac.compare_digest(supplied, session["csrf"]):
+        raise web.HTTPForbidden(text="bad csrf token")
+
+
+async def staff_state(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    if not session:
+        return json_response(ok=False, status=401, error="login required")
+    with connect_db() as db:
+        account_rows = db.execute("SELECT id,display_name,role,banned_reason,banned_until,created_at,last_seen FROM accounts ORDER BY created_at DESC LIMIT 500").fetchall()
+        build_rows = db.execute("SELECT code,name,owner_id,created_at FROM builds ORDER BY created_at DESC LIMIT 200").fetchall()
+        audit_rows = db.execute("SELECT created_at,actor,action,target,detail FROM audit ORDER BY id DESC LIMIT 30").fetchall()
+        total_accounts = db.execute("SELECT COUNT(*) AS n FROM accounts").fetchone()["n"]
+        total_builds = db.execute("SELECT COUNT(*) AS n FROM builds").fetchone()["n"]
+        name_rows = db.execute("SELECT id,display_name FROM accounts").fetchall()
+    online_by_account = {state.get("account_id"): state for ws, state in CONNECTIONS.items() if not ws.closed and state.get("account_id")}
+    users = []
+    saved_names = load_display_name_store()
+    display_names = dict(saved_names)
+    display_names.update({row["id"]: row["display_name"] for row in name_rows if row["display_name"]})
+    for row in account_rows:
+        account_id = row["id"]
+        live = online_by_account.get(account_id)
+        display_name = row["display_name"] or saved_names.get(account_id) or "Name not received yet"
+        users.append({"id": account_id, "display_name": display_name, "role": row["role"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
+                      "ban_until": row["banned_until"], "created_at": row["created_at"], "last_seen": row["last_seen"], "online": bool(live),
+                      "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0})
+    return json_response({
+        "online": connected_count(), "accounts": int(total_accounts), "build_count": int(total_builds),
+        "build": int(db_value("build", "1") or "1"), "owner_claim_available": db_value("owner_claim_used", "0") != "1",
+        "owner_claim_key": CONFIG["owner_claim_key"] if db_value("owner_claim_used", "0") != "1" else "",
+        "users": users,
+        "builds": [{**dict(row), "owner_name": display_names.get(row["owner_id"], "Unknown player")} for row in build_rows],
+        "audit": [{**dict(row), "actor_name": display_names.get(row["actor"], row["actor"]), "target_name": display_names.get(row["target"], row["target"])} for row in audit_rows],
+    })
+
+
+async def set_role(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    account_id = request.match_info["account_id"]
+    try:
+        body = await request.json()
+        role = int(body.get("role"))
+    except (ValueError, TypeError, AttributeError):
+        return json_response(ok=False, status=400, error="role must be 0, 3 or 4")
+    if role not in {ROLE_MENU, ROLE_ADMIN, ROLE_OWNER}:
+        return json_response(ok=False, status=400, error="role must be 0, 3 or 4")
+    with connect_db() as db:
+        row = db.execute("SELECT role FROM accounts WHERE id=?", (account_id,)).fetchone()
+        if not row:
+            return json_response(ok=False, status=404, error="account not found")
+        db.execute("UPDATE accounts SET role=? WHERE id=?", (role, account_id))
+    for ws, state in list(CONNECTIONS.items()):
+        if state.get("account_id") == account_id and not ws.closed:
+            state["role"] = role
+            await ws.send_str(json.dumps({"t": "role", "role": role}, separators=(",", ":")))
+            if state.get("room"):
+                await send_room(state["room"])
+    audit(session["username"], "role_changed", account_id, str(role))
+    return json_response({"id": account_id, "role": role})
+
+
+async def ban_user(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    account_id = request.match_info["account_id"]
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    reason = str(body.get("reason") or "Banned by staff").strip()[:240]
+    duration_text = str(body.get("duration") or "").strip().lower()
+    banned_until = ""
+    if duration_text and duration_text not in {"permanent", "perm"}:
+        matches = re.findall(r"(\d+)\s*([wdhms])", duration_text)
+        if not matches or re.sub(r"\s+", "", "".join(number + unit for number, unit in matches)) != re.sub(r"\s+", "", duration_text):
+            return json_response(ok=False, status=400, error="Invalid duration. Use examples like 30m, 12h, 3d, or 1w 2d.")
+        seconds = sum(int(number) * {"w": 604800, "d": 86400, "h": 3600, "m": 60, "s": 1}[unit] for number, unit in matches)
+        if seconds < 1 or seconds > 315360000:
+            return json_response(ok=False, status=400, error="Ban duration must be between 1 second and 10 years.")
+        banned_until = (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat()
+    with connect_db() as db:
+        row = db.execute("SELECT role FROM accounts WHERE id=?", (account_id,)).fetchone()
+        if not row:
+            return json_response(ok=False, status=404, error="account not found")
+        if int(row["role"]) == ROLE_OWNER:
+            return json_response(ok=False, status=409, error="The owner account cannot be banned here")
+        db.execute("UPDATE accounts SET banned_reason=?,banned_at=?,banned_until=? WHERE id=?",
+                   (reason, utc_now(), banned_until, account_id))
+    status = current_ban(account_id)
+    for ws, state in list(CONNECTIONS.items()):
+        if state.get("account_id") == account_id and not ws.closed:
+            try:
+                await ws.send_str(json.dumps({"t": "ban_status", **status}, separators=(",", ":")))
+            except Exception:
+                pass
+    detail = reason + (" · until " + banned_until if banned_until else " · permanent")
+    audit(session["username"], "user_banned", account_id, detail)
+    return json_response({"id": account_id, **status})
+
+
+async def pull_into_room(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return json_response(ok=False, status=400, error="invalid request")
+    if not isinstance(body, dict):
+        return json_response(ok=False, status=400, error="invalid request")
+
+    target_id = str(body.get("target_account_id") or "").strip()[:128]
+    destination_id = str(body.get("destination_account_id") or "").strip()[:128]
+    destination_mode = str(body.get("destination_mode") or "").strip().lower()
+    room = "".join(ch for ch in str(body.get("room") or "").upper() if ch.isascii() and ch.isalnum())[:16]
+    pull_everyone = target_id == "__everyone__"
+
+    if not pull_everyone and not target_id:
+        return json_response(ok=False, status=400, error="Choose a player to pull")
+    if destination_mode == "owner":
+        if room:
+            return json_response(ok=False, status=400, error="Choose only one destination")
+        owners = [(ws, state) for ws, state in list(CONNECTIONS.items())
+                  if not ws.closed and state.get("hello") and state.get("room")
+                  and int(state.get("role") or 0) == ROLE_OWNER
+                  and (not destination_id or state.get("account_id") == destination_id)]
+        if not owners:
+            return json_response(ok=False, status=404, error="That Owner account is not online in a lobby")
+        owner_ids = {state.get("account_id") for _, state in owners}
+        if not destination_id and len(owner_ids) > 1:
+            return json_response(ok=False, status=400, error="Choose which connected Owner account to pull to")
+        room = str(owners[0][1].get("room") or "")
+        destination_id = ""
+    elif bool(destination_id) == bool(room):
+        return json_response(ok=False, status=400, error="Choose another player's lobby or enter a room code")
+
+    if destination_id:
+        if destination_id == target_id and not pull_everyone:
+            return json_response(ok=False, status=400, error="Choose a different destination player")
+        destination = next((state for ws, state in CONNECTIONS.items()
+                            if not ws.closed and state.get("account_id") == destination_id
+                            and state.get("hello") and state.get("room")), None)
+        if not destination:
+            return json_response(ok=False, status=404, error="The destination player is not online in a room")
+        room = str(destination.get("room") or "")
+    if not room:
+        return json_response(ok=False, status=400, error="Enter a valid room code")
+
+    if pull_everyone:
+        target_sockets = [(ws, state) for ws, state in list(CONNECTIONS.items())
+                          if not ws.closed and state.get("hello") and state.get("account_id")
+                          and state.get("room") != room and not current_ban(state["account_id"])["banned"]]
+    else:
+        target_sockets = [(ws, state) for ws, state in list(CONNECTIONS.items())
+                          if not ws.closed and state.get("account_id") == target_id and state.get("hello")]
+        if not target_sockets:
+            return json_response(ok=False, status=404, error="That player is not online")
+        if any(current_ban(target_id)["banned"] for _, _ in target_sockets):
+            return json_response(ok=False, status=403, error="That player is banned")
+
+    payload = json.dumps({"t": "join_room", "room": room}, separators=(",", ":"))
+    delivered = 0
+    moved_accounts = set()
+    for ws, state in target_sockets:
+        try:
+            await ws.send_str(payload)
+            delivered += 1
+            moved_accounts.add(state.get("account_id"))
+        except Exception:
+            pass
+    if not delivered:
+        return json_response(ok=False, status=503, error="No eligible online players could be reached")
+    audit(session["username"], "everyone_pulled_to_owner" if pull_everyone and destination_mode == "owner" else
+          "everyone_pulled_to_room" if pull_everyone else "player_pulled_into_room",
+          "all" if pull_everyone else target_id, room)
+    return json_response({"sent": True, "room": room, "count": len(moved_accounts),
+                          "target_account_id": "all" if pull_everyone else target_id})
+
+
+
+
+async def unban_user(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    account_id = request.match_info["account_id"]
+    with connect_db() as db:
+        row = db.execute("SELECT id FROM accounts WHERE id=?", (account_id,)).fetchone()
+        if not row:
+            return json_response(ok=False, status=404, error="account not found")
+        db.execute("UPDATE accounts SET banned_reason='',banned_at='',banned_until='' WHERE id=?", (account_id,))
+    for ws, state in list(CONNECTIONS.items()):
+        if state.get("account_id") == account_id and not ws.closed:
+            try:
+                await ws.send_str(json.dumps({"t": "ban_status", "banned": False, "reason": "", "until": "", "permanent": False, "remaining_seconds": 0}, separators=(",", ":")))
+            except Exception:
+                pass
+    audit(session["username"], "user_unbanned", account_id)
+    return json_response({"id": account_id, "banned": False})
+
+
+async def announce(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return json_response(ok=False, status=400, error="invalid request")
+    if not isinstance(body, dict):
+        return json_response(ok=False, status=400, error="invalid request")
+    title = str(body.get("title") or "Blooded.AC Staff").strip()[:48]
+    message = str(body.get("message") or "").strip()[:500]
+    if not message:
+        return json_response(ok=False, status=400, error="message is required")
+    await broadcast({"t": "announcement", "title": title, "message": message})
+    audit(session["username"], "announcement", "all", message)
+    return json_response({"sent": True, "online": connected_count()})
+
+
+async def set_build(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    try:
+        body = await request.json()
+        build = int(body.get("build"))
+    except (ValueError, TypeError, AttributeError):
+        return json_response(ok=False, status=400, error="build must be a positive whole number")
+    if build < 1 or build > 2_000_000_000:
+        return json_response(ok=False, status=400, error="build must be a positive whole number")
+    set_db_value("build", str(build))
+    await broadcast({"t": "build", "n": build})
+    audit(session["username"], "build_changed", str(build))
+    return json_response({"build": build})
+
+
+async def delete_build(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    code = request.match_info["code"].upper()[:16]
+    with connect_db() as db:
+        cur = db.execute("DELETE FROM builds WHERE code=?", (code,))
+        deleted = cur.rowcount > 0
+    audit(session["username"], "staff_build_deleted", code)
+    if not deleted:
+        return json_response(ok=False, status=404, error="build not found")
+    return json_response({"deleted": True, "code": code})
+
+
+async def health(_: web.Request) -> web.Response:
+    return json_response({"service": "Blooded.AC", "status": "ok", "online": connected_count()})
+
+
+@web.middleware
+async def security_headers(request: web.Request, handler):
+    response = await handler(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.path.startswith("/staff"):
+        response.headers.setdefault("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+    return response
+
+
+def make_app() -> web.Application:
+    app = web.Application(client_max_size=MAX_WS_BYTES, middlewares=[security_headers])
+    app.router.add_get("/", lambda _: web.HTTPFound("/staff/"))
+    app.router.add_get("/healthz", health)
+    app.router.add_post("/ac/api/register", register)
+    app.router.add_post("/ac/api/session", create_ticket)
+    app.router.add_get("/ac/api/ws", websocket)
+    app.router.add_get("/staff/", panel_static)
+    app.router.add_get("/staff/api/me", staff_me)
+    app.router.add_post("/staff/api/login", staff_login)
+    app.router.add_post("/staff/api/logout", staff_logout)
+    app.router.add_get("/staff/api/state", staff_state)
+    app.router.add_post("/staff/api/users/{account_id}/role", set_role)
+    app.router.add_post("/staff/api/users/{account_id}/ban", ban_user)
+    app.router.add_post("/staff/api/users/{account_id}/unban", unban_user)
+    app.router.add_post("/staff/api/pull-room", pull_into_room)
+    app.router.add_post("/staff/api/announcement", announce)
+    app.router.add_post("/staff/api/build", set_build)
+    app.router.add_delete("/staff/api/builds/{code}", delete_build)
+    return app
+
+
+if __name__ == "__main__":
+    print(f"Blooded.AC server listening on http://{HOST}:{PORT}")
+    print(f"Staff panel: http://127.0.0.1:{PORT}/staff/")
+    print("For public use, put this behind HTTPS using the included Caddy example.")
+    web.run_app(make_app(), host=HOST, port=PORT, print=None, access_log=None)

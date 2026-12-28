@@ -1,0 +1,24 @@
+Blooded.AC current Tailscale Funnel deployment
+
+Public HTTPS hostname: blooded-ac.taile72e9a.ts.net
+Public staff panel:    https://blooded-ac.taile72e9a.ts.net/staff/
+Public server API:     https://blooded-ac.taile72e9a.ts.net/ac/api/
+Client transport:      HTTPS/WSS through port 443
+
+The game project build defaults are configured for this endpoint. From the project root on Windows:
+
+    .\build.ps1
+
+Equivalent explicit build configuration:
+
+    .\build.ps1 -ServerHost "blooded-ac.taile72e9a.ts.net" -ServerPort 443 -ServerSecure:$true
+
+WARNING: Tailscale Funnel publishes the service to the public internet. The staff panel remains password-protected, but its login page and the game API are publicly reachable. Do not treat this hostname as tailnet-private. Keep staff credentials strong and unique.
+
+To disable Funnel from the Tailscale container:
+
+    docker compose exec tailscale tailscale funnel --https=443 off
+
+To check the Funnel endpoint:
+
+    docker compose exec tailscale tailscale funnel status
