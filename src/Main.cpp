@@ -34,6 +34,7 @@
 #include "Room.hpp"
 #include "Protection.hpp"
 #include "Socket.hpp"
+#include "Online.hpp"
 #include "SpawnGuard.hpp"
 #include "Travel.hpp"
 #include "Weapons.hpp"
@@ -48,6 +49,7 @@ namespace {
 
     void (*oldUpdate)(Game::Player*, void*) = nullptr;
     bool configLoaded = false;
+    int previousMenuStyle = -1;
     HandMenu::Buttons handButtons;
 
     bool UsesHandMenu() { return Options::menuStyle.Int() == 0; }
@@ -152,6 +154,17 @@ namespace {
             Plugins::Started();
             Runtime::Notify("Blooded.AC", "Loaded, open with " + Options::menuButton.Text());
             Runtime::Notify("Credits", "Menu by BloodedVR, mods by Rain.lol");
+        }
+        if (Online::Banned()) {
+            if (previousMenuStyle < 0) previousMenuStyle = Options::menuStyle.Int();
+            if (Options::menuStyle.Int() != 0) Options::menuStyle.Set(0.0f);
+            if (newFrame) TickHandMenu();
+            ReportCost(start, inputEnd, Runtime::Now(), newFrame);
+            return;
+        }
+        if (previousMenuStyle >= 0) {
+            Options::menuStyle.Set(static_cast<float>(previousMenuStyle));
+            previousMenuStyle = -1;
         }
         Travel::Tick();
         Emotes::Tick(handButtons.menu, newFrame);
