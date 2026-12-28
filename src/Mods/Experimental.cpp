@@ -7,6 +7,7 @@
 #include "ItemMods.hpp"
 #include "Kits.hpp"
 #include "Loot.hpp"
+#include "ModelExport.hpp"
 #include "SpawnGuard.hpp"
 #include "Weapons.hpp"
 
@@ -225,6 +226,7 @@ namespace BloodedVR::Experimental {
     }
 
     void Tick() {
+        ModelExport::Tick();
         if (!selling) return;
         const double now = Runtime::Now();
         if (Loot::Busy() && now < tripEnds) {
@@ -250,5 +252,6 @@ namespace BloodedVR::Experimental {
         AddButton(Category::kExperimental, kCopies, "Not tested. Drops a bag full of copies of the item in your hand, with its color and size", PackHeld)
                 .supported = [] { return ItemMods::CanSpawn() && Weapons::CanSeeHeldItems(); };
         AddButton(Category::kExperimental, kKitBag, "Not tested. Drops one bag with everything from your Item Kit in it", PackKit).supported = ItemMods::CanSpawn;
+        AddButton(Category::kExperimental, "Export All Item Models", "Exports every item model as a GLB file to Downloads/Item Models", ModelExport::Start).supported = ModelExport::Supported;
     }
 }
