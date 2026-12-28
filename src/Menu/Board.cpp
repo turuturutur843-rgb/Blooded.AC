@@ -154,6 +154,7 @@ namespace BloodedVR::HandMenu {
 
         bool attachedLeft = true;
         bool floating = false;
+        bool banOverlay = false;
         bool gliding = false;
 
         Phase phase = Phase::Closed;
@@ -1265,6 +1266,31 @@ namespace BloodedVR::HandMenu {
             }
         }
 
+        void PaintBanBoard() {
+            Canvas::Mesh& mesh = meshes[0];
+            mesh.Clear();
+            Painter paint(mesh, Pack::LoadFont());
+            paint.unit = kUnit;
+            paint.originX = kWidth * 0.5f;
+            paint.originY = kHeight * 0.5f;
+            paint.down = true;
+            paint.alpha = 1.0f;
+            paint.Box({0.0f, 0.0f, kWidth, kHeight}, 0.0f, kBlack);
+            if (Online::PermanentBan()) {
+                paint.Text({8.0f, 101.0f, kWidth - 16.0f, 22.0f}, "You Are Permanently Banned From Blooded.AC", 10.0f, kWhite, Align::Center);
+            } else {
+                const int total = Online::BanRemainingSeconds();
+                const int days = total / 86400;
+                const int hours = (total / 3600) % 24;
+                const int minutes = (total / 60) % 60;
+                const int seconds = total % 60;
+                const std::string duration = "For " + std::to_string(days) + " Days " + std::to_string(hours) + " Hours "
+                    + std::to_string(minutes) + " Mins " + std::to_string(seconds) + "s";
+                paint.Text({8.0f, 88.0f, kWidth - 16.0f, 22.0f}, "You Are Banned From Using Blooded.AC", 10.0f, kWhite, Align::Center);
+                paint.Text({8.0f, 115.0f, kWidth - 16.0f, 22.0f}, duration, 10.0f, kWhite, Align::Center);
+            }
+        }
+
         void PaintBoard(float base) {
             Canvas::Mesh& mesh = meshes[0];
             mesh.Clear();
@@ -1709,6 +1735,27 @@ namespace BloodedVR::HandMenu {
         const float delta = static_cast<float>(std::clamp(now - lastTick, 0.0, 0.1));
         lastTick = now;
         frameDelta = std::max(delta, 0.001f);
+        if (Online::Banned()) {
+            banOverlay = true;
+            wanted = true;
+            typing = Typing::None;
+            widgets.clear();
+            if (anchor && !Alive()) Discard();
+            Prepare();
+            Place(delta);
+            anchor->SetActive(true);
+            phase = Phase::Open;
+            shown = 1.0f;
+            for (auto& pointer : pointers) pointer->SetActive(false);
+            boards[1]->SetActive(false);
+            PaintBanBoard();
+            boards[0]->Draw(meshes[0]);
+            return;
+        }
+        if (banOverlay) {
+            banOverlay = false;
+            Close();
+        }
         gripHeld = buttons.menuGrip;
         ReadMenuButton(buttons.menu);
         if (phase == Phase::Closed && !wanted) {
