@@ -255,6 +255,7 @@ namespace BloodedVR::Online {
             Place told;
             double nextPing = Runtime::Now() + kPingGap;
             double nextBanCheck = Runtime::Now() + 5.0;
+            double nextRoomRefresh = Runtime::Now() + 5.0;
             while (true) {
                 for (const std::string& text : link.Receive()) {
                     Handle(text, claimed);
@@ -273,6 +274,15 @@ namespace BloodedVR::Online {
                     link.Send(json({{"t", "ban_check"}}).dump());
                 }
                 if (!Connected()) continue;
+                if (now >= nextRoomRefresh) {
+                    nextRoomRefresh = now + 5.0;
+                    Place current;
+                    {
+                        std::scoped_lock guard(lock);
+                        current = wanted;
+                    }
+                    link.Send(json({{"t", "room"}, {"room", current.room}, {"id", current.id}}).dump());
+                }
                 std::deque<std::string> messages;
                 {
                     std::scoped_lock guard(lock);
