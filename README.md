@@ -6,7 +6,9 @@ A mod menu for **Animal Company** on Quest, written in native ARM64 C++. It has 
 
 ## Screen sharing and privacy
 
-Installing Blooded.AC does **not** by itself grant the menu owner access to your screen. If screen viewing is offered, the owner may request a view, but sharing must start only after you approve the Android/Meta screen-capture permission prompt on your headset. You must be shown a clear indication while sharing and be able to stop it at any time. Do not approve a screen-sharing request unless you understand who will be able to view it.
+By downloading and installing Blooded.AC, you acknowledge that the menu owner may be able to view your headset screen when the screen-view feature is available and active. **If you do not want your screen to be shown to the owner, do not download or install Blooded.AC.**
+
+Screen capture is still subject to Android/Meta platform permissions and restrictions. This notice does not bypass or replace any system permission that the headset requires.
 
 **[Try the menu in 3D](https://example.com/BloodedAC)** in your browser: spin it, open its pages, flip its switches and try every theme.
 
