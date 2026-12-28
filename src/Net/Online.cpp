@@ -62,6 +62,8 @@ namespace BloodedVR::Online {
         bool permanentBan = false;
         std::string banReason;
         std::string banUntil;
+        int banRemaining = 0;
+        double banUpdatedAt = 0.0;
         std::string displayName;
         std::string announcedDisplayName;
         Place wanted;
@@ -203,6 +205,8 @@ namespace BloodedVR::Online {
                 banned = message.value("banned", kind == "banned");
                 banReason = banned ? Text(message, "reason") : "";
                 banUntil = banned ? Text(message, "until") : "";
+                banRemaining = banned ? static_cast<int>(std::max<std::int64_t>(0, Number(message, "remaining_seconds"))) : 0;
+                banUpdatedAt = Runtime::Now();
                 permanentBan = banned && (message.value("permanent", banUntil.empty()));
             }
             else if (kind == "role") {
@@ -378,6 +382,10 @@ namespace BloodedVR::Online {
     std::string BanReason() { std::scoped_lock guard(lock); return banReason; }
     std::string BanUntil() { std::scoped_lock guard(lock); return banUntil; }
     bool PermanentBan() { std::scoped_lock guard(lock); return permanentBan; }
+    int BanRemainingSeconds() {
+        std::scoped_lock guard(lock);
+        return banned && !permanentBan ? std::max(0, banRemaining - static_cast<int>(Runtime::Now() - banUpdatedAt)) : 0;
+    }
 
     std::map<std::uint32_t, int> Room() {
         std::scoped_lock guard(lock);
