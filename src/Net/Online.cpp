@@ -58,6 +58,10 @@ namespace BloodedVR::Online {
         int count = 0;
         int role = 0;
         int newest = 0;
+        bool banned = false;
+        bool permanentBan = false;
+        std::string banReason;
+        std::string banUntil;
         Place wanted;
         std::map<std::uint32_t, int> members;
         std::deque<std::string> outbox;
@@ -192,7 +196,13 @@ namespace BloodedVR::Online {
             else if (kind == "room") ShowRoom(message);
             else if (kind == "result") Finish(message);
             else if (kind == "build") ShowNewest(static_cast<int>(Number(message, "n")));
-            else if (kind == "banned") throw Refused("Banned: " + Text(message, "reason"));
+            else if (kind == "banned" || kind == "ban_status") {
+                std::scoped_lock guard(lock);
+                banned = message.value("banned", kind == "banned");
+                banReason = banned ? Text(message, "reason") : "";
+                banUntil = banned ? Text(message, "until") : "";
+                permanentBan = banned && (message.value("permanent", banUntil.empty()));
+            }
             else if (kind == "role") {
                 std::scoped_lock guard(lock);
                 role = static_cast<int>(Number(message, "role"));
@@ -230,6 +240,7 @@ namespace BloodedVR::Online {
             bool claimed = !key.empty();
             Place told;
             double nextPing = Runtime::Now() + kPingGap;
+            double nextBanCheck = Runtime::Now() + 5.0;
             while (Options::menuOnline.On()) {
                 for (const std::string& text : link.Receive()) {
                     Handle(text, claimed);
@@ -242,6 +253,10 @@ namespace BloodedVR::Online {
                 if (now >= nextPing) {
                     nextPing = now + kPingGap;
                     link.Ping();
+                }
+                if (now >= nextBanCheck) {
+                    nextBanCheck = now + 5.0;
+                    link.Send(json({{"t", "ban_check"}}).dump());
                 }
                 if (!Connected()) continue;
                 std::deque<std::string> messages;
@@ -342,6 +357,11 @@ namespace BloodedVR::Online {
     }
 
     bool Outdated() { return Build() > 0 && NewestBuild() > Build(); }
+
+    bool Banned() { std::scoped_lock guard(lock); return banned; }
+    std::string BanReason() { std::scoped_lock guard(lock); return banReason; }
+    std::string BanUntil() { std::scoped_lock guard(lock); return banUntil; }
+    bool PermanentBan() { std::scoped_lock guard(lock); return permanentBan; }
 
     std::map<std::uint32_t, int> Room() {
         std::scoped_lock guard(lock);
