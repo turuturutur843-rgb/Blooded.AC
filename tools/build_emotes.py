@@ -100,12 +100,54 @@ def write_pack(motions,path):
         raw.extend(low); raw.extend(high)
     path.write_bytes(b"SLEM"+struct.pack("<i",len(raw))+zlib.compress(raw,9))
 
+
+def extract_fortnite(bundle, output):
+    import UnityPy
+    env=UnityPy.load(str(bundle))
+    output.mkdir(parents=True,exist_ok=True)
+    count=0
+    for index,obj in enumerate(env.objects):
+        if obj.type.name!="AnimationClip": continue
+        try:
+            clip=obj.read()
+            curves_data=[]
+            for binding in getattr(clip,"m_FloatCurves",[]) or []:
+                curve=getattr(binding,"curve",None)
+                keys=getattr(curve,"m_Curve",[]) if curve else []
+                attr=str(getattr(binding,"attribute",""))
+                path=str(getattr(binding,"path",""))
+                if not keys: continue
+                axis=attr.rsplit(".",1)[-1]
+                if "Position" in attr and axis in "xyz":
+                    prefix="RootT" if not path or path.lower()=="root" else path+"T"
+                    attr=prefix+"."+axis
+                elif "Rotation" in attr and axis in "xyzw":
+                    prefix="RootQ" if not path or path.lower()=="root" else path+"Q"
+                    attr=prefix+"."+axis
+                curves_data.append((attr,[(float(k.time),float(k.value)) for k in keys]))
+            if not curves_data: continue
+            name=str(getattr(clip,"m_Name","") or ("Fortnite "+str(index)))
+            stop=max((key[0] for _,keys in curves_data for key in keys),default=0.0)
+            lines=["m_Name: "+name,"m_SampleRate: 30","m_StopTime: "+str(stop),"m_LoopTime: 0","  m_FloatCurves:"]
+            for attr,keys in curves_data:
+                lines.extend(["  - curve:","      m_Curve:"])
+                for time,value in keys:
+                    lines.extend(["      - time: "+str(time),"        value: "+str(value)])
+                lines.append("    attribute: "+attr)
+            lines.append("  m_PPtrCurves:")
+            (output/("fortnite_"+str(index).zfill(4)+".anim")).write_text("\n".join(lines),encoding="utf-8")
+            count+=1
+        except Exception:
+            pass
+    return count
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--source",type=Path,required=True)
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--sounds",type=Path,required=True)
     p.add_argument("--sound-zip",type=Path,required=True)
+    p.add_argument("--fortnite",type=Path)
     a=p.parse_args()
     base=a.source/"AssetBundle/Unity/ColossalEmotes/Assets"
     anim=base/"AnimationClip"; sounds=base/"sounds"
@@ -115,6 +157,14 @@ def main():
         motion=build_motion(file)
         if motion: motions.append(motion)
         else: skipped.append(file.stem)
+    fortnite_extracted=0
+    if a.fortnite:
+        extracted=Path(a.output.parent/"fortnite_clips")
+        fortnite_extracted=extract_fortnite(a.fortnite,extracted)
+        for file in sorted(extracted.glob("*.anim")):
+            motion=build_motion(file)
+            if motion: motions.append(motion)
+            else: skipped.append(file.stem)
     if not motions: raise SystemExit("No compatible emote animations were found")
     a.output.parent.mkdir(parents=True,exist_ok=True); write_pack(motions,a.output)
     a.sounds.mkdir(parents=True,exist_ok=True)
@@ -124,7 +174,7 @@ def main():
     with zipfile.ZipFile(a.sound_zip,"w",zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
         for file in sorted(a.sounds.iterdir()):
             if file.is_file() and file.suffix.lower() in {".ogg",".mp3",".wav",".m4a"}: archive.write(file,file.name)
-    print(f"Built {len(motions)} emotes across {(len(motions)+7)//8} pages")
+    print(f"Built {len(motions)} emotes across {(len(motions)+7)//8} pages; extracted {fortnite_extracted} Fortnite clips")
     print(f"Skipped {len(skipped)} clips without pose tracks: {', '.join(skipped)}")
     print(f"Packed {len(list(a.sounds.iterdir()))} SoundBoard files")
 
