@@ -26,6 +26,7 @@ namespace BloodedVR::Labels {
             float size = 0.0f;
             std::array<float, 3> colour{};
             bool crown = false;
+            bool wrench = false;
         };
 
         struct Board {
@@ -62,6 +63,18 @@ namespace BloodedVR::Labels {
                     paint.Crown(place.x, place.y, label.size, Canvas::Solid(label.colour));
                     continue;
                 }
+                if (label.wrench) {
+                    const auto colour = Canvas::Solid(label.colour);
+                    paint.Line(place.x - label.size * 0.28f, place.y - label.size * 0.28f,
+                               place.x + label.size * 0.13f, place.y + label.size * 0.13f,
+                               label.size * 0.13f, colour);
+                    paint.Arc(place.x + label.size * 0.22f, place.y + label.size * 0.22f,
+                              label.size * 0.10f, label.size * 0.17f, 0.35f, 2.65f, colour, 0.2f);
+                    paint.Line(place.x + label.size * 0.10f, place.y + label.size * 0.34f,
+                               place.x + label.size * 0.32f, place.y + label.size * 0.12f,
+                               label.size * 0.10f, colour);
+                    continue;
+                }
                 std::vector<std::string> lines(1);
                 for (const char letter : label.text) {
                     if (letter == '\n') lines.emplace_back();
@@ -85,6 +98,10 @@ namespace BloodedVR::Labels {
 
     void DrawCrown(Vector3 position, float size, const std::array<float, 3>& colour) {
         if (!broken) wanted.push_back({"", position, size, colour, true});
+    }
+
+    void DrawWrench(Vector3 position, float size, const std::array<float, 3>& colour) {
+        if (!broken) wanted.push_back({"", position, size, colour, false, true});
     }
 
     void Tick() {
