@@ -4,10 +4,11 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from aiohttp import web, WSMsgType
@@ -594,7 +595,7 @@ async def staff_state(request: web.Request) -> web.Response:
     if not session:
         return json_response(ok=False, status=401, error="login required")
     with connect_db() as db:
-        account_rows = db.execute("SELECT id,display_name,role,banned_reason,created_at,last_seen FROM accounts ORDER BY created_at DESC LIMIT 500").fetchall()
+        account_rows = db.execute("SELECT id,display_name,role,banned_reason,banned_until,created_at,last_seen FROM accounts ORDER BY created_at DESC LIMIT 500").fetchall()
         build_rows = db.execute("SELECT code,name,owner_id,created_at FROM builds ORDER BY created_at DESC LIMIT 200").fetchall()
         audit_rows = db.execute("SELECT created_at,actor,action,target,detail FROM audit ORDER BY id DESC LIMIT 30").fetchall()
         total_accounts = db.execute("SELECT COUNT(*) AS n FROM accounts").fetchone()["n"]
@@ -610,7 +611,7 @@ async def staff_state(request: web.Request) -> web.Response:
         live = online_by_account.get(account_id)
         display_name = row["display_name"] or saved_names.get(account_id) or "Name not received yet"
         users.append({"id": account_id, "display_name": display_name, "role": row["role"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
-                      "created_at": row["created_at"], "last_seen": row["last_seen"], "online": bool(live),
+                      "ban_until": row["banned_until"], "created_at": row["created_at"], "last_seen": row["last_seen"], "online": bool(live),
                       "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0})
     return json_response({
         "online": connected_count(), "accounts": int(total_accounts), "build_count": int(total_builds),
@@ -665,13 +666,24 @@ async def ban_user(request: web.Request) -> web.Response:
     if not isinstance(body, dict):
         body = {}
     reason = str(body.get("reason") or "Banned by staff").strip()[:240]
+    duration_text = str(body.get("duration") or "").strip().lower()
+    banned_until = ""
+    if duration_text and duration_text not in {"permanent", "perm"}:
+        matches = re.findall(r"(\d+)\s*([wdhms])", duration_text)
+        if not matches or re.sub(r"\s+", "", "".join(number + unit for number, unit in matches)) != re.sub(r"\s+", "", duration_text):
+            return json_response(ok=False, status=400, error="Invalid duration. Use examples like 30m, 12h, 3d, or 1w 2d.")
+        seconds = sum(int(number) * {"w": 604800, "d": 86400, "h": 3600, "m": 60, "s": 1}[unit] for number, unit in matches)
+        if seconds < 1 or seconds > 315360000:
+            return json_response(ok=False, status=400, error="Ban duration must be between 1 second and 10 years.")
+        banned_until = (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat()
     with connect_db() as db:
         row = db.execute("SELECT role FROM accounts WHERE id=?", (account_id,)).fetchone()
         if not row:
             return json_response(ok=False, status=404, error="account not found")
         if int(row["role"]) == ROLE_OWNER:
             return json_response(ok=False, status=409, error="The owner account cannot be banned here")
-        db.execute("UPDATE accounts SET banned_reason=?,banned_at=? WHERE id=?", (reason, utc_now(), account_id))
+        db.execute("UPDATE accounts SET banned_reason=?,banned_at=?,banned_until=? WHERE id=?",
+                   (reason, utc_now(), banned_until, account_id))
     status = current_ban(account_id)
     for ws, state in list(CONNECTIONS.items()):
         if state.get("account_id") == account_id and not ws.closed:
@@ -679,8 +691,9 @@ async def ban_user(request: web.Request) -> web.Response:
                 await ws.send_str(json.dumps({"t": "ban_status", **status}, separators=(",", ":")))
             except Exception:
                 pass
-    audit(session["username"], "user_banned", account_id, reason)
-    return json_response({"id": account_id, "banned": True, "reason": reason})
+    detail = reason + (" · until " + banned_until if banned_until else " · permanent")
+    audit(session["username"], "user_banned", account_id, detail)
+    return json_response({"id": account_id, **status})
 
 
 async def unban_user(request: web.Request) -> web.Response:
