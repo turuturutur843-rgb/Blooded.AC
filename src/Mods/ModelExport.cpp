@@ -255,7 +255,7 @@ namespace BloodedVR::ModelExport {
                 Color color{1.0f, 1.0f, 1.0f, 1.0f};
                 static BNM::Method<Color> getColor = BNM::Class("UnityEngine", "Material").GetMethod("get_color", 0);
                 if (material && getColor.IsValid()) {
-                    try { color = getColor[material](); } catch (...) {}
+                    try { color = getColor[reinterpret_cast<void*>(material)](); } catch (...) {}
                 }
                 materials.push_back({
                     {"name", "Material"},
