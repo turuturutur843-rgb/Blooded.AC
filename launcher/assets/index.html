@@ -300,11 +300,11 @@ button.chip:disabled { opacity: .45; pointer-events: none; }
     <!-- Inventions -->
     <section class="screen" id="screen-inventions" hidden>
         <div class="head">
-            <h2>Inventions</h2><p>Public Mikeybox Workshop builds</p>
+            <h2>Inventions</h2><p>Public BlueStar items</p>
             <div class="tools"><button class="chip" id="refresh-inventions">Refresh</button></div>
         </div>
         <div class="grid" id="invention-list"></div>
-        <div class="foot"><div class="hint" id="invention-hint">Tap a build to install its JSON into unityitems</div><div class="pager" id="invention-pager"></div></div>
+        <div class="foot"><div class="hint" id="invention-hint">Tap an item to install its JSON into unityitems</div><div class="pager" id="invention-pager"></div></div>
     </section>
 
     <!-- Sounds -->
@@ -436,10 +436,10 @@ function renderInventions(state) {
     const list = find('invention-list');
     list.replaceChildren();
     for (const project of entries.slice(inventionPage * PER_PAGE, (inventionPage + 1) * PER_PAGE)) {
-        const meta = [project.kind, project.owner, project.tags, project.contentBytes ? (project.contentBytes / 1024).toFixed(1) + ' KB' : ''].filter(Boolean).join(' · ');
+        const meta = [project.size ? (project.size / 1024).toFixed(1) + ' KB' : '', project.parts ? project.parts + ' parts' : '', project.bot ? 'BlueStar bot' : 'Community upload'].filter(Boolean).join(' · ');
         list.append(card(project.title, project.description || meta, meta, !!project.downloaded, !!state.busy, () => window.Native?.downloadInvention(project.id)));
     }
-    if (!entries.length) list.append(emptyPage(state.inventionsLoaded ? 'No public inventions were returned.' : 'Loading recent Workshop inventions…'));
+    if (!entries.length) list.append(emptyPage(state.inventionsLoaded ? 'No public BlueStar items were returned.' : 'Loading BlueStar inventions…'));
     const count = pages + (state.inventionsHasMore ? 1 : 0);
     pager(find('invention-pager'), count, inventionPage, way => {
         if (way > 0 && inventionPage >= pages - 1) {
