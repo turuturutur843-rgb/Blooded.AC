@@ -54,12 +54,10 @@ final class Launcher {
     private String soundState = "wait";
     private String soundText = "Checking";
     private Map<String, Long> sounds = new HashMap<>();
-    private final List<WorkshopProject> inventions = new ArrayList<>();
+    private final List<BlueStarInvention> inventions = new ArrayList<>();
     private final List<CatalogSound> catalogSounds = new ArrayList<>();
     private final Set<String> importedInventions = new HashSet<>();
     private final Set<String> importedCatalogSounds = new HashSet<>();
-    private String workshopCursor = "";
-    private boolean workshopHasMore;
     private boolean workshopLoaded;
     private boolean catalogSoundsLoaded;
     private boolean loaderInstalled;
@@ -115,36 +113,15 @@ final class Launcher {
 
     void refreshInventions() {
         start(() -> {
-            note("Loading recent Mikeybox Workshop inventions");
-            WorkshopApi.Page page = WorkshopApi.page("");
+            note("Loading BlueStar inventions");
+            List<BlueStarInvention> found = BlueStarInvention.all();
             synchronized (this) {
                 inventions.clear();
-                addProjects(page.projects);
-                workshopCursor = page.nextCursor;
-                workshopHasMore = !workshopCursor.isEmpty();
+                inventions.addAll(found);
                 workshopLoaded = true;
                 publish();
             }
-            note("Loaded " + page.projects.size() + " public Workshop projects");
-        });
-    }
-
-    void moreInventions() {
-        start(() -> {
-            String cursor;
-            synchronized (this) {
-                if (!workshopHasMore || workshopCursor.isEmpty()) return;
-                cursor = workshopCursor;
-            }
-            note("Loading more Workshop inventions");
-            WorkshopApi.Page page = WorkshopApi.page(cursor);
-            synchronized (this) {
-                addProjects(page.projects);
-                workshopCursor = page.nextCursor;
-                workshopHasMore = !workshopCursor.isEmpty();
-                publish();
-            }
-            note("Loaded " + page.projects.size() + " more Workshop projects");
+            note("Loaded " + found.size() + " public BlueStar inventions");
         });
     }
 
@@ -152,28 +129,26 @@ final class Launcher {
         start(() -> {
             if (!root.ready() || game == null) check();
             if (!root.ready() || game == null) throw new IOException("Superuser and Animal Company are needed to install inventions");
-            WorkshopProject project = findProject(id);
-            if (project == null) throw new IOException("Refresh the Inventions tab and choose a public project");
-            if (importedInventions.contains(project.id)) {
-                note(project.title + " is already in your Inventions folder");
+            BlueStarInvention invention = findInvention(id);
+            if (invention == null) throw new IOException("Refresh the Inventions tab and choose a public item");
+            if (importedInventions.contains(invention.id)) {
+                note(invention.name + " is already in your Inventions folder");
                 return;
             }
-            note("Downloading " + project.title + " from Mikeybox Workshop");
-            String json;
-            try { json = WorkshopApi.download(project); }
-            catch (WorkshopApi.IOExceptionLike failure) { throw new IOException(failure.getMessage(), failure); }
+            note("Downloading " + invention.name + " from BlueStar");
+            String json = BlueStarInvention.download(invention);
             byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-            if (bytes.length == 0 || bytes.length > WorkshopApi.MAX_BYTES) throw new IOException("Invention is empty or larger than 5 MB");
+            if (bytes.length == 0 || bytes.length > BlueStarInvention.MAX_BYTES) throw new IOException("Invention is empty or larger than 5 MB");
             File folder = inventionFolder();
             if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Could not make the invention download folder");
-            File target = new File(folder, project.fileName());
+            File target = new File(folder, invention.fileName());
             Files.write(target, new ByteArrayInputStream(bytes));
             run("inventions.sh");
-            importedInventions.add(project.id);
+            importedInventions.add(invention.id);
             context.getSharedPreferences("catalog-imports", Context.MODE_PRIVATE).edit()
                     .putStringSet("inventions", new HashSet<>(importedInventions)).apply();
             synchronized (this) { publish(); }
-            note("Added " + project.title + " to Blooded.AC/unityitems");
+            note("Added " + invention.name + " to Blooded.AC/unityitems");
         });
     }
 
@@ -230,21 +205,8 @@ final class Launcher {
         });
     }
 
-    private synchronized void addProjects(List<WorkshopProject> found) {
-        for (WorkshopProject project : found) {
-            boolean duplicate = false;
-            for (WorkshopProject entry : inventions) if (entry.id.equals(project.id)) { duplicate = true; break; }
-            if (!duplicate) inventions.add(project);
-        }
-    }
-
-    private synchronized WorkshopProject findProject(String id) {
-        for (WorkshopProject project : inventions) if (project.id.equals(id)) return project;
-        return null;
-    }
-
-    private synchronized CatalogSound findCatalogSound(String id) {
-        for (CatalogSound sound : catalogSounds) if (sound.id.equals(id)) return sound;
+    private synchronized BlueStarInvention findInvention(String id) {
+        for (BlueStarInvention invention : inventions) if (invention.id.equals(id)) return invention;
         return null;
     }
 
@@ -470,7 +432,7 @@ final class Launcher {
             state.put("menu", part(menuState, menuText));
             state.put("sounds", part(soundState, soundText));
             JSONArray inventionItems = new JSONArray();
-            for (WorkshopProject project : inventions) inventionItems.put(project.state(importedInventions.contains(project.id)));
+            for (BlueStarInvention invention : inventions) inventionItems.put(invention.state(importedInventions.contains(invention.id)));
             JSONArray soundItems = new JSONArray();
             for (CatalogSound sound : catalogSounds) {
                 soundItems.put(new JSONObject().put("id", sound.id).put("name", sound.name)
@@ -478,7 +440,7 @@ final class Launcher {
             }
             state.put("inventions", inventionItems);
             state.put("inventionsLoaded", workshopLoaded);
-            state.put("inventionsHasMore", workshopHasMore);
+            state.put("inventionsHasMore", false);
             state.put("catalogSounds", soundItems);
             state.put("catalogSoundsLoaded", catalogSoundsLoaded);
             state.put("patched", loaderInstalled && menuInstalled);
