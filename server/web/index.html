@@ -282,7 +282,7 @@ td.empty { text-align: center; }
             </section>
 
             <section class="page hidden" data-page="players">
-                <div class="head"><div><h2>Players</h2><p>Accounts, roles and bans</p></div><div class="tools"><span class="statusline" id="userCount"></span></div></div>
+                <div class="head"><div><h2>Players</h2><p>Accounts, roles and bans</p></div><div class="tools"><span class="statusline" id="userCount"></span><button id="openPull" type="button">Pull Into Room</button></div></div>
                 <div class="card"><div class="field" style="margin-top:0"><input id="search" placeholder="Filter by display name, account ID or room code"></div><div class="tablewrap"><table><thead><tr><th>Player / room code</th><th>Status</th><th>Role</th><th>Actions</th></tr></thead><tbody id="users"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody></table></div></div>
             </section>
 
@@ -309,6 +309,21 @@ td.empty { text-align: center; }
     <div class="frame"></div>
 </div>
 <div id="toast" class="toast hidden"></div>
+<div id="pullModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pullTitle">
+  <form class="modal" id="pullForm">
+    <div class="modal-top">
+      <div class="modal-mark">↗</div>
+      <div><h2 id="pullTitle">Pull Into Room</h2><p class="sub">Move an online player to another player's lobby or a room code.</p></div>
+    </div>
+    <div class="field"><label for="pullSearch">Search players</label><input id="pullSearch" type="search" placeholder="Search display name or account ID"></div>
+    <div class="field"><label for="pullTarget">Player to pull</label><select id="pullTarget" required></select></div>
+    <div class="field"><label for="pullDestination">Join this player's lobby</label><select id="pullDestination"><option value="">Choose an online player…</option></select></div>
+    <div class="field"><label for="pullCode">Or enter a room code</label><input id="pullCode" maxlength="16" autocomplete="off" placeholder="Room code"></div>
+    <p class="modal-hint">Choose either a destination player or a room code.</p>
+    <div class="modal-error" id="pullError" role="alert"></div>
+    <div class="modal-actions"><button type="button" class="subtle" id="pullCancel">Cancel</button><button type="submit" id="pullSubmit">Pull player</button></div>
+  </form>
+</div>
 <div id="banModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="banTitle">
   <form class="modal" id="banForm">
     <div class="modal-top">
@@ -347,6 +362,44 @@ function renderUsers(){const query=$('search').value.toLowerCase();const users=(
 function renderBuilds(){const items=state?.builds||[];$('builds').innerHTML=items.length?items.map(b=>`<div class="buildrow"><div><strong>${esc(b.name)}</strong><small>${esc(b.owner_name||'Unknown player')} <span class="code">· ${esc(b.owner_id)}</span></small><small class="code">${esc(b.code)}</small></div><button class="danger" data-action="delete-build" data-code="${esc(b.code)}">Delete</button></div>`).join(''):'<div class="empty">No shared builds yet</div>'}
 function renderAudit(){const items=state?.audit||[];$('audit').innerHTML=items.length?items.map(a=>`<tr><td>${esc(a.created_at)}</td><td>${esc(a.actor_name||a.actor)}${a.actor_name&&a.actor_name!==a.actor?`<small class="code">${esc(a.actor)}</small>`:''}</td><td>${esc(a.action)}</td><td>${esc(a.target_name||a.target)}${a.target_name&&a.target_name!==a.target?`<small class="code">${esc(a.target)}</small>`:''}</td><td>${esc(a.detail)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">No activity yet</td></tr>'}
 async function refresh(){state=await api('/state');$('online').textContent=state.online;$('accounts').textContent=state.accounts;$('buildCount').textContent=state.build_count;$('buildNumber').textContent=state.build;$('buildInput').value=state.build;$('connection').textContent='Live · '+state.online;$('ownerStatus').textContent=state.owner_claim_available?'Available':'Claimed';$('ownerKey').value=state.owner_claim_available?state.owner_claim_key:'Owner key already claimed';$('copyOwner').disabled=!state.owner_claim_available; if(state.owner_claim_available){$('ownerNotice').textContent='First-start setup: save the one-time owner claim key shown on the Server page. It grants the first claiming account Owner role.';$('ownerNotice').classList.remove('hidden')}else{$('ownerNotice').classList.add('hidden')}renderUsers();renderBuilds();renderAudit()}
+function pullPlayers(){
+  const q=$('pullSearch').value.trim().toLowerCase();
+  const users=(state?.users||[]).filter(u=>u.online&&!u.banned);
+  const target=$('pullTarget'), destination=$('pullDestination');
+  const oldTarget=target.value, oldDestination=destination.value;
+  const matches=users.filter(u=>(u.display_name+' '+u.id+' '+u.room).toLowerCase().includes(q));
+  target.innerHTML=matches.length?matches.map(u=>`<option value="${esc(u.id)}">${esc(u.display_name||'Unknown player')} · ${esc(u.id.slice(0,8))}</option>`).join(''):'<option value="">No online players found</option>';
+  destination.innerHTML='<option value="">Choose an online player…</option>'+users.filter(u=>u.room&&(u.display_name+' '+u.id+' '+u.room).toLowerCase().includes(q)).map(u=>`<option value="${esc(u.id)}">${esc(u.display_name||'Unknown player')} · ${esc(u.room)}</option>`).join('');
+  if(matches.some(u=>u.id===oldTarget))target.value=oldTarget;
+  if(users.some(u=>u.id===oldDestination&&u.room))destination.value=oldDestination;
+}
+function openPullModal(){
+  $('pullSearch').value='';$('pullCode').value='';$('pullError').textContent='';
+  pullPlayers();$('pullModal').classList.remove('hidden');$('pullSearch').focus();
+}
+function closePullModal(){$('pullModal').classList.add('hidden')}
+$('openPull').addEventListener('click',openPullModal);
+$('pullCancel').addEventListener('click',closePullModal);
+$('pullModal').addEventListener('click',e=>{if(e.target===$('pullModal'))closePullModal()});
+$('pullSearch').addEventListener('input',pullPlayers);
+$('pullDestination').addEventListener('change',()=>{if($('pullDestination').value)$('pullCode').value=''});
+$('pullCode').addEventListener('input',()=>{if($('pullCode').value.trim())$('pullDestination').value=''});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pullModal').classList.contains('hidden'))closePullModal()});
+$('pullForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const target_account_id=$('pullTarget').value;
+  const destination_account_id=$('pullDestination').value;
+  const room=$('pullCode').value.trim();
+  $('pullError').textContent='';
+  if(!target_account_id){$('pullError').textContent='Choose an online player.';return}
+  if(Boolean(destination_account_id)===Boolean(room)){$('pullError').textContent='Choose a destination player or enter a room code, not both.';return}
+  $('pullSubmit').disabled=true;
+  try{
+    const result=await api('/pull-room',{method:'POST',body:JSON.stringify({target_account_id,destination_account_id,room})});
+    closePullModal();toast('Room command sent · '+result.room);
+  }catch(err){$('pullError').textContent=err.message}
+  finally{$('pullSubmit').disabled=false}
+});
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').textContent='';try{const data=await api('/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value})});csrf=data.csrf;showApp();await refresh()}catch(err){$('loginError').textContent=err.message}});
 $('refresh').addEventListener('click',()=>refresh().catch(e=>toast(e.message)));
 $('logout').addEventListener('click',async()=>{try{await api('/logout',{method:'POST',body:'{}'})}catch(e){}showLogin()});
