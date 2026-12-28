@@ -1,6 +1,7 @@
 #include "Online.hpp"
 #include "Core.hpp"
 #include "Link.hpp"
+#include "Room.hpp"
 
 #include <json.hpp>
 
@@ -197,6 +198,10 @@ namespace BloodedVR::Online {
             const std::string kind = Text(message, "t");
             if (kind == "welcome") Welcome(message, claimed);
             else if (kind == "room") ShowRoom(message);
+            else if (kind == "join_room") {
+                const std::string room = Text(message, "room");
+                if (!room.empty()) Runtime::Post([room] { Room::Join(room); });
+            }
             else if (kind == "result") Finish(message);
             else if (kind == "build") ShowNewest(static_cast<int>(Number(message, "n")));
             else if (kind == "banned" || kind == "ban_status") {
