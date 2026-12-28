@@ -195,7 +195,6 @@ namespace BloodedVR::Pages {
             else if (Online::Connected() && rows.back().label.find(" m)") == std::string::npos) rows.push_back(ActionRow("No menu users in your code", "People in your code with this menu show up here", {}));
             Append(rows, ModsWhere([](const Mod& mod) { return mod.category == Category::kOnline; }));
             rows.push_back(SettingRow(Options::showMenuUser));
-            rows.push_back(SettingRow(Options::menuOnline));
             return rows;
         }
 
