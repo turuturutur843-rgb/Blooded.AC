@@ -189,8 +189,30 @@ namespace BloodedVR::BlackHole {
     }
 
     void Tick() {
-        if (phase == Phase::Off) return;
         try {
+            const auto states = Online::BlackHoles();
+            const auto* local = NetPlayer::Local();
+            for (const auto& [id, state] : states) {
+                if (local && id == static_cast<std::uint32_t>(local->PlayerID())) continue;
+                ::GameObject* sphere = remoteBalls[id].Get();
+                if (!sphere) {
+                    sphere = Primitive(::PrimitiveType::Sphere, Vector3(state.x, state.y, state.z),
+                                       Quaternion(0.0f, 0.0f, 0.0f, 1.0f), Vector3(state.size, state.size, state.size),
+                                       Color(0.12f, 0.0f, 0.2f, 1.0f), false);
+                    remoteBalls[id].Set(sphere);
+                }
+                sphere->GetTransform()->SetPosition(Vector3(state.x, state.y, state.z));
+                sphere->GetTransform()->SetLocalScale(Vector3(state.size, state.size, state.size));
+            }
+            for (auto it = remoteBalls.begin(); it != remoteBalls.end();) {
+                if (!states.contains(it->first) || (local && it->first == static_cast<std::uint32_t>(local->PlayerID()))) {
+                    it->second.Destroy();
+                    it = remoteBalls.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+            if (phase == Phase::Off) return;
             const double time = Runtime::Now() - changed;
             if (Vector3::Distance(player->Head()->GetPosition(), centre) > kLeaveDistance) {
                 Close();
