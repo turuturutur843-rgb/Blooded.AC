@@ -125,7 +125,6 @@ namespace BloodedVR::Online {
             if (!known) account = Register();
             json answer = Call("/ac/api/session", account);
             if (known && Text(answer, "error") == "bad account") answer = Call("/ac/api/session", Register());
-            if (Text(answer, "error") == "banned") throw Refused("Banned: " + Text(answer, "reason"));
             if (!Worked(answer)) throw Refused(Problem(answer));
             return Text(Part(answer, "data"), "ticket");
         }
