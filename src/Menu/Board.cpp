@@ -1291,9 +1291,9 @@ namespace BloodedVR::HandMenu {
                     + std::to_string(minutes) + " Mins " + std::to_string(seconds) + "s";
             }
 
-            paint.Text({8.0f, 70.0f, kWidth - 16.0f, 24.0f}, "YOU ARE BANNED FROM USING BLOODED.AC", 10.0f, kWhite, Align::Centre);
-            paint.Text({8.0f, 105.0f, kWidth - 16.0f, 20.0f}, "REASON: " + reason, 8.5f, kWhite, Align::Centre, 2);
-            paint.Text({8.0f, 151.0f, kWidth - 16.0f, 20.0f}, "TIME: " + time, 8.5f, kWhite, Align::Centre, 2);
+            paint.Text({8.0f, 58.0f, kWidth - 16.0f, 30.0f}, "YOU ARE BANNED FROM USING BLOODED.AC", 13.0f, kWhite, Align::Centre);
+            paint.Text({8.0f, 105.0f, kWidth - 16.0f, 30.0f}, "REASON: " + reason, 10.5f, kWhite, Align::Centre, 2);
+            paint.Text({8.0f, 157.0f, kWidth - 16.0f, 30.0f}, "TIME: " + time, 10.5f, kWhite, Align::Centre, 2);
         }
 
         void PaintBoard(float base) {
@@ -1741,10 +1741,24 @@ namespace BloodedVR::HandMenu {
         lastTick = now;
         frameDelta = std::max(delta, 0.001f);
         if (Online::Banned()) {
-            banOverlay = true;
-            wanted = true;
+            const bool pressed = buttons.menu && !buttonBefore;
+            buttonBefore = buttons.menu;
+            if (!banOverlay) {
+                banOverlay = true;
+                wanted = true;
+            } else if (pressed) {
+                wanted = !wanted;
+            }
             typing = Typing::None;
             widgets.clear();
+            if (!wanted) {
+                if (anchor) {
+                    anchor->SetActive(false);
+                    for (auto& pointer : pointers) pointer->SetActive(false);
+                    for (auto& board : boards) board->SetActive(false);
+                }
+                return;
+            }
             if (anchor && !Alive()) Discard();
             Prepare();
             Place(delta);
