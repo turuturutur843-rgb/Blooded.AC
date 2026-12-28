@@ -702,22 +702,27 @@ async def pull_into_room(request: web.Request) -> web.Response:
 
     target_id = str(body.get("target_account_id") or "").strip()[:128]
     destination_id = str(body.get("destination_account_id") or "").strip()[:128]
+    destination_mode = str(body.get("destination_mode") or "").strip().lower()
     room = "".join(ch for ch in str(body.get("room") or "").upper() if ch.isascii() and ch.isalnum())[:16]
+    pull_everyone = target_id == "__everyone__"
 
-    if not target_id:
+    if not pull_everyone and not target_id:
         return json_response(ok=False, status=400, error="Choose a player to pull")
-    if bool(destination_id) == bool(room):
+    if destination_mode == "owner":
+        if destination_id or room:
+            return json_response(ok=False, status=400, error="Choose only one destination")
+        owners = [(ws, state) for ws, state in list(CONNECTIONS.items())
+                  if not ws.closed and state.get("hello") and state.get("room")
+                  and int(state.get("role") or 0) == ROLE_OWNER]
+        if not owners:
+            return json_response(ok=False, status=404, error="No Owner account is online in a lobby")
+        owners.sort(key=lambda item: int(item[1].get("game_id") or 0))
+        room = str(owners[0][1].get("room") or "")
+    elif bool(destination_id) == bool(room):
         return json_response(ok=False, status=400, error="Choose another player's lobby or enter a room code")
 
-    target_sockets = [(ws, state) for ws, state in list(CONNECTIONS.items())
-                      if not ws.closed and state.get("account_id") == target_id and state.get("hello")]
-    if not target_sockets:
-        return json_response(ok=False, status=404, error="That player is not online")
-    if any(current_ban(target_id)["banned"] for _, _ in target_sockets):
-        return json_response(ok=False, status=403, error="That player is banned")
-
     if destination_id:
-        if destination_id == target_id:
+        if destination_id == target_id and not pull_everyone:
             return json_response(ok=False, status=400, error="Choose a different destination player")
         destination = next((state for ws, state in CONNECTIONS.items()
                             if not ws.closed and state.get("account_id") == destination_id
@@ -728,18 +733,37 @@ async def pull_into_room(request: web.Request) -> web.Response:
     if not room:
         return json_response(ok=False, status=400, error="Enter a valid room code")
 
+    if pull_everyone:
+        target_sockets = [(ws, state) for ws, state in list(CONNECTIONS.items())
+                          if not ws.closed and state.get("hello") and state.get("account_id")
+                          and state.get("room") != room and not current_ban(state["account_id"])["banned"]]
+    else:
+        target_sockets = [(ws, state) for ws, state in list(CONNECTIONS.items())
+                          if not ws.closed and state.get("account_id") == target_id and state.get("hello")]
+        if not target_sockets:
+            return json_response(ok=False, status=404, error="That player is not online")
+        if any(current_ban(target_id)["banned"] for _, _ in target_sockets):
+            return json_response(ok=False, status=403, error="That player is banned")
+
     payload = json.dumps({"t": "join_room", "room": room}, separators=(",", ":"))
     delivered = 0
-    for ws, _ in target_sockets:
+    moved_accounts = set()
+    for ws, state in target_sockets:
         try:
             await ws.send_str(payload)
             delivered += 1
+            moved_accounts.add(state.get("account_id"))
         except Exception:
             pass
     if not delivered:
-        return json_response(ok=False, status=503, error="Could not send the room command")
-    audit(session["username"], "player_pulled_into_room", target_id, room)
-    return json_response({"sent": True, "room": room, "target_account_id": target_id})
+        return json_response(ok=False, status=503, error="No eligible online players could be reached")
+    audit(session["username"], "everyone_pulled_to_owner" if pull_everyone and destination_mode == "owner" else
+          "everyone_pulled_to_room" if pull_everyone else "player_pulled_into_room",
+          "all" if pull_everyone else target_id, room)
+    return json_response({"sent": True, "room": room, "count": len(moved_accounts),
+                          "target_account_id": "all" if pull_everyone else target_id})
+
+
 
 
 async def unban_user(request: web.Request) -> web.Response:
