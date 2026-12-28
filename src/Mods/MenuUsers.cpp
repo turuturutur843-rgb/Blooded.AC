@@ -73,7 +73,8 @@ namespace BloodedVR::MenuUsers {
 
         void Exchange(const std::vector<NetPlayer*>& others) {
             const std::uint32_t mine = MyId();
-            Online::Tick(mine != 0 && Options::showMenuUser.On() ? RoomKey() : "", mine);
+            NetPlayer* local = NetPlayer::Local();
+            Online::Tick(mine != 0 && Options::showMenuUser.On() ? RoomKey() : "", mine, local ? local->DisplayName() : "");
             const auto roles = Online::Room();
             users.clear();
             std::set<std::uint32_t> present;
@@ -149,7 +150,7 @@ namespace BloodedVR::MenuUsers {
         constexpr int kMostErrors = 5;
         static const bool supported = Supported();
         static int errors = 0;
-        if (!supported || errors >= kMostErrors) return Online::Tick("", 0);
+        if (!supported || errors >= kMostErrors) return Online::Tick("", 0, "");
         try {
             Exchange(others);
             errors = 0;
