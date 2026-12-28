@@ -638,12 +638,6 @@ async def set_role(request: web.Request) -> web.Response:
         row = db.execute("SELECT role FROM accounts WHERE id=?", (account_id,)).fetchone()
         if not row:
             return json_response(ok=False, status=404, error="account not found")
-        if int(row["role"]) == ROLE_OWNER and role != ROLE_OWNER:
-            return json_response(ok=False, status=409, error="The owner account cannot be demoted here")
-        if role == ROLE_OWNER:
-            current = db.execute("SELECT id FROM accounts WHERE role=? AND id<>?", (ROLE_OWNER, account_id)).fetchone()
-            if current:
-                return json_response(ok=False, status=409, error="An owner is already assigned")
         db.execute("UPDATE accounts SET role=? WHERE id=?", (role, account_id))
     for ws, state in list(CONNECTIONS.items()):
         if state.get("account_id") == account_id and not ws.closed:
