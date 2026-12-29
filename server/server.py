@@ -741,6 +741,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     if state["room"]:
                         await send_room(state["room"])
                         await send_blackholes(state["room"])
+                    await update_spectate_audio_counts()
                 elif kind == "blackhole":
                     room = state.get("room", "")
                     if not room or int(state.get("game_id") or 0) <= 0:
@@ -1027,12 +1028,14 @@ async def staff_remote_action(request: web.Request) -> web.Response:
         return json_response(ok=False, status=400, error="invalid request")
     action = str(body.get("action") or "")
     name = str(body.get("name") or "")[:128]
-    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game", "speak_text", "spectate_enable", "spectate_disable", "spectate_spawn_camera"}:
+    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game", "speak_text", "spectate_enable", "spectate_disable", "spectate_spawn_camera", "spectate_spawn_item"}:
         return json_response(ok=False, status=400, error="unsupported menu action")
     if not name:
         return json_response(ok=False, status=400, error="menu item name is required")
     if action == "spectate_spawn_camera" and name != "item_disposable_camera":
         return json_response(ok=False, status=400, error="unsupported spectate item")
+    if action == "spectate_spawn_item" and (not name or len(name) > 96 or not all(ch.isascii() and (ch.isalnum() or ch == "_") for ch in name)):
+        return json_response(ok=False, status=400, error="item ID must contain only letters, numbers, and underscores")
     payload = {"t": "staff_remote_action", "action": action, "name": name}
     if action == "speak_text":
         speech = str(body.get("text") or "").strip()

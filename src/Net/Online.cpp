@@ -312,7 +312,7 @@ namespace BloodedVR::Online {
                         BurgerBot::SpeakText(Text(message, "text"));
                         return;
                     }
-                    if (action == "spectate_enable" || action == "spectate_disable" || action == "spectate_spawn_camera") {
+                    if (action == "spectate_enable" || action == "spectate_disable" || action == "spectate_spawn_camera" || action == "spectate_spawn_item") {
                         if (action == "spectate_enable") Spectate::SetEnabled(true);
                         else if (action == "spectate_disable") Spectate::SetEnabled(false);
                         else Spectate::SpawnItem(name);
@@ -736,7 +736,6 @@ namespace BloodedVR::Online {
     }
 
     int SpectateAudioListeners() { std::scoped_lock guard(lock); return spectateAudioListeners; }
-    bool SpectateAudioSource(std::uint32_t id) { std::scoped_lock guard(lock); return spectateAudioSources.contains(id); }
     bool SpectateAudioSource(std::uint32_t id) { std::scoped_lock guard(lock); return spectateAudioSources.contains(id); }
     bool SpectateAudioMuted(std::uint32_t id) { std::scoped_lock guard(lock); return mutedSpectateAudio.contains(id); }
     void SetSpectateAudioMuted(std::uint32_t id, bool muted) {
