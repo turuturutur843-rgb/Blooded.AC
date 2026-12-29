@@ -1437,9 +1437,11 @@ namespace BloodedVR::HandMenu {
                 x += width + kKeyGap;
                 return area;
             };
-            Key(paint, kShift, place(54.0f), caps == Caps::Locked ? "CAPS" : "Shift", caps != Caps::Off, [] { caps = caps == Caps::Off ? Caps::Once : caps == Caps::Once ? Caps::Locked : Caps::Off; });
-            Key(paint, kSpace, place(150.0f), "Space", false, [] { PressKey(" "); });
-            const Rect erase = place(44.0f);
+            Key(paint, kShift, place(42.0f), caps == Caps::Locked ? "CAPS" : "Shift", caps != Caps::Off, [] { caps = caps == Caps::Off ? Caps::Once : caps == Caps::Once ? Caps::Locked : Caps::Off; });
+            Key(paint, kKey + 40, place(27.0f), "<", false, [] { PressKey("<"); });
+            Key(paint, kKey + 41, place(27.0f), ">", false, [] { PressKey(">"); });
+            Key(paint, kSpace, place(100.0f), "Space", false, [] { PressKey(" "); });
+            const Rect erase = place(36.0f);
             Key(paint, kErase, erase, "", false,
                 [] {
                     if (typed.empty()) return;
@@ -1449,8 +1451,8 @@ namespace BloodedVR::HandMenu {
                 },
                 true);
             paint.Erase(erase.MidX(), erase.MidY(), 17.0f, look.text, look.row);
-            Key(paint, kCancel, place(58.0f), "Cancel", false, [] { TypingEnded(false); });
-            Key(paint, kDone, place(58.0f), "Done", true, [] { TypingEnded(true); });
+            Key(paint, kCancel, place(44.0f), "Cancel", false, [] { TypingEnded(false); });
+            Key(paint, kDone, place(44.0f), "Done", true, [] { TypingEnded(true); });
         }
 
         Vector3 FrontOf(float distance, Quaternion& rotation) {
