@@ -217,7 +217,7 @@ namespace BloodedVR::Online {
                                                    {"parent", Pages::Parent(category)}});
                 json rows = json::array();
                 for (const Pages::Row& row : Pages::Rows(category)) {
-                    json item = {{"label", row.label}, {"tooltip", row.tooltip}, {"target", row.target},
+                    json item = {{"index", rows.size()}, {"label", row.label}, {"tooltip", row.tooltip}, {"target", row.target},
                                  {"active", row.active}, {"fixed", row.fixed}};
                     if (row.mod) {
                         item["kind"] = "mod";
@@ -234,7 +234,7 @@ namespace BloodedVR::Online {
                         item["value"] = row.setting->Float();
                         item["text"] = row.setting->Text();
                     } else {
-                        item["kind"] = row.target.empty() ? "local" : "link";
+                        item["kind"] = !row.target.empty() ? "link" : row.ask ? "ask" : row.click ? "action" : "local";
                         if (!row.target.empty()) pending.push_back(row.target);
                     }
                     rows.push_back(std::move(item));
@@ -295,8 +295,14 @@ namespace BloodedVR::Online {
             else if (kind == "staff_remote_action") {
                 const std::string action = Text(message, "action");
                 const std::string name = Text(message, "name");
-                Runtime::Notify("Staff Remote Menu", "A staff member changed " + name);
+                Runtime::Notify("Staff Remote Menu", "A staff member changed " + (name.empty() ? std::string("your menu") : name));
                 Runtime::Post([action, name, message] {
+                    if (action == "page_press") {
+                        const std::string category = Text(message, "category");
+                        const int index = static_cast<int>(Number(message, "index"));
+                        Pages::RemotePress(category, index);
+                        return;
+                    }
                     if (action == "mod_toggle" || action == "mod_press") {
                         for (const auto& entry : Registry::Mods()) {
                             Mod& mod = *entry;
