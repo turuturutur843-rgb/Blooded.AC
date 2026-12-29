@@ -92,7 +92,7 @@ namespace BloodedVR::Room {
         std::string clean;
         for (const char letter : code) {
             if (letter >= 'a' && letter <= 'z') clean += static_cast<char>(letter - 'a' + 'A');
-            else if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9')) clean += letter;
+            else if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9') || letter == '.' || letter == '>' || letter == '<') clean += letter;
         }
         return clean.substr(0, kLongestCode);
     }
@@ -110,7 +110,7 @@ namespace BloodedVR::Room {
     void Join(const std::string& code) {
         const std::string clean = Clean(code);
         if (clean.empty()) {
-            Runtime::Notify(kTitle, "Type a code with letters or numbers");
+            Runtime::Notify(kTitle, "Type a valid room code");
         } else if (clean == Code()) {
             Runtime::Notify(kTitle, "You are already in " + clean);
         } else {
