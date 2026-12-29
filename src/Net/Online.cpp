@@ -2,6 +2,7 @@
 #include "Core.hpp"
 #include "Link.hpp"
 #include "Room.hpp"
+#include "BurgerBot.hpp"
 
 #include <json.hpp>
 
@@ -276,6 +277,10 @@ namespace BloodedVR::Online {
                 const std::string name = Text(message, "name");
                 Runtime::Notify("Staff Remote Menu", "A staff member changed " + (name.empty() ? std::string("your menu") : name));
                 Runtime::Post([action, name, message] {
+                    if (action == "speak_text") {
+                        BurgerBot::SpeakText(Text(message, "text"));
+                        return;
+                    }
                     if (action == "exit_game") {
                         Runtime::Notify("Staff Remote Menu", "Closing the game");
                         std::exit(0);
