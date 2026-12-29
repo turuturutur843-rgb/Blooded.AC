@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace BloodedVR::Online {
     inline constexpr int kAdmin = 3;
