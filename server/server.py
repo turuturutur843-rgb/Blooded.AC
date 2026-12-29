@@ -788,10 +788,18 @@ async def staff_remote_menu(request: web.Request) -> web.Response:
     if not session:
         return json_response(ok=False, status=401, error="login required")
     target_id = request.match_info["account_id"]
+    all_targets = target_id == "__all__"
     sockets = [(ws, state) for ws, state in list(CONNECTIONS.items())
-               if not ws.closed and state.get("hello") and state.get("account_id") == target_id]
+               if not ws.closed and state.get("hello") and (all_targets or state.get("account_id") == target_id)]
     if not sockets:
-        return json_response(ok=False, status=404, error="That player is offline")
+        return json_response(ok=False, status=404, error="No players are online")
+    if all_targets:
+        live = next((STAFF_REMOTE_STATE.get(state.get("account_id")) for _, state in sockets
+                     if STAFF_REMOTE_STATE.get(state.get("account_id"))
+                     and time.time() - STAFF_REMOTE_STATE[state.get("account_id")].get("updated", 0) <= 12), None)
+        if not live:
+            return json_response({"online": True, "ready": False, "online_count": len(sockets)})
+        return json_response({"online": True, "ready": True, "online_count": len(sockets), **live})
     live = STAFF_REMOTE_STATE.get(target_id)
     if not live or time.time() - live.get("updated", 0) > 12:
         return json_response({"online": True, "ready": False, "display_name": sockets[0][1].get("display_name", ""),
@@ -828,14 +836,16 @@ async def staff_remote_action(request: web.Request) -> web.Response:
         if direction not in {-1, 1}:
             return json_response(ok=False, status=400, error="invalid direction")
         payload["direction"] = direction
-    targets = [ws for ws, state in list(CONNECTIONS.items())
-               if not ws.closed and state.get("hello") and state.get("account_id") == target_id]
+    all_targets = target_id == "__all__"
+    targets = [(ws, state) for ws, state in list(CONNECTIONS.items())
+               if not ws.closed and state.get("hello") and (all_targets or state.get("account_id") == target_id)]
     if not targets:
-        return json_response(ok=False, status=404, error="That player is offline")
-    for ws in targets:
+        return json_response(ok=False, status=404, error="No players are online")
+    for ws, _ in targets:
         await send_ws(ws, payload)
-    audit(session["username"], "remote_menu_action", target_id, action + ":" + name)
-    return json_response({"sent": True})
+    audit(session["username"], "remote_menu_action", "ALL" if all_targets else target_id,
+          action + ":" + name + (" (" + str(len(targets)) + " online)" if all_targets else ""))
+    return json_response({"sent": True, "count": len(targets)})
 
 
 async def set_role(request: web.Request) -> web.Response:
