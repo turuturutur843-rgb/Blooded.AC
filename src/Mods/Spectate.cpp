@@ -34,6 +34,40 @@ namespace BloodedVR::Spectate {
             result.z = value[2].get<float>(); result.w = value[3].get<float>();
             return true;
         }
+        Quaternion AlignUp(const Vector3& direction) {
+            const float length = std::sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z);
+            Quaternion result{};
+            if (length < 0.0001f) return result;
+            const float x = direction.x / length;
+            const float y = direction.y / length;
+            const float z = direction.z / length;
+            const float dot = std::clamp(y, -1.0f, 1.0f);
+            if (dot < -0.9999f) { result.x = 1.0f; result.w = 0.0f; return result; }
+            const float scale = std::sqrt((1.0f + dot) * 2.0f);
+            result.x = z / scale;
+            result.y = 0.0f;
+            result.z = -x / scale;
+            result.w = scale * 0.5f;
+            return result;
+        }
+        void PlaceSegment(Ref<::GameObject>& reference, const Vector3& from, const Vector3& to, float radius, Color colour) {
+            const Vector3 delta = to - from;
+            const float length = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+            if (length < 0.001f) return;
+            const Vector3 position = (from + to) * 0.5f;
+            const Quaternion rotation = AlignUp(delta);
+            ::GameObject* object = reference.Get();
+            if (!object) {
+                object = Game::Primitive(static_cast<::PrimitiveType>(1), position, rotation, Vector3(radius, length * 0.5f + radius, radius), colour, false);
+                reference.Set(object);
+            }
+            if (object && object->Alive()) {
+                ::Transform* transform = object->GetTransform();
+                transform->SetPosition(position);
+                transform->SetRotation(rotation);
+                transform->SetLocalScale(Vector3(radius, length * 0.5f + radius, radius));
+            }
+        }
         ::GameObject* MakeMarker(float size, Color colour) {
             try { return Game::Primitive(static_cast<::PrimitiveType>(0), Vector3(), Quaternion(), Vector3(size, size, size), colour, false); }
             catch (...) { return nullptr; }
@@ -49,6 +83,18 @@ namespace BloodedVR::Spectate {
             for (auto& entry : ghosts) for (auto& part : entry.second.parts) part.Destroy();
             ghosts.clear();
         }
+        void SecureCamera(::Component* item) {
+            if (!item || !item->Alive()) return;
+            auto* body = reinterpret_cast<::Rigidbody*>(item->GetComponentInChildren(::Rigidbody::GetType(), true));
+            if (body && body->Alive()) { body->SetIsKinematic(true); body->SetVelocity(Vector3()); }
+            ::GameObject* root = item->GetGameObject();
+            if (!root || !root->Alive()) return;
+            auto* colliders = root->GetComponentsInChildren(::Collider::GetType());
+            if (colliders) for (::Component* component : colliders->ToVector()) {
+                auto* collider = reinterpret_cast<::Collider*>(component);
+                if (collider && collider->Alive()) collider->SetEnabled(false);
+            }
+        }
         void MakeCamera() {
             if (camera.Get() || cameraAttempted || Runtime::Now() < cameraRetryAt) return;
             cameraAttempted = true;
@@ -59,14 +105,7 @@ namespace BloodedVR::Spectate {
             auto* item = reinterpret_cast<::Component*>(Game::SpawnItem("item_disposable_camera", position, head->GetRotation()));
             if (!item || !item->Alive()) { cameraAttempted = false; cameraRetryAt = Runtime::Now() + 1.0; return; }
             camera.Set(item);
-            ::GameObject* root = item->GetGameObject();
-            if (root) {
-                auto* colliders = root->GetComponentsInChildren(::Collider::GetType());
-                if (colliders) for (::Component* component : colliders->ToVector()) {
-                    auto* collider = reinterpret_cast<::Collider*>(component);
-                    if (collider && collider->Alive()) collider->SetEnabled(false);
-                }
-            }
+            SecureCamera(item);
         }
         void UpdateCamera() {
             ::Component* item = camera.Get();
@@ -132,15 +171,9 @@ namespace BloodedVR::Spectate {
                     if (rotations.is_array() && rotations.size() > i && ReadRotation(rotations[i], rotation)) object->GetTransform()->SetRotation(rotation);
                 }
             }
-            const Vector3 torsoPosition = (positions[0] + positions[1]) * 0.5f;
-            auto placeBodyPart = [&](std::size_t index, const Vector3& position, const Vector3& scale, Color colour) {
-                ::GameObject* object = ghost.parts[index].Get();
-                if (!object) { object = Game::Primitive(static_cast<::PrimitiveType>(1), position, Quaternion(), scale, colour, false); ghost.parts[index].Set(object); }
-                if (object && object->Alive()) object->GetTransform()->SetPosition(position);
-            };
-            placeBodyPart(12, torsoPosition, Vector3(0.16f, 0.28f, 0.13f), bodyColour);
-            placeBodyPart(13, (positions[1] + positions[2]) * 0.5f, Vector3(0.07f, 0.23f, 0.07f), handColour);
-            placeBodyPart(14, (positions[1] + positions[3]) * 0.5f, Vector3(0.07f, 0.23f, 0.07f), handColour);
+            PlaceSegment(ghost.parts[12], positions[0], positions[1], 0.13f, bodyColour);
+            PlaceSegment(ghost.parts[13], positions[1], positions[2], 0.065f, handColour);
+            PlaceSegment(ghost.parts[14], positions[1], positions[3], 0.065f, handColour);
             const json items = frame.value("items", json::array());
             const json itemRotations = frame.value("item_rotations", json::array());
             for (std::size_t i = 0; i < 8; ++i) {
@@ -168,13 +201,16 @@ namespace BloodedVR::Spectate {
         else { cameraAttempted = false; Runtime::Notify("Spectate", "3D spectating enabled. Camera indicator is visible in-world."); }
     }
     void SpawnItem(const std::string& item) {
-        if (item.empty() || item.size() > 96 || !std::all_of(item.begin(), item.end(), [](unsigned char c) { return std::isalnum(c) || c == '_'; })) return;
+        if (item.empty() || item.size() > 96 || !std::all_of(item.begin(), item.end(), [](unsigned char c) { return c < 128 && (std::isalnum(c) || c == '_'); })) return;
         NetPlayer* local = NetPlayer::Local();
         ::Transform* head = local ? local->Part("headFollower") : nullptr;
         if (!head || !head->Alive()) { Runtime::Notify("Spectate", "Join a room before spawning an item"); return; }
+        const bool cameraItem = item == "item_disposable_camera";
+        if (cameraItem) ClearCamera();
         const Vector3 position = head->GetPosition() + head->GetForward() * 1.2f;
         auto* spawned = reinterpret_cast<::Component*>(Game::SpawnItem(item, position, head->GetRotation()));
-        if (!spawned || !spawned->Alive()) Runtime::Notify("Spectate", "Could not spawn " + item);
+        if (!spawned || !spawned->Alive()) { Runtime::Notify("Spectate", "Could not spawn " + item); return; }
+        if (cameraItem) { camera.Set(spawned); cameraAttempted = true; SecureCamera(spawned); }
     }
     void Tick() {
         if (!Online::Connected()) { ClearCamera(); HideGhosts(); return; }
