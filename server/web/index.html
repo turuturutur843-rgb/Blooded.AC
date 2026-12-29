@@ -585,6 +585,7 @@ function renderRemoteMenu(){
   const onCount=mods.filter(m=>m.enabled).length;
   const tiles=[];
   if(remoteCategory==='Main'&&!q)tiles.push('<button class="rb-tile" data-rm="exit_game" data-name="Exit Game" style="border-color:#b83232"><span class="rb-arrow">⏻</span><span class="rb-txt"><b>Exit Game</b><small>Close the game on the selected player</small></span></button>');
+  if(remoteCategory==='Blood Bot'&&!q)tiles.push('<div class="rb-tile rb-set"><b>Speak As Blood Bot</b><input id="rbSpeakText" maxlength="240" placeholder="Type what Blood Bot should say" style="width:100%;margin:8px 0;padding:9px;border-radius:8px;background:#17131a;color:#fff;border:1px solid #55404a"><button data-rm="speak_text" data-name="Blood Bot" style="width:100%">Speak</button><small>Uses the selected player\'s Blood Bot TTS voice</small></div>');
   children.forEach(n=>tiles.push('<button class="rb-tile" data-rm-nav="'+esc(n)+'"><span class="rb-arrow">➔</span><span class="rb-txt"><b>'+esc(n)+'</b></span></button>'));
   rows.forEach(row=>{
     if(isSettingsPage){
@@ -638,6 +639,11 @@ $('remoteMenuContent').addEventListener('click',async e=>{
   const button=e.target.closest('[data-rm]');if(!button||!remoteAccount)return;
   const payload={action:button.dataset.rm,name:button.dataset.name};
   if(payload.action==='exit_game'&&!confirm('Close the game on '+(remoteAccount==='__all__'?'ALL online players':'the selected player')+'?'))return;
+  if(payload.action==='speak_text'){
+    payload.text=($('rbSpeakText')?.value||'').trim();
+    if(!payload.text){toast('Type something for Blood Bot to say');return}
+    if(payload.text.length>240){toast('Keep it under 240 characters');return}
+  }
   if(payload.action==='page_press'){payload.category=button.dataset.category;payload.index=Number(button.dataset.index)}
   if(payload.action==='mod_toggle')payload.enabled=button.dataset.enabled==='true';
   if(payload.action==='setting_step')payload.direction=Number(button.dataset.dir);
