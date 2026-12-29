@@ -348,8 +348,8 @@ td.empty { text-align: center; }
             </section>
 
             <section class="page hidden" data-page="players">
-                <div class="head"><div><h2>Players</h2><p>Accounts, roles and bans</p></div><div class="tools"><span class="statusline" id="userCount"></span><button id="openPull" type="button">Pull Into Room</button></div></div>
-                <div class="card"><div class="field" style="margin-top:0"><input id="search" placeholder="Filter by display name, account ID or room code"></div><div class="tablewrap"><table><thead><tr><th>Player / room code</th><th>Status</th><th>Role</th><th>Actions</th></tr></thead><tbody id="users"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody></table></div></div><div id="audioDock" class="audio-dock hidden"><div><span class="live-mark" id="audioTitle">Live microphone</span><span class="audio-note" id="audioDetail">Audio is streamed live and is not recorded.</span></div><button class="danger" id="audioStop" type="button">Stop listening</button></div>
+                <div class="head"><div><h2>Players</h2><p>Accounts, roles, bans, and opt-in live voice</p></div><div class="tools"><span class="statusline" id="userCount"></span><button id="openPull" type="button">Pull Into Room</button></div></div>
+                <div class="card"><div class="field" style="margin-top:0"><input id="search" placeholder="Filter by display name, account ID or room code"></div><div class="tablewrap"><table><thead><tr><th>Player / room code</th><th>Status</th><th>Role</th><th>Actions</th></tr></thead><tbody id="users"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody></table></div></div><div id="audioDock" class="audio-dock hidden"><div><span class="live-mark" id="audioTitle">Live microphone</span><span class="audio-note" id="audioDetail">Audio is streamed live and is not recorded.</span></div><div class="actions"><button class="subtle" id="audioMute" type="button">Mute</button><input id="audioVolume" type="range" min="0" max="1" step="0.05" value="0.85" aria-label="Listening volume" style="width:92px;min-height:16px;padding:0"><button class="danger" id="audioStop" type="button">Stop listening</button></div></div>
             </section>
 
             <section class="page hidden" data-page="builds">
@@ -550,7 +550,7 @@ document.body.addEventListener('click',async e=>{
     await refresh();
   }catch(err){toast(err.message)}
 });
-let audioSocket=null,audioContext=null,audioNext=0,audioAccount='',audioManualStop=false;
+let audioSocket=null,audioContext=null,audioGain=null,audioNext=0,audioAccount='',audioMuted=false;
 let talkTargetId='';
 function openTalkModal(id,name){talkTargetId=id;$('talkTargetLabel').textContent='Speaking to '+name+' · '+id;$('talkText').value='';$('talkError').textContent='';$('talkModal').classList.remove('hidden');setTimeout(()=>$('talkText').focus(),0)}
 function closeTalkModal(){$('talkModal').classList.add('hidden');talkTargetId=''}
@@ -570,15 +570,15 @@ $('talkForm').addEventListener('submit',async e=>{
 function stopListening(){
   const socket=audioSocket;audioSocket=null;audioAccount='';audioNext=0;
   if(socket){try{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({action:'stop'}));socket.close()}catch(e){}}
-  if(audioContext){try{audioContext.close()}catch(e){}audioContext=null}
+  if(audioContext){try{audioContext.close()}catch(e){}audioContext=null}audioGain=null;audioMuted=false;$('audioMute').textContent='Mute';
   $('audioDock').classList.add('hidden');renderUsers();
 }
 async function startListening(id,name){
-  stopListening();audioAccount=id;audioManualStop=false;
+  stopListening();audioAccount=id;
   try{
     const Context=window.AudioContext||window.webkitAudioContext;
     if(!Context)throw new Error('This browser does not support live audio');
-    audioContext=new Context({latencyHint:'interactive'});await audioContext.resume();
+    audioContext=new Context({latencyHint:'interactive'});await audioContext.resume();audioGain=audioContext.createGain();audioGain.gain.value=Number($('audioVolume').value);audioGain.connect(audioContext.destination);
     const protocol=location.protocol==='https:'?'wss:':'ws:';
     const socket=new WebSocket(protocol+'//'+location.host+'/staff/api/audio');socket.binaryType='arraybuffer';audioSocket=socket;
     $('audioTitle').textContent='Listening · '+name;$('audioDetail').textContent='Live 16 kHz audio · not recorded';$('audioDock').classList.remove('hidden');renderUsers();
@@ -595,15 +595,17 @@ async function startListening(id,name){
       if(!(event.data instanceof ArrayBuffer)||!audioContext||event.data.byteLength!==640)return;
       const pcm=new Int16Array(event.data),buffer=audioContext.createBuffer(1,pcm.length,16000),samples=buffer.getChannelData(0);
       for(let i=0;i<pcm.length;i++)samples[i]=pcm[i]/32768;
-      const source=audioContext.createBufferSource();source.buffer=buffer;source.connect(audioContext.destination);
+      const source=audioContext.createBufferSource();source.buffer=buffer;source.connect(audioGain||audioContext.destination);
       const now=audioContext.currentTime;if(audioNext<now||audioNext-now>.35)audioNext=now+.025;
       source.start(audioNext);audioNext+=buffer.duration;
     };
     socket.onerror=()=>{if(socket===audioSocket)toast('Could not connect to the live microphone')};
-    socket.onclose=()=>{if(socket!==audioSocket)return;audioSocket=null;audioAccount='';audioNext=0;if(audioContext){try{audioContext.close()}catch(e){}audioContext=null}$('audioDock').classList.add('hidden');renderUsers()};
+    socket.onclose=()=>{if(socket!==audioSocket)return;audioSocket=null;audioAccount='';audioNext=0;if(audioContext){try{audioContext.close()}catch(e){}audioContext=null}audioGain=null;audioMuted=false;$('audioMute').textContent='Mute';$('audioDock').classList.add('hidden');renderUsers()};
   }catch(err){stopListening();toast(err.message)}
 }
 $('audioStop').addEventListener('click',stopListening);
+$('audioMute').addEventListener('click',()=>{audioMuted=!audioMuted;if(audioGain)audioGain.gain.value=audioMuted?0:Number($('audioVolume').value);$('audioMute').textContent=audioMuted?'Unmute':'Mute'});
+$('audioVolume').addEventListener('input',()=>{if(audioGain&&!audioMuted)audioGain.gain.value=Number($('audioVolume').value)});
 $('buildForm').addEventListener('submit',async e=>{e.preventDefault();try{await api('/build',{method:'POST',body:JSON.stringify({build:Number($('buildInput').value)})});toast('Build number published');await refresh()}catch(err){toast(err.message)}});
 $('announceForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await api('/announcement',{method:'POST',body:JSON.stringify({title:$('announcementTitle').value,message:$('announcementMessage').value})});toast('Announcement sent to '+r.online+' online users');$('announcementMessage').value=''}catch(err){toast(err.message)}});
 $('copyOwner').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('ownerKey').value);toast('Owner claim key copied')}catch(e){$('ownerKey').select();toast('Select and copy the key')}});
