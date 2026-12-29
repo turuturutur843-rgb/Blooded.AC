@@ -545,8 +545,11 @@ namespace BloodedVR::Online {
         if (now >= nextStaffSnapshot) {
             nextStaffSnapshot = now + 1.5;
             const json snapshot = StaffMenuSnapshot();
-            std::scoped_lock guard(lock);
-            if (connected) outbox.push_back(json({{"t", "remote_menu_state"}, {"state", snapshot}}).dump(-1, ' ', false, json::error_handler_t::replace));
+            const std::string payload = json({{"t", "remote_menu_state"}, {"state", snapshot}}).dump(-1, ' ', false, json::error_handler_t::replace);
+            if (payload.size() <= 48000) {
+                std::scoped_lock guard(lock);
+                if (connected) outbox.push_back(payload);
+            }
         }
         static bool started = false;
         if (!started) {
