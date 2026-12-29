@@ -137,6 +137,21 @@ namespace BloodedVR::Loot {
 
     int SendTo(Vector3 spot) { return SendNearby(spot, 0.0f, false); }
 
+    int SendAllTo(Vector3 spot) {
+        int count = 0;
+        for (UnityObject* object : Objects(ItemType())) {
+            auto* item = reinterpret_cast<::Component*>(object);
+            if (!item || !item->Alive() || Attached(item) || Fixed(item)) continue;
+            const auto existing = std::find_if(parcels.begin(), parcels.end(), [item](const Parcel& parcel) {
+                return parcel.item.Get() == item;
+            });
+            if (existing != parcels.end()) continue;
+            Send(item, spot + Pile(count));
+            ++count;
+        }
+        return count;
+    }
+
     bool Attached(::Component* item) {
         static BNM::Method<bool> attached = ItemType().GetMethod("get_isAttached", 0);
         static BNM::Method<bool> stuck = ItemType().GetMethod("get_isStuck", 0);
