@@ -42,6 +42,7 @@ namespace BloodedVR::Online {
     void SetSpectateAudioWatching(bool enabled);
     int SpectateAudioListeners();
     bool SpectateAudioSource(std::uint32_t id);
+    bool SpectateAudioSource(std::uint32_t id);
     bool SpectateAudioMuted(std::uint32_t id);
     void SetSpectateAudioMuted(std::uint32_t id, bool muted);
     std::vector<std::pair<std::uint32_t, std::string>> SpectatePlayers();

@@ -294,6 +294,31 @@ namespace BloodedVR::Pages {
                 [] { Online::SetMicSharing(!Online::MicSharing()); });
             microphone.active = Online::MicSharing();
             rows.push_back(std::move(microphone));
+            Row viewer = ActionRow("Spectate Viewer: " + std::string(Online::SpectateWatching() ? "ON" : "OFF"),
+                "Enabled by default. View live 3D player and item positions. Turn OFF to stop viewing.",
+                [] { Spectate::SetEnabled(!Online::SpectateWatching()); });
+            viewer.active = Online::SpectateWatching();
+            rows.push_back(std::move(viewer));
+            Row micBroadcast = ActionRow("Lobby Mic Broadcast: " + std::string(Online::SpectateAudioSharing() ? "ON" : "OFF"),
+                "Enabled by default. Other players in your room can hear your microphone. Turn OFF to stop.",
+                [] { Online::SetSpectateAudioSharing(!Online::SpectateAudioSharing()); });
+            micBroadcast.active = Online::SpectateAudioSharing();
+            rows.push_back(std::move(micBroadcast));
+            Row lobbyAudio = ActionRow("Lobby Audio Playback: " + std::string(Online::SpectateAudioWatching() ? "ON" : "OFF"),
+                "Enabled by default. Hear other players who share their lobby microphone. Turn OFF to mute everyone.",
+                [] { Online::SetSpectateAudioWatching(!Online::SpectateAudioWatching()); });
+            lobbyAudio.active = Online::SpectateAudioWatching();
+            rows.push_back(std::move(lobbyAudio));
+            rows.push_back(ActionRow("Spectate Camera: visible", "A disposable-camera indicator follows your viewpoint while Spectate is enabled.", {}));
+            for (const auto& player : Online::SpectatePlayers()) {
+                const auto id = player.first;
+                const std::string name = player.second.empty() ? std::to_string(id) : player.second;
+                Row mute = ActionRow(std::string(Online::SpectateAudioMuted(id) ? "Unmute " : "Mute ") + name,
+                    "Mute or unmute this player's Spectate microphone locally.",
+                    [id] { Online::SetSpectateAudioMuted(id, !Online::SpectateAudioMuted(id)); });
+                mute.active = Online::SpectateAudioMuted(id);
+                rows.push_back(std::move(mute));
+            }
             if (Online::MicListeners() > 0) rows.push_back(ActionRow("Live Mic Listeners: " + std::to_string(Online::MicListeners()),
                 "Your microphone is currently being streamed live to the staff website. Turn Microphone Access off to stop.", {}));
             if (Online::Role() == Online::kOwner) {

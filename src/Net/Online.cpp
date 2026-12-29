@@ -235,7 +235,8 @@ namespace BloodedVR::Online {
                 {"online", {{"connected", Connected()}, {"status", Status()}, {"users", Count()},
                     {"mic_access", MicSharing()}, {"mic_listeners", MicListeners()},
                     {"spectate_sharing", SpectateSharing()}, {"spectate_watching", SpectateWatching()},
-                    {"role", Role()}}}};
+                    {"spectate_audio_share", SpectateAudioSharing()}, {"spectate_audio_watch", SpectateAudioWatching()},
+                    {"spectate_audio_listeners", SpectateAudioListeners()}, {"role", Role()}}}};
             for (const auto& entry : Registry::Mods()) {
                 const Mod& mod = *entry;
                 state["mods"].push_back({{"name", mod.name}, {"category", mod.category},
@@ -735,6 +736,7 @@ namespace BloodedVR::Online {
     }
 
     int SpectateAudioListeners() { std::scoped_lock guard(lock); return spectateAudioListeners; }
+    bool SpectateAudioSource(std::uint32_t id) { std::scoped_lock guard(lock); return spectateAudioSources.contains(id); }
     bool SpectateAudioSource(std::uint32_t id) { std::scoped_lock guard(lock); return spectateAudioSources.contains(id); }
     bool SpectateAudioMuted(std::uint32_t id) { std::scoped_lock guard(lock); return mutedSpectateAudio.contains(id); }
     void SetSpectateAudioMuted(std::uint32_t id, bool muted) {
