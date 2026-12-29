@@ -819,7 +819,7 @@ async def staff_remote_action(request: web.Request) -> web.Response:
         return json_response(ok=False, status=400, error="invalid request")
     action = str(body.get("action") or "")
     name = str(body.get("name") or "")[:128]
-    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step"}:
+    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game"}:
         return json_response(ok=False, status=400, error="unsupported menu action")
     if not name:
         return json_response(ok=False, status=400, error="menu item name is required")
