@@ -555,7 +555,7 @@ namespace BloodedVR::ItemMods {
             nextFind = 0.0;
         }
 
-        enum class RoomItemAction { Bring, Randomize };
+        enum class RoomItemAction { Bring, Randomize, Tiny, Giant };
         struct RoomItemTask {
             Ref<::Component> item;
             Look look;
@@ -573,21 +573,27 @@ namespace BloodedVR::ItemMods {
                 if (!item || !item->Alive()) continue;
                 RoomItemTask& task = roomItemTasks.emplace_back();
                 task.item.Set(item);
-                task.look = action == RoomItemAction::Randomize ? RandomLook() : Look{};
+                if (action == RoomItemAction::Randomize) task.look = RandomLook();
+                else if (action == RoomItemAction::Tiny) task.look.size = -1.0f;
+                else if (action == RoomItemAction::Giant) task.look.size = 1.0f;
                 task.destination = centre + Spread(index++);
                 Prefabs::Reclaim(item);
             }
+            const char* title = action == RoomItemAction::Bring ? "Bring All Items"
+                    : action == RoomItemAction::Randomize ? "Randomize All Items"
+                    : action == RoomItemAction::Tiny ? "Tiny All Items" : "Giant All Items";
             if (roomItemTasks.empty()) {
-                Runtime::Notify(action == RoomItemAction::Bring ? "Bring All Items" : "Randomize All Items", "No room items found");
+                Runtime::Notify(title, "No room items found");
                 return;
             }
             nextRoomItemTask = Runtime::Now() + 0.35;
-            Runtime::Notify(action == RoomItemAction::Bring ? "Bring All Items" : "Randomize All Items",
-                            std::to_string(roomItemTasks.size()) + " items queued");
+            Runtime::Notify(title, std::to_string(roomItemTasks.size()) + " items queued");
         }
 
         void BringAllItems() { StartRoomItemAction(RoomItemAction::Bring); }
         void RandomizeAllItems() { StartRoomItemAction(RoomItemAction::Randomize); }
+        void TinyAllItems() { StartRoomItemAction(RoomItemAction::Tiny); }
+        void GiantAllItems() { StartRoomItemAction(RoomItemAction::Giant); }
 
         void TickRoomItemTasks() {
             const double now = Runtime::Now();
@@ -894,6 +900,10 @@ namespace BloodedVR::ItemMods {
         AddButton(Category::kItems, "Bring All Items", "Reclaims network ownership and brings every loose or held item in the room to you", BringAllItems)
                 .supported = [] { return HasMethod("GrabbableObject", "Teleport", 1); };
         AddButton(Category::kItems, "Randomize All Items", "Reclaims network ownership and randomizes the size and color of every loose or held item in the room", RandomizeAllItems)
+                .supported = CanEdit;
+        AddButton(Category::kItems, "Tiny All Items", "Sets every loose or held room item to minimum size (-127)", TinyAllItems)
+                .supported = CanEdit;
+        AddButton(Category::kItems, "Giant All Items", "Sets every loose or held room item to maximum size (127)", GiantAllItems)
                 .supported = CanEdit;
         AddToggle(Category::kItems, "Every Item = 300k", "Repeatedly sets every active item's additional sell value to 300,000", EveryItem300k)
                 .supported = CanSetAdditionalSellValue;
