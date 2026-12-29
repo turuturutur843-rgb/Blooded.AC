@@ -698,7 +698,7 @@ namespace BloodedVR::Mods {
             ::Transform* head = other->Part("head");
             if (!head || !head->Alive()) continue;
             const Vector3 position = head->GetPosition();
-            entries.push_back({other->DisplayName(), Vector3::Distance(origin, position), {position.x, position.y, position.z}, MenuUsers::Role(other)});
+            entries.push_back({other->DisplayName(), static_cast<std::uint32_t>(other->PlayerID()), Vector3::Distance(origin, position), {position.x, position.y, position.z}, MenuUsers::Role(other)});
         }
         Runtime::SetPlayers(std::move(entries));
     }
