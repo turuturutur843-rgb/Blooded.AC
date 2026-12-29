@@ -354,14 +354,14 @@ async def result(ws: web.WebSocketResponse, seq: int, *, data=None, error: str |
 def safe_build_name(value: object) -> str:
     if not isinstance(value, str):
         return ""
-    value = "".join(ch for ch in value[:24] if ch.isalnum() or ch in " -_").strip()
+    value = "".join(ch for ch in value[:24] if ch.isalnum() or ch in " -_.<>").strip()
     return value
 
 
 def safe_display_name(value: object) -> str:
     if not isinstance(value, str):
         return ""
-    return "".join(ch for ch in value[:32] if ch.isalnum() or ch in " _.-'").strip()
+    return "".join(ch for ch in value[:32] if ch.isalnum() or ch in " _.-'<>").strip()
 
 def load_display_name_store() -> dict[str, str]:
     path = DATA / "display-names.json"
