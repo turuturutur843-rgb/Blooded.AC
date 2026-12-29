@@ -3,12 +3,15 @@
 #include "Link.hpp"
 #include "Room.hpp"
 #include "BurgerBot.hpp"
+#include "Game.hpp"
+#include "Spectate.hpp"
 
 #include <json.hpp>
 
 #include <android/log.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <chrono>
@@ -88,6 +91,8 @@ namespace BloodedVR::Online {
         std::vector<std::int16_t> micPending;
         std::atomic<bool> micSharing{true};
         std::atomic<bool> spectateSharing{true};
+        std::atomic<bool> spectateWatching{false};
+        std::map<std::uint32_t, std::string> spectateFrames;
         bool micStreaming = false;
         int micListeners = 0;
         std::map<int, Answer> waiting;
@@ -219,6 +224,7 @@ namespace BloodedVR::Online {
             json state = {{"mods", json::array()}, {"settings", json::array()},
                 {"online", {{"connected", Connected()}, {"status", Status()}, {"users", Count()},
                     {"mic_access", MicSharing()}, {"mic_listeners", MicListeners()},
+                    {"spectate_sharing", SpectateSharing()}, {"spectate_watching", SpectateWatching()},
                     {"role", Role()}}}};
             for (const auto& entry : Registry::Mods()) {
                 const Mod& mod = *entry;
@@ -293,6 +299,12 @@ namespace BloodedVR::Online {
                 Runtime::Post([action, name, message] {
                     if (action == "speak_text") {
                         BurgerBot::SpeakText(Text(message, "text"));
+                        return;
+                    }
+                    if (action == "spectate_enable" || action == "spectate_disable" || action == "spectate_spawn_camera") {
+                        if (action == "spectate_enable") Spectate::SetEnabled(true);
+                        else if (action == "spectate_disable") Spectate::SetEnabled(false);
+                        else Spectate::SpawnItem(name);
                         return;
                     }
                     if (action == "exit_game") {
@@ -384,6 +396,18 @@ namespace BloodedVR::Online {
                 }
                 if (changedState) Runtime::Notify("Microphone", active ? "Live microphone sharing started" : "Live microphone sharing stopped");
             }
+            else if (kind == "spectate_frame") {
+                const auto id = static_cast<std::uint32_t>(Number(message, "id"));
+                if (id && spectateWatching.load() && message.contains("frame") && message["frame"].is_object()) {
+                    std::scoped_lock guard(lock);
+                    spectateFrames[id] = message.dump();
+                }
+            }
+            else if (kind == "spectate_remove") {
+                const auto id = static_cast<std::uint32_t>(Number(message, "id"));
+                std::scoped_lock guard(lock);
+                spectateFrames.erase(id);
+            }
             else if (kind == "blackhole") {
                 const std::string room = Text(message, "room");
                 const auto id = static_cast<std::uint32_t>(Number(message, "id"));
@@ -438,6 +462,7 @@ namespace BloodedVR::Online {
                 count = 0;
                 members.clear();
                 blackholes.clear();
+                spectateFrames.clear();
                 remoteRequests.clear();
                 remoteActive = false;
                 remoteController = false;
@@ -627,6 +652,30 @@ namespace BloodedVR::Online {
     }
 
     bool SpectateSharing() { return spectateSharing.load(); }
+
+    bool SpectateWatching() { return spectateWatching.load(); }
+
+    void SetSpectateWatching(bool enabled) {
+        const bool previous = spectateWatching.exchange(enabled);
+        if (previous == enabled) return;
+        std::scoped_lock guard(lock);
+        spectateFrames.clear();
+        if (connected) outbox.push_back(json({{"t", "spectate_watch"}, {"enabled", enabled}}).dump());
+    }
+
+    void SendSpectateFrame(const std::string& frame) {
+        if (!spectateSharing.load() || frame.empty() || frame.size() > 7000) return;
+        std::scoped_lock guard(lock);
+        if (connected) outbox.push_back(frame);
+    }
+
+    std::vector<std::string> SpectateFrames() {
+        std::scoped_lock guard(lock);
+        std::vector<std::string> frames;
+        frames.reserve(spectateFrames.size());
+        for (const auto& entry : spectateFrames) frames.push_back(entry.second);
+        return frames;
+    }
 
     void SetSpectateSharing(bool enabled) {
         const bool previous = spectateSharing.exchange(enabled);

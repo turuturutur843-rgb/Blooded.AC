@@ -209,6 +209,7 @@ add_library(BloodedAC SHARED
         src/Mods/Wings.cpp
         src/Net/Link.cpp
         src/Net/Online.cpp
+        src/Mods/Spectate.cpp
         src/Net/Socket.cpp
         src/Plugins/PluginGame.cpp
         src/Plugins/Plugins.cpp

@@ -14,6 +14,7 @@ namespace BloodedVR::Category {
 
     inline constexpr const char* kRoom = "Room";
     inline constexpr const char* kOnline = "Online";
+    inline constexpr const char* kSpectate = "Spectate";
 
     inline constexpr const char* kSelf = "Yourself";
     inline constexpr const char* kRig = "Rig";
@@ -95,6 +96,7 @@ namespace BloodedVR::Category {
             {kRoom, kTop},
             {kBloodBot, kTop},
             {kOnline, kTop},
+            {kSpectate, kTop},
             {kPlugins, kTop},
             {kExperimental, kTop},
     };

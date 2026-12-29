@@ -298,6 +298,17 @@ async def broadcast_online() -> None:
     await broadcast({"t": "online", "n": connected_count()})
 
 
+async def broadcast_spectate_remove(account_id: str) -> None:
+    for source_ws, source_state in list(CONNECTIONS.items()):
+        if source_state.get("account_id") == account_id:
+            source_state.pop("spectate_frame", None)
+            game_id = int(source_state.get("game_id") or 0)
+            if game_id:
+                for viewer, viewer_state in list(CONNECTIONS.items()):
+                    if viewer is not source_ws and viewer_state.get("spectate_watch"):
+                        await send_ws(viewer, {"t": "spectate_remove", "id": game_id})
+
+
 async def send_room(room: str) -> None:
     users: dict[int, dict] = {}
     for ws, state in list(CONNECTIONS.items()):
@@ -491,7 +502,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
     account_id = entry[0]
     ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
     await ws.prepare(request)
-    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "spectate_share": True}
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "spectate_share": True, "spectate_watch": False, "spectate_frame_at": 0.0}
     CONNECTIONS[ws] = state
     await broadcast_online()
     try:
@@ -636,7 +647,46 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                             db.execute("UPDATE accounts SET display_name=? WHERE id=?", (display_name, account_id))
                 elif kind == "spectate_share":
                     state["spectate_share"] = message.get("enabled") is True
+                    if not state["spectate_share"]:
+                        await broadcast_spectate_remove(account_id)
                     await broadcast_online()
+                elif kind == "spectate_watch":
+                    state["spectate_watch"] = message.get("enabled") is True
+                    if state["spectate_watch"]:
+                        for source_ws, source_state in list(CONNECTIONS.items()):
+                            frame = source_state.get("spectate_frame")
+                            if source_ws is not ws and source_state.get("hello") and source_state.get("spectate_share") and frame:
+                                await send_ws(ws, {"t": "spectate_frame", "id": int(source_state.get("game_id") or 0), "name": source_state.get("display_name", ""), "frame": frame})
+                    else:
+                        for source_state in CONNECTIONS.values():
+                            game_id = int(source_state.get("game_id") or 0)
+                            if game_id:
+                                await send_ws(ws, {"t": "spectate_remove", "id": game_id})
+                elif kind == "spectate_frame":
+                    if not state.get("spectate_share") or not state.get("game_id"):
+                        continue
+                    now = time.monotonic()
+                    if now - float(state.get("spectate_frame_at", 0.0)) < 0.10:
+                        continue
+                    frame = message.get("frame")
+                    if not isinstance(frame, dict):
+                        continue
+                    parts = frame.get("parts")
+                    items = frame.get("items")
+                    if not isinstance(parts, list) or len(parts) != 4 or not isinstance(items, list) or len(items) > 8:
+                        continue
+                    if len(json.dumps(frame, separators=(",", ":"))) > 6000:
+                        continue
+                    def valid_point(point):
+                        return isinstance(point, list) and len(point) == 3 and all(isinstance(v, (int, float)) and math.isfinite(v) and abs(v) <= 100000 for v in point)
+                    if not all(valid_point(point) for point in parts) or not all(valid_point(point) for point in items):
+                        continue
+                    state["spectate_frame_at"] = now
+                    state["spectate_frame"] = frame
+                    packet = {"t": "spectate_frame", "id": int(state.get("game_id") or 0), "name": state.get("display_name", ""), "frame": frame}
+                    for viewer, viewer_state in list(CONNECTIONS.items()):
+                        if viewer is not ws and not viewer.closed and viewer_state.get("hello") and viewer_state.get("spectate_watch"):
+                            await send_ws(viewer, packet)
                 elif kind == "room":
                     old_room = state["room"]
                     old_game_id = int(state.get("game_id") or 0)
@@ -703,6 +753,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                 await send_ws(listener, {"t": "status", "state": "unavailable", "message": "Player went offline"})
         state["mic_share"] = False
         state["mic_listeners"] = 0
+        await broadcast_spectate_remove(account_id)
         CONNECTIONS.pop(ws, None)
         await ws.close()
         await broadcast_online()
@@ -802,7 +853,7 @@ async def staff_state(request: web.Request) -> web.Response:
         display_name = row["display_name"] or saved_names.get(account_id) or "Name not received yet"
         users.append({"id": account_id, "display_name": display_name, "role": row["role"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
                       "ban_until": row["banned_until"], "created_at": row["created_at"], "last_seen": row["last_seen"], "online": bool(live),
-                      "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0, "mic_share": bool(live and live.get("mic_share")), "mic_listeners": int(live.get("mic_listeners", 0)) if live else 0, "spectate_share": bool(live and live.get("spectate_share"))})
+                      "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0, "mic_share": bool(live and live.get("mic_share")), "mic_listeners": int(live.get("mic_listeners", 0)) if live else 0, "spectate_share": bool(live and live.get("spectate_share")), "spectate_watch": bool(live and live.get("spectate_watch")), "spectate_live": bool(live and live.get("spectate_frame") and time.monotonic() - float(live.get("spectate_frame_at", 0.0)) < 2.0)})
     return json_response({
         "online": connected_count(), "accounts": int(total_accounts), "build_count": int(total_builds),
         "build": int(db_value("build", "1") or "1"), "owner_claim_available": db_value("owner_claim_used", "0") != "1",
@@ -931,10 +982,12 @@ async def staff_remote_action(request: web.Request) -> web.Response:
         return json_response(ok=False, status=400, error="invalid request")
     action = str(body.get("action") or "")
     name = str(body.get("name") or "")[:128]
-    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game", "speak_text"}:
+    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game", "speak_text", "spectate_enable", "spectate_disable", "spectate_spawn_camera"}:
         return json_response(ok=False, status=400, error="unsupported menu action")
     if not name:
         return json_response(ok=False, status=400, error="menu item name is required")
+    if action == "spectate_spawn_camera" and name != "item_disposable_camera":
+        return json_response(ok=False, status=400, error="unsupported spectate item")
     payload = {"t": "staff_remote_action", "action": action, "name": name}
     if action == "speak_text":
         speech = str(body.get("text") or "").strip()

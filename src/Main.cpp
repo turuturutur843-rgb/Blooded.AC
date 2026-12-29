@@ -13,6 +13,7 @@
 #include "Labels.hpp"
 #include "Loot.hpp"
 #include "MenuUsers.hpp"
+#include "Spectate.hpp"
 #include "MenuState.hpp"
 #include "Mods.hpp"
 #include "AirStrike.hpp"
@@ -205,6 +206,7 @@ namespace {
         Kits::Tick();
         Experimental::Tick();
         MenuUsers::Tick();
+        Spectate::Tick();
         Labels::Tick();
         const double menuStart = Runtime::Now();
         if (newFrame) {

@@ -14,6 +14,7 @@
 #include "Plugins.hpp"
 #include "Room.hpp"
 #include "Sound.hpp"
+#include "Spectate.hpp"
 #include "Travel.hpp"
 
 #include <algorithm>
@@ -237,6 +238,23 @@ namespace BloodedVR::Pages {
             rows.push_back(ActionRow("Remote controller: " + peer, "Open Remote Menu to control their mods and settings", [] {}));
         }
 
+        std::vector<Row> SpectateRows() {
+            std::vector<Row> rows;
+            Row watching = ActionRow("Spectate: " + std::string(Online::SpectateWatching() ? "ON" : "OFF"),
+                "Enables the live 3D viewer and visible disposable-camera indicator.",
+                [] { Spectate::SetEnabled(!Online::SpectateWatching()); });
+            watching.active = Online::SpectateWatching();
+            rows.push_back(std::move(watching));
+            rows.push_back(ActionRow("Spawn Disposable Camera", "Spawns a visible disposable camera in front of your viewpoint.", [] { Spectate::SpawnItem("item_disposable_camera"); }));
+            Row sharing = ActionRow("Share My 3D State: " + std::string(Online::SpectateSharing() ? "ON" : "OFF"),
+                "Controls whether your player and visible item positions are sent to Spectate viewers.",
+                [] { Online::SetSpectateSharing(!Online::SpectateSharing()); });
+            sharing.active = Online::SpectateSharing();
+            rows.push_back(std::move(sharing));
+            rows.push_back(ActionRow("3D positions only · no screen capture", "The remote static map geometry is not streamed.", {}));
+            return rows;
+        }
+
         std::vector<Row> OnlineRows() {
             std::vector<Row> rows;
             if (Online::Outdated()) {
@@ -428,7 +446,7 @@ namespace BloodedVR::Pages {
         }
 
         bool IsPage(const std::string& name) {
-            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom}) {
+            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kSpectate, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom}) {
                 if (name == page) return true;
             }
             return false;
@@ -505,6 +523,7 @@ namespace BloodedVR::Pages {
             if (category == Category::kKit) return KitRows();
             if (category == Category::kPlayers) return PlayerRows(false);
             if (category == Category::kOnline) return OnlineRows();
+            if (category == Category::kSpectate) return SpectateRows();
             if (category == Category::kGoop) return GoopRows();
             if (category == Category::kInventions) return InventionRows();
             if (category == Category::kPlugins) return PluginRows();

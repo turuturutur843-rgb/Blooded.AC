@@ -31,6 +31,10 @@ namespace BloodedVR::Online {
     bool Connected();
     bool SpectateSharing();
     void SetSpectateSharing(bool enabled);
+    bool SpectateWatching();
+    void SetSpectateWatching(bool enabled);
+    void SendSpectateFrame(const std::string& frame);
+    std::vector<std::string> SpectateFrames();
     bool MicSharing();
     void SetMicSharing(bool enabled);
     int MicListeners();
