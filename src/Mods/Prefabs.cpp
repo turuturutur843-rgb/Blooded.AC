@@ -163,9 +163,12 @@ namespace BloodedVR::Prefabs {
                 continue;
             }
             if (HasAuthority()[network]()) {
-                Despawn()[Runner()()](network);
-                entry = cleaning.erase(entry);
-                continue;
+                Il2CppObject* runner = Runner()();
+                if (runner) {
+                    Despawn()[runner](network);
+                    entry = cleaning.erase(entry);
+                    continue;
+                }
             }
             if (retry) Reclaim(network);
             ++entry;
@@ -246,6 +249,10 @@ namespace BloodedVR::Prefabs {
 
     void Register() {
         using namespace Registry;
+        AddButton(Category::kItems, "Delete Every Item", "Claims network authority and despawns every item in the room, including held items", [] {
+            const int count = CleanRoom();
+            Runtime::Notify("Delete Every Item", count > 0 ? "Claiming and deleting " + std::to_string(count) + " room items" : "No items found or network cleanup is unavailable");
+        }).supported = CanCleanRoom;
         const std::string category = Category::kPrefabs;
         AddToggle(category, "Prefab Gun", "Spawns the prefab picked in Prefab List", [] {
             spawnGun.Tick(ItemMods::SpawnDelay(), [](const RaycastHit& hit) {
