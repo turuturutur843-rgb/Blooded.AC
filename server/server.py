@@ -750,7 +750,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         continue
                     environment = frame.get("environment")
                     if environment is not None:
-                        if not isinstance(environment, list) or len(environment) > 32:
+                        if not isinstance(environment, list) or len(environment) > 16:
                             continue
                         valid_environment = True
                         for item in environment:
@@ -759,10 +759,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                                 break
                             mesh = item.get("mesh")
                             materials = item.get("materials", [])
-                            if not isinstance(mesh, str) or not mesh or len(mesh) > 160 or not mesh.isascii():
+                            if not isinstance(mesh, str) or not mesh or len(mesh) > 96 or not mesh.isascii():
                                 valid_environment = False
                                 break
-                            if not isinstance(materials, list) or len(materials) > 4 or any(not isinstance(value, str) or len(value) > 160 or not value.isascii() for value in materials):
+                            if not isinstance(materials, list) or len(materials) > 2 or any(not isinstance(value, str) or len(value) > 96 or not value.isascii() for value in materials):
                                 valid_environment = False
                                 break
                             scale = item.get("s")
