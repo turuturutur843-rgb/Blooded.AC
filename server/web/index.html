@@ -230,6 +230,51 @@ td.empty { text-align: center; }
 @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .layout2 { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .brand p { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---- Remote menu: mirrors the in-game Blooded.AC board ---- */
+.rb{background:linear-gradient(160deg,color-mix(in srgb,var(--back),var(--accent) 8%),var(--back) 70%);border:2px solid color-mix(in srgb,var(--accent),black 45%);border-radius:calc(22*var(--u));padding:calc(10*var(--u)) calc(12*var(--u));box-shadow:0 0 0 1px #000,0 12px 40px #0008;max-width:calc(560*var(--u));margin:0 auto;color:var(--text);font-family:var(--font)}
+.rb-top{display:flex;align-items:center;gap:calc(8*var(--u))}
+.rb-logo{color:var(--accent);font-size:calc(16*var(--u));line-height:1}
+.rb-name{font-size:calc(13*var(--u));font-weight:500;flex:1}
+.rb-ver,.rb-search{background:color-mix(in srgb,var(--back),var(--text) 6%);border:1px solid color-mix(in srgb,var(--panel),var(--text) 12%);border-radius:999px;padding:calc(3*var(--u)) calc(12*var(--u));font-size:calc(9*var(--u));color:var(--dim)}
+.rb-search{min-width:calc(120*var(--u));outline:0;color:var(--text);font-family:inherit}.rb-search:focus{border-color:var(--accent)}.rb-theme{background:var(--card-off);color:var(--text);border:1px solid color-mix(in srgb,var(--panel),var(--text) 14%);border-radius:8px;font-size:calc(9*var(--u));padding:2px 6px}
+.rb-pow{width:calc(26*var(--u));height:calc(26*var(--u));border-radius:50%;border:1px solid color-mix(in srgb,var(--panel),var(--text) 14%);background:var(--card-off);color:var(--text);display:grid;place-items:center;font-size:calc(13*var(--u))}
+.rb-pow.on{background:var(--card-on);border-color:var(--accent)}
+.rb-bar{display:flex;gap:calc(4*var(--u));margin-top:calc(8*var(--u));padding:calc(5*var(--u));background:color-mix(in srgb,var(--back),var(--panel) 50%);border-radius:calc(16*var(--u));overflow-x:auto;scrollbar-width:none}
+.rb-bar::-webkit-scrollbar{display:none}
+.rb-tab{flex:0 0 auto;width:calc(32*var(--u));height:calc(32*var(--u));border-radius:50%;border:0;background:transparent;color:var(--text);font-size:calc(15*var(--u));display:grid;place-items:center;cursor:pointer;padding:0;position:relative}
+.rb-tab:hover{background:color-mix(in srgb,var(--panel),var(--text) 10%)}
+.rb-tab.sel{background:var(--card-on);color:var(--on-accent);width:calc(38*var(--u));height:calc(38*var(--u));margin:calc(-3*var(--u)) 0;font-size:calc(19*var(--u));box-shadow:0 0 0 1px var(--accent),0 0 14px color-mix(in srgb,var(--accent),transparent 55%)}
+.rb-cap{font-size:calc(8*var(--u));color:var(--text);margin:calc(2*var(--u)) 0 0;text-align:right;min-height:calc(10*var(--u));padding-right:calc(4*var(--u))}
+.rb-head{display:flex;align-items:center;gap:calc(8*var(--u));margin-top:calc(2*var(--u))}
+.rb-back{width:calc(24*var(--u));height:calc(24*var(--u));border-radius:50%;border:1px solid color-mix(in srgb,var(--panel),var(--text) 14%);background:var(--card-off);color:var(--text);cursor:pointer;font-size:calc(14*var(--u));padding:0}
+.rb-title{font-size:calc(22*var(--u));font-weight:500;line-height:1.05;margin:0}
+.rb-title::after{content:"";display:block;width:calc(26*var(--u));height:calc(2*var(--u));background:var(--accent);margin-top:calc(3*var(--u));border-radius:2px}
+.rb-sub{font-size:calc(9*var(--u));color:var(--dim);margin-top:calc(2*var(--u))}
+.rb-on{margin-left:auto;background:var(--card-on);border:1px solid var(--accent);border-radius:999px;padding:calc(3*var(--u)) calc(10*var(--u));font-size:calc(9*var(--u))}
+.rb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(6*var(--u));margin-top:calc(8*var(--u))}
+.rb-tile{display:flex;align-items:center;gap:calc(8*var(--u));min-height:calc(44*var(--u));padding:calc(6*var(--u)) calc(8*var(--u));background:var(--card-off);border:1px solid color-mix(in srgb,var(--panel),var(--text) 10%);border-radius:calc(10*var(--u));color:var(--text);text-align:left;font:inherit;cursor:pointer;min-width:0}
+.rb-tile:hover{border-color:color-mix(in srgb,var(--accent),black 30%)}
+.rb-tile:disabled{opacity:.45;cursor:default}
+.rb-tile.on{background:var(--card-on);border:1.5px solid var(--accent);box-shadow:inset 0 0 14px color-mix(in srgb,var(--accent),transparent 70%)}
+.rb-ic{flex:0 0 auto;width:calc(24*var(--u));height:calc(24*var(--u));border-radius:50%;display:grid;place-items:center;color:var(--accent);font-size:calc(15*var(--u));border:1.5px solid currentColor}
+.rb-tile.on .rb-ic{color:var(--text);background:#fff2}
+.rb-arrow{flex:0 0 auto;color:var(--accent);font-size:calc(17*var(--u));width:calc(24*var(--u));text-align:center}
+.rb-txt{min-width:0;flex:1}
+.rb-txt b{display:block;font-weight:400;font-size:calc(11.5*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rb-txt small{display:block;color:var(--dim);font-size:calc(8*var(--u));line-height:1.2}
+.rb-star{margin-left:auto;color:var(--accent);font-size:calc(10*var(--u));align-self:flex-start}
+.rb-set{flex-direction:column;align-items:stretch;gap:calc(2*var(--u));cursor:default}
+.rb-set>b{font-weight:400;font-size:calc(10.5*var(--u))}
+.rb-step{display:flex;align-items:center;justify-content:space-between;color:var(--accent);font-size:calc(11*var(--u))}
+.rb-step button{background:none;border:0;color:var(--text);font-size:calc(15*var(--u));cursor:pointer;padding:0 calc(6*var(--u))}
+.rb-foot{display:flex;align-items:center;justify-content:space-between;margin-top:calc(8*var(--u));font-size:calc(8.5*var(--u));color:var(--dim);min-height:calc(24*var(--u))}
+.rb-pager{display:flex;align-items:center;gap:calc(6*var(--u))}
+.rb-pager button{width:calc(24*var(--u));height:calc(24*var(--u));border-radius:50%;border:1px solid color-mix(in srgb,var(--panel),var(--text) 14%);background:var(--card-off);color:var(--text);cursor:pointer;padding:0}
+.rb-dot{width:calc(5*var(--u));height:calc(5*var(--u));border-radius:50%;background:var(--dim)}
+.rb-dot.cur{width:calc(14*var(--u));border-radius:3px;background:var(--accent)}
+.rb-empty{grid-column:1/-1;text-align:center;color:var(--dim);font-size:calc(10*var(--u));padding:calc(24*var(--u))}
+@media (max-width:560px){.rb-grid{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
@@ -472,6 +517,12 @@ let remoteAccount = '';
 let remoteSnapshot = null;
 let remoteCategory = 'Main';
 let remotePollBusy = false;
+let remotePage = 0;
+const RB_THEMES=[["Blooded Red", "#ff1f38", "#090205", "#1b0509", "#fff0f5"], ["Grape", "#b873ff", "#170f26", "#291c42", "#f5edff"], ["Bubblegum", "#ff73b8", "#291221", "#421f36", "#fff0f7"], ["Ocean", "#33cce6", "#081a24", "#0f2b3b", "#e6faff"], ["Forest", "#73d973", "#0d1a12", "#172b1f", "#ebffed"], ["Sunset", "#ff9440", "#241217", "#3b1f24", "#fff2e6"], ["Lava", "#ff4c33", "#1a0a08", "#30140f", "#ffede6"], ["Cherry", "#f23359", "#1f080f", "#38121c", "#ffebf0"], ["Blueberry", "#6680f2", "#121438", "#1f2457", "#ebf0ff"], ["Gold", "#ffcc40", "#171208", "#2b2412", "#fff5d9"], ["Neon", "#ff33d9", "#080514", "#140d2e", "#bffaff"], ["Terminal", "#40ff73", "#030a05", "#0a1a0f", "#a6ffb8"], ["Storm", "#99adcc", "#1f242b", "#333b47", "#e6edf7"], ["Mono", "#ebebeb", "#121212", "#262626", "#f2f2f2"], ["Void", "#8c59f2", "#000000", "#120f1a", "#d9d1f2"], ["Glacier", "#2680e6", "#dbebf7", "#bdd6ed", "#142942"], ["Paper", "#3373f2", "#f5f2eb", "#dedbd1", "#1f1f24"], ["Candy", "#1aa69e", "#fae6f0", "#f2c7de", "#4c1f40"], ["Peach", "#e66147", "#fcede0", "#f5d6c4", "#592b1f"], ["Mint", "#14946b", "#e6f7f0", "#c7e8db", "#12382b"]];
+let remoteTheme=0,remoteQuery='';
+try{remoteTheme=Number(localStorage.getItem('rbTheme'))||0}catch(e){}
+function rbApply(){const t=RB_THEMES[remoteTheme]||RB_THEMES[0],el=document.querySelector('.rb');if(!el)return;const set=(k,v)=>el.style.setProperty(k,v);set('--accent',t[1]);set('--back',t[2]);set('--panel',t[3]);set('--text',t[4]);set('--dim','color-mix(in srgb,'+t[4]+',' +t[2]+' 42%)');set('--tint',t[1]);set('--card-off','color-mix(in srgb,'+t[3]+','+t[2]+' 35%)');set('--card-on','color-mix(in srgb,'+t[1]+',black 50%)');set('--on-accent',t[4])}
+
 function fillRemotePlayers(){
   const select=$('remotePlayer'); if(!select)return;
   const old=remoteAccount;
@@ -506,26 +557,39 @@ function renderRemoteMenu(){
   else if(remoteCategory==='Favorite Mods')rows=sortMods(mods.filter(m=>m.favourite));
   else if(isSettingsPage)rows=settings.filter(s=>s.group&&s.group+' Settings'===remoteCategory || remoteCategory==='Mod Settings'&&!s.group);
   else rows=sortMods(mods.filter(m=>(m.category||'Other')===remoteCategory));
-  const title=remoteCategory==='Main'?'Blooded.AC':remoteCategory;
-  let html='<div class="card"><div class="cardhead"><h2>'+esc(remoteSnapshot.display_name||'Player')+' · '+esc(title)+'</h2><span class="pill online">Live</span></div><p class="muted" style="margin:0">Room '+esc(remoteSnapshot.room||'—')+' · Player ID '+esc(remoteSnapshot.game_id||'—')+' · Updated '+new Date(remoteSnapshot.updated*1000).toLocaleTimeString()+'</p><div class="actions" style="margin-top:8u">'+(remoteCategory!=='Main'?'<button class="subtle" data-rm-nav="'+esc((REMOTE_MENU_TREE.find(p=>p[0]===remoteCategory)||[])[1]||'Main')+'">‹ Back</button>':'')+'<button class="subtle" data-rm-nav="Main">Main menu</button></div></div>';
-  if(settingsTarget)html+='<div class="card" style="margin-top:8u"><div class="buildrow"><strong>Settings</strong><button data-rm-nav="'+esc(settingsTarget)+'">Open ›</button></div></div>';
-  if(children.length){html+='<div class="card" style="margin-top:8u"><div class="cardhead"><h2>Pages</h2></div>'+children.map(name=>'<div class="buildrow"><strong>'+esc(name)+'</strong><button data-rm-nav="'+esc(name)+'">Open ›</button></div>').join('')+'</div>'}
-  if(rows.length){
-    html+='<div class="card" style="margin-top:8u"><div class="cardhead"><h2>'+(isSettingsPage?'Settings':'Mods')+'</h2></div>';
-    for(const row of rows){
-      const setting=isSettingsPage;
-      let action='';
-      if(setting){
-        if(row.kind==='toggle')action='<button class="'+(Number(row.value)!==0?'':'subtle')+'" data-rm="setting_toggle" data-name="'+esc(row.key)+'">'+(Number(row.value)!==0?'ON':'OFF')+'</button>';
-        else action='<div class="actions"><span class="pill">'+esc(row.text||row.value)+'</span><button class="subtle" data-rm="setting_step" data-dir="-1" data-name="'+esc(row.key)+'">−</button><button class="subtle" data-rm="setting_step" data-dir="1" data-name="'+esc(row.key)+'">+</button></div>';
-      }else if(row.type==='toggle')action='<button class="'+(row.enabled?'':'subtle')+'" data-rm="mod_toggle" data-enabled="'+(!row.enabled)+'" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'>'+(row.enabled?'Disable':'Enable')+'</button>';
-      else action='<button data-rm="mod_press" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'>Run</button>';
-      html+='<div class="buildrow"><div><strong>'+esc(setting?(row.label||row.key):row.name)+'</strong>'+(setting&&row.group?'<small>'+esc(row.group)+'</small>':'')+'</div>'+action+'</div>';
-    }
-    html+='</div>';
-  }
-  if(!children.length&&!rows.length)html+='<div class="card" style="margin-top:8u"><div class="empty">This page has no live mod or setting rows for this player. The browser menu structure is available, but this page needs its own live game data to populate dynamic content.</div></div>';
-  root.innerHTML=html;
+  const q=remoteQuery.trim().toLowerCase();
+  if(q){rows=sortMods(mods.filter(m=>(m.name||'').toLowerCase().includes(q)));children.length=0}
+  const title=q?'Search: '+remoteQuery.trim():(remoteCategory==='Main'?'Blooded.AC':remoteCategory);
+  const parentOf=n=>(REMOTE_MENU_TREE.find(p=>p[0]===n)||[])[1]||'Main';
+  const topOf=n=>{let c=n,g=0;while(c!=='Main'&&parentOf(c)!=='Main'&&g++<9)c=parentOf(c);return c};
+  const top=topOf(remoteCategory);
+  const ICON={'Settings':'⚙','Enabled Mods':'⏻','Favorite Mods':'★','Movement':'»','Teleport':'⇄','Yourself':'☻','Visual':'◉','Items':'⬢','Monsters':'☠','Weapons':'⌖','Fun':'☺','Room':'▯','Blood Bot':'☰','Online':'◍','Plugins':'⏚','Experimental':'⚗'};
+  const bar=REMOTE_MENU_TREE.filter(p=>p[1]==='Main'&&p[0]!=='Remote Menu'&&(p[0]!=='Favorite Mods'||mods.some(m=>m.favourite))).map(p=>p[0]);
+  const PER=9, pages=Math.max(1,Math.ceil((rows.length+children.length+(settingsTarget?1:0))/PER));
+  if(remotePage>=pages)remotePage=pages-1;
+  const onCount=mods.filter(m=>m.enabled).length;
+  const tiles=[];
+  children.forEach(n=>tiles.push('<button class="rb-tile" data-rm-nav="'+esc(n)+'"><span class="rb-arrow">➔</span><span class="rb-txt"><b>'+esc(n)+'</b></span></button>'));
+  rows.forEach(row=>{
+    if(isSettingsPage){
+      if(row.kind==='toggle'){const on=Number(row.value)!==0;tiles.push('<button class="rb-tile'+(on?' on':'')+'" data-rm="setting_toggle" data-name="'+esc(row.key)+'"><span class="rb-txt"><b>'+esc(row.label||row.key)+'</b><small>'+(on?'On':'Off')+'</small></span></button>')}
+      else tiles.push('<div class="rb-tile rb-set"><b>'+esc(row.label||row.key)+'</b><div class="rb-step"><button data-rm="setting_step" data-dir="-1" data-name="'+esc(row.key)+'">‹</button><span>'+esc(row.text!=null?row.text:row.value)+'</span><button data-rm="setting_step" data-dir="1" data-name="'+esc(row.key)+'">›</button></div></div>');
+    }else if(row.type==='toggle')tiles.push('<button class="rb-tile'+(row.enabled?' on':'')+'" data-rm="mod_toggle" data-enabled="'+(!row.enabled)+'" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'><span class="rb-ic">✲</span><span class="rb-txt"><b>'+esc(row.name)+'</b>'+(row.description?'<small>'+esc(row.description)+'</small>':'')+'</span>'+(row.favourite?'<span class="rb-star">★</span>':'')+'</button>');
+    else tiles.push('<button class="rb-tile" data-rm="mod_press" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'><span class="rb-arrow">➔</span><span class="rb-txt"><b>'+esc(row.name)+'</b>'+(row.description?'<small>'+esc(row.description)+'</small>':'')+'</span>'+(row.favourite?'<span class="rb-star">★</span>':'')+'</button>');
+  });
+  if(settingsTarget&&!q)tiles.push('<button class="rb-tile" data-rm-nav="'+esc(settingsTarget)+'"><span class="rb-arrow">➔</span><span class="rb-txt"><b>Settings &gt;</b></span></button>');
+  const shown=tiles.slice(remotePage*PER,remotePage*PER+PER);
+  const sub=q?rows.length+' results':remoteCategory==='Main'?'Every mod and setting':(isSettingsPage?'In '+parentOf(remoteCategory):'In '+parentOf(remoteCategory));
+  let html='<div class="rb"><div class="rb-top"><span class="rb-logo">&#x1F538;</span><span class="rb-name">Blooded.AC</span><span class="rb-ver">'+esc(data.version||'v3.0.0')+'</span><input class="rb-search" id="rbSearch" placeholder="Search mods" value="'+esc(remoteQuery)+'"><span class="rb-pow on">⏻</span></div>'
+   +'<div class="rb-bar">'+bar.map(n=>'<button class="rb-tab'+(n===top?' sel':'')+'" title="'+esc(n)+'" data-rm-nav="'+esc(n)+'">'+(ICON[n]||'•')+'</button>').join('')+'</div>'
+   +'<div class="rb-cap">'+esc(top!=='Main'?top:'')+'</div>'
+   +'<div class="rb-head">'+(remoteCategory!=='Main'?'<button class="rb-back" data-rm-nav="'+esc(parentOf(remoteCategory))+'">‹</button>':'')+'<div><h3 class="rb-title">'+esc(title)+'</h3><div class="rb-sub">'+esc(sub)+'</div></div>'+(onCount&&!isSettingsPage?'<span class="rb-on">● '+onCount+' on</span>':'')+'</div>'
+   +'<div class="rb-grid">'+(shown.length?shown.join(''):'<div class="rb-empty">No live rows for this page yet.</div>')+'</div>'
+   +'<div class="rb-foot"><span>'+esc(remoteCategory==='Main'?'Room '+(remoteSnapshot.room||'—'):parentOf(remoteCategory))+'</span>'+(pages>1?'<div class="rb-pager"><button data-rm-page="-1">‹</button>'+Array.from({length:pages},(_,i)=>'<i class="rb-dot'+(i===remotePage?' cur':'')+'"></i>').join('')+'<button data-rm-page="1">›</button></div>':'')+'<select class="rb-theme" id="rbTheme">'+RB_THEMES.map((t,i)=>'<option value="'+i+'"'+(i===remoteTheme?' selected':'')+'>'+esc(t[0])+'</option>').join('')+'</select></div></div>';
+  const keep=document.activeElement&&document.activeElement.id==='rbSearch';
+  root.innerHTML=html;rbApply();
+  const si=$('rbSearch');if(si){si.oninput=()=>{remoteQuery=si.value;remotePage=0;renderRemoteMenu()};if(keep){si.focus();si.setSelectionRange(si.value.length,si.value.length)}}
+  const ts=$('rbTheme');if(ts)ts.onchange=()=>{remoteTheme=Number(ts.value);try{localStorage.setItem('rbTheme',remoteTheme)}catch(e){}rbApply()};
 }
 async function loadRemoteMenu(){
   if(!remoteAccount||remotePollBusy)return;
@@ -534,9 +598,10 @@ async function loadRemoteMenu(){
   catch(e){$('remoteStatus').textContent=e.message;remoteSnapshot=null;renderRemoteMenu()}
   finally{remotePollBusy=false}
 }
-$('remotePlayer').addEventListener('change',()=>{remoteAccount=$('remotePlayer').value;remoteSnapshot=null;remoteCategory='Main';loadRemoteMenu()});
+$('remotePlayer').addEventListener('change',()=>{remoteAccount=$('remotePlayer').value;remoteSnapshot=null;remoteCategory='Main';remotePage=0;loadRemoteMenu()});
 $('remoteMenuContent').addEventListener('click',async e=>{
-  const nav=e.target.closest('[data-rm-nav]');if(nav){remoteCategory=nav.dataset.rmNav;renderRemoteMenu();return}
+  const nav=e.target.closest('[data-rm-nav]');if(nav){remoteCategory=nav.dataset.rmNav;remotePage=0;renderRemoteMenu();return}
+  const pg=e.target.closest('[data-rm-page]');if(pg){remotePage=Math.max(0,remotePage+Number(pg.dataset.rmPage));renderRemoteMenu();return}
   const button=e.target.closest('[data-rm]');if(!button||!remoteAccount)return;
   const payload={action:button.dataset.rm,name:button.dataset.name};
   if(payload.action==='page_press'){payload.category=button.dataset.category;payload.index=Number(button.dataset.index)}
