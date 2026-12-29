@@ -86,7 +86,7 @@ namespace BloodedVR::Online {
         std::deque<std::string> outbox;
         std::deque<std::string> micOutbox;
         std::vector<std::int16_t> micPending;
-        std::atomic<bool> micSharing{false};
+        std::atomic<bool> micSharing{true};
         bool micStreaming = false;
         int micListeners = 0;
         std::map<int, Answer> waiting;
