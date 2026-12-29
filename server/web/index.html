@@ -603,9 +603,15 @@ function renderRemoteMenu(){
    +'<div class="rb-head">'+(remoteCategory!=='Main'?'<button class="rb-back" data-rm-nav="'+esc(parentOf(remoteCategory))+'">‹</button>':'')+'<div><h3 class="rb-title">'+esc(title)+'</h3><div class="rb-sub">'+esc(sub)+'</div></div>'+(onCount&&!isSettingsPage?'<span class="rb-on">● '+onCount+' on</span>':'')+'</div>'
    +'<div class="rb-grid">'+(shown.length?shown.join(''):'<div class="rb-empty">No live rows for this page yet.</div>')+'</div>'
    +'<div class="rb-foot"><span>'+esc(remoteCategory==='Main'?'Room '+(remoteSnapshot.room||'—'):parentOf(remoteCategory))+'</span>'+(pages>1?'<div class="rb-pager"><button data-rm-page="-1">‹</button>'+Array.from({length:pages},(_,i)=>'<i class="rb-dot'+(i===remotePage?' cur':'')+'"></i>').join('')+'<button data-rm-page="1">›</button></div>':'')+'<select class="rb-theme" id="rbTheme">'+RB_THEMES.map((t,i)=>'<option value="'+i+'"'+(i===remoteTheme?' selected':'')+'>'+esc(t[0])+'</option>').join('')+'</select></div></div>';
-  const keep=document.activeElement&&document.activeElement.id==='rbSearch';
+  const active=document.activeElement;
+  const keepSearch=active&&active.id==='rbSearch';
+  const keepSpeak=active&&active.id==='rbSpeakText';
+  const speakValue=keepSpeak?active.value:'';
+  const speakStart=keepSpeak?active.selectionStart:0;
+  const speakEnd=keepSpeak?active.selectionEnd:0;
   root.innerHTML=html;rbApply();rbExtras();
-  const si=$('rbSearch');if(si){si.oninput=()=>{remoteQuery=si.value;remotePage=0;renderRemoteMenu()};if(keep){si.focus();si.setSelectionRange(si.value.length,si.value.length)}}
+  const si=$('rbSearch');if(si){si.oninput=()=>{remoteQuery=si.value;remotePage=0;renderRemoteMenu()};if(keepSearch){si.focus();si.setSelectionRange(si.value.length,si.value.length)}}
+  const speech=$('rbSpeakText');if(speech&&keepSpeak){speech.value=speakValue;speech.focus();speech.setSelectionRange(speakStart,speakEnd)}
   const ts=$('rbTheme');if(ts)ts.onchange=()=>{remoteTheme=Number(ts.value);try{localStorage.setItem('rbTheme',remoteTheme)}catch(e){}rbApply()};
 }
 
