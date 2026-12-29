@@ -177,6 +177,45 @@ namespace BloodedVR::Pages {
             return rows;
         }
 
+        void RemoteRows(std::vector<Row>& rows) {
+            if (Online::RemotePending()) {
+                rows.push_back(ActionRow("Request pending: " + Online::RemotePeer(), "Waiting for the other player to accept or decline", [] {}));
+                rows.push_back(ActionRow("Cancel Remote Request", "Cancels your pending remote menu request", [] { Online::RevokeRemote(); }));
+            }
+            for (const Online::RemoteRequest& request : Online::RemoteRequests()) {
+                const std::string token = request.token;
+                rows.push_back(ActionRow("Accept Remote Menu: " + request.name, "Allows this player to control your mods and settings until you revoke access", [token] { Online::RespondRemote(token, true); }));
+                rows.push_back(ActionRow("Decline: " + request.name, "Rejects this remote menu request", [token] { Online::RespondRemote(token, false); }));
+            }
+            if (!Online::RemoteActive()) return;
+            const std::string peer = Online::RemotePeer();
+            if (!Online::RemoteController()) {
+                rows.push_back(ActionRow("Sharing Your Menu With: " + peer, "This player can control your mods and settings", [] {}));
+                rows.push_back(ActionRow("Stop Sharing Menu", "Immediately revokes remote control", [] { Online::RevokeRemote(); }));
+                return;
+            }
+            rows.push_back(ActionRow("Remote Menu: " + peer, "Control this player's mods and settings. They can revoke access at any time.", [] {}));
+            rows.push_back(ActionRow("Disconnect Remote Menu", "Ends this remote control session", [] { Online::RevokeRemote(); }));
+            for (Mod* mod : Sorted()) {
+                if (!mod->available.load()) continue;
+                if (mod->type == ModType::Togglable) {
+                    rows.push_back(ActionRow("Enable " + mod->name, "Turns this mod on in " + peer + "'s menu", [name = mod->name] { Online::RemoteSetMod(name, true); }));
+                    rows.push_back(ActionRow("Disable " + mod->name, "Turns this mod off in " + peer + "'s menu", [name = mod->name] { Online::RemoteSetMod(name, false); }));
+                } else {
+                    rows.push_back(ActionRow("Run " + mod->name, "Runs this action in " + peer + "'s menu", [name = mod->name] { Online::RemotePressMod(name); }));
+                }
+            }
+            for (const auto& entry : Registry::Settings()) {
+                Setting& setting = *entry;
+                if (setting.kind == SettingKind::Toggle) {
+                    rows.push_back(ActionRow("Toggle " + setting.label, "Changes this setting in " + peer + "'s menu", [key = setting.key] { Online::RemoteToggleSetting(key); }));
+                } else {
+                    rows.push_back(ActionRow("Previous " + setting.label, "Moves this setting back one step in " + peer + "'s menu", [key = setting.key] { Online::RemoteStepSetting(key, -1); }));
+                    rows.push_back(ActionRow("Next " + setting.label, "Moves this setting forward one step in " + peer + "'s menu", [key = setting.key] { Online::RemoteStepSetting(key, 1); }));
+                }
+            }
+        }
+
         std::vector<Row> OnlineRows() {
             std::vector<Row> rows;
             if (Online::Outdated()) {
@@ -191,6 +230,13 @@ namespace BloodedVR::Pages {
                 rows.push_back(SettingRow(Options::showMyCrown));
             }
             Append(rows, PlayerRows(true));
+            if (!Online::RemoteActive() && !Online::RemotePending()) {
+                for (const PlayerEntry& entry : Runtime::Players()) {
+                    if (entry.menuRole < 0 || !entry.id) continue;
+                    rows.push_back(ActionRow("Request Remote Menu: " + entry.name, "Asks this player for permission to control their Blooded.AC menu", [id = entry.id] { Online::RequestRemote(id); }));
+                }
+            }
+            RemoteRows(rows);
             if (!Options::showMenuUser.On()) rows.push_back(ActionRow("You are hidden", "While you are hidden you don't see other menu users either", {}));
             else if (Online::Connected() && rows.back().label.find(" m)") == std::string::npos) rows.push_back(ActionRow("No menu users in your code", "People in your code with this menu show up here", {}));
             Append(rows, ModsWhere([](const Mod& mod) { return mod.category == Category::kOnline; }));
