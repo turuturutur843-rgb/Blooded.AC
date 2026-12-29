@@ -2,7 +2,6 @@
 #include "Core.hpp"
 #include "Link.hpp"
 #include "Room.hpp"
-#include "../Menu/Pages.hpp"
 
 #include <json.hpp>
 
@@ -203,45 +202,24 @@ namespace BloodedVR::Online {
             if (Outdated()) Runtime::Notify("Update Available", "Build " + std::to_string(build) + " is out, you have " + std::to_string(Build()) + ". Open the Blooded.AC Launcher and press Update");
         }
 
-        json StaffMenuSnapshot() {
-            json snapshot = {{"categories", json::array()}, {"pages", json::object()}};
-            std::vector<std::string> pending{Pages::kMain};
-            for (const std::string& category : Pages::Categories()) pending.push_back(category);
-            std::vector<std::string> visited;
-            while (!pending.empty() && visited.size() < 96) {
-                const std::string category = pending.back();
-                pending.pop_back();
-                if (std::find(visited.begin(), visited.end(), category) != visited.end()) continue;
-                visited.push_back(category);
-                snapshot["categories"].push_back({{"name", category}, {"label", Pages::Label(category)},
-                                                   {"parent", Pages::Parent(category)}});
-                json rows = json::array();
-                for (const Pages::Row& row : Pages::Rows(category)) {
-                    json item = {{"index", rows.size()}, {"label", row.label}, {"tooltip", row.tooltip}, {"target", row.target},
-                                 {"active", row.active}, {"fixed", row.fixed}};
-                    if (row.mod) {
-                        item["kind"] = "mod";
-                        item["name"] = row.mod->name;
-                        item["type"] = row.mod->type == ModType::Fixed ? "fixed" : "toggle";
-                        item["available"] = row.mod->available.load();
-                        item["enabled"] = row.mod->enabled.load();
-                    } else if (row.setting) {
-                        item["kind"] = "setting";
-                        item["key"] = row.setting->key;
-                        item["setting_kind"] = row.setting->kind == SettingKind::Toggle ? "toggle" :
-                            row.setting->kind == SettingKind::Choice ? "choice" :
-                            row.setting->kind == SettingKind::Integer ? "integer" : "decimal";
-                        item["value"] = row.setting->Float();
-                        item["text"] = row.setting->Text();
-                    } else {
-                        item["kind"] = !row.target.empty() ? "link" : row.ask ? "ask" : row.click ? "action" : "local";
-                        if (!row.target.empty()) pending.push_back(row.target);
-                    }
-                    rows.push_back(std::move(item));
-                }
-                snapshot["pages"][category] = std::move(rows);
+        json StaffMenuState() {
+            json state = {{"mods", json::array()}, {"settings", json::array()}};
+            for (const auto& entry : Registry::Mods()) {
+                const Mod& mod = *entry;
+                state["mods"].push_back({{"name", mod.name}, {"category", mod.category},
+                    {"type", mod.type == ModType::Fixed ? "fixed" : "toggle"},
+                    {"available", mod.available.load()}, {"enabled", mod.enabled.load()}});
             }
-            return snapshot;
+            for (const auto& entry : Registry::Settings()) {
+                const Setting& setting = *entry;
+                state["settings"].push_back({{"key", setting.key}, {"label", setting.label},
+                    {"group", setting.group},
+                    {"kind", setting.kind == SettingKind::Toggle ? "toggle" :
+                        setting.kind == SettingKind::Choice ? "choice" :
+                        setting.kind == SettingKind::Integer ? "integer" : "decimal"},
+                    {"value", setting.Float()}, {"text", setting.Text()}});
+            }
+            return state;
         }
 
         void Handle(const std::string& text, bool claimed) {
@@ -297,12 +275,6 @@ namespace BloodedVR::Online {
                 const std::string name = Text(message, "name");
                 Runtime::Notify("Staff Remote Menu", "A staff member changed " + (name.empty() ? std::string("your menu") : name));
                 Runtime::Post([action, name, message] {
-                    if (action == "page_press") {
-                        const std::string category = Text(message, "category");
-                        const int index = static_cast<int>(Number(message, "index"));
-                        Pages::RemotePress(category, index);
-                        return;
-                    }
                     if (action == "mod_toggle" || action == "mod_press") {
                         for (const auto& entry : Registry::Mods()) {
                             Mod& mod = *entry;
@@ -544,7 +516,7 @@ namespace BloodedVR::Online {
         const double now = Runtime::Now();
         if (now >= nextStaffSnapshot) {
             nextStaffSnapshot = now + 1.5;
-            const json snapshot = StaffMenuSnapshot();
+            const json snapshot = StaffMenuState();
             const std::string payload = json({{"t", "remote_menu_state"}, {"state", snapshot}}).dump(-1, ' ', false, json::error_handler_t::replace);
             if (payload.size() <= 48000) {
                 std::scoped_lock guard(lock);
