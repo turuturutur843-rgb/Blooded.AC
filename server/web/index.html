@@ -267,6 +267,7 @@ td.empty { text-align: center; }
         <nav class="strip" aria-label="Staff pages">
             <button class="tab active" data-tab="overview" aria-label="Overview"><svg class="i"><use href="#i-dots"/></svg><em>Overview</em></button>
             <button class="tab" data-tab="players" aria-label="Players"><svg class="i"><use href="#i-person"/></svg><em>Players</em></button>
+            <button class="tab" data-tab="remote" aria-label="Remote Menu"><svg class="i"><use href="#i-person"/></svg><em>Remote Menu</em></button>
             <button class="tab" data-tab="builds" aria-label="Builds"><svg class="i"><use href="#i-cube"/></svg><em>Builds</em></button>
             <button class="tab" data-tab="activity" aria-label="Activity"><svg class="i"><use href="#i-chevrons"/></svg><em>Activity</em></button>
             <button class="tab" data-tab="server" aria-label="Server"><svg class="i"><use href="#i-globe"/></svg><em>Server</em></button>
@@ -303,6 +304,15 @@ td.empty { text-align: center; }
                     <div class="card"><div class="cardhead"><h2>Owner claim</h2><span class="pill" id="ownerStatus">Checking</span></div><p class="muted" style="font-size:7.4u;margin:0 0 8u">The first account that claims this one-time key becomes the server owner. Put the key in <span class="code">files/Blooded.AC/owner.txt</span> on the headset, then connect once.</p><div class="field"><input id="ownerKey" readonly value="Owner key already claimed"></div><button class="subtle" id="copyOwner">Copy owner key</button></div>
                     <div class="card" style="grid-column:1/-1"><div class="cardhead"><h2>Global announcement</h2></div><form id="announceForm"><div class="field"><label for="announcementTitle">Title</label><input id="announcementTitle" maxlength="48" value="Blooded.AC Staff"></div><div class="field"><label for="announcementMessage">Message</label><textarea id="announcementMessage" maxlength="500" required placeholder="Message shown to every connected player…"></textarea></div><button>Broadcast to online users</button></form></div>
                 </div>
+            </section>
+
+            <section class="page hidden" data-page="remote">
+                <div class="head"><div><h2>Remote Menu</h2><p>Live controls for a connected player's Blooded.AC client</p></div><span class="pill" id="remoteStatus">Choose a player</span></div>
+                <div class="card" style="margin-bottom:10u">
+                    <div class="field"><label for="remotePlayer">Connected player</label><select id="remotePlayer"><option value="">Select an online player…</option></select></div>
+                    <p class="muted" style="margin:0">Staff actions execute on the selected player's game client. The player receives a visible staff-control notification. All actions are recorded.</p>
+                </div>
+                <div id="remoteMenuContent"><div class="empty">Select an online player to load their live menu.</div></div>
             </section>
         </div>
     </main>
@@ -361,7 +371,7 @@ function renderUsers(){const query=$('search').value.toLowerCase();const users=(
 }
 function renderBuilds(){const items=state?.builds||[];$('builds').innerHTML=items.length?items.map(b=>`<div class="buildrow"><div><strong>${esc(b.name)}</strong><small>${esc(b.owner_name||'Unknown player')} <span class="code">· ${esc(b.owner_id)}</span></small><small class="code">${esc(b.code)}</small></div><button class="danger" data-action="delete-build" data-code="${esc(b.code)}">Delete</button></div>`).join(''):'<div class="empty">No shared builds yet</div>'}
 function renderAudit(){const items=state?.audit||[];$('audit').innerHTML=items.length?items.map(a=>`<tr><td>${esc(a.created_at)}</td><td>${esc(a.actor_name||a.actor)}${a.actor_name&&a.actor_name!==a.actor?`<small class="code">${esc(a.actor)}</small>`:''}</td><td>${esc(a.action)}</td><td>${esc(a.target_name||a.target)}${a.target_name&&a.target_name!==a.target?`<small class="code">${esc(a.target)}</small>`:''}</td><td>${esc(a.detail)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">No activity yet</td></tr>'}
-async function refresh(){state=await api('/state');$('online').textContent=state.online;$('accounts').textContent=state.accounts;$('buildCount').textContent=state.build_count;$('buildNumber').textContent=state.build;$('buildInput').value=state.build;$('connection').textContent='Live · '+state.online;$('ownerStatus').textContent=state.owner_claim_available?'Available':'Claimed';$('ownerKey').value=state.owner_claim_available?state.owner_claim_key:'Owner key already claimed';$('copyOwner').disabled=!state.owner_claim_available; if(state.owner_claim_available){$('ownerNotice').textContent='First-start setup: save the one-time owner claim key shown on the Server page. It grants the first claiming account Owner role.';$('ownerNotice').classList.remove('hidden')}else{$('ownerNotice').classList.add('hidden')}renderUsers();renderBuilds();renderAudit()}
+async function refresh(){state=await api('/state');$('online').textContent=state.online;$('accounts').textContent=state.accounts;$('buildCount').textContent=state.build_count;$('buildNumber').textContent=state.build;$('buildInput').value=state.build;$('connection').textContent='Live · '+state.online;$('ownerStatus').textContent=state.owner_claim_available?'Available':'Claimed';$('ownerKey').value=state.owner_claim_available?state.owner_claim_key:'Owner key already claimed';$('copyOwner').disabled=!state.owner_claim_available; if(state.owner_claim_available){$('ownerNotice').textContent='First-start setup: save the one-time owner claim key shown on the Server page. It grants the first claiming account Owner role.';$('ownerNotice').classList.remove('hidden')}else{$('ownerNotice').classList.add('hidden')}renderUsers();renderBuilds();renderAudit();fillRemotePlayers();if(remoteAccount)loadRemoteMenu()}
 function pullPlayers(){
   const q=$('pullSearch').value.trim().toLowerCase();
   const users=(state?.users||[]).filter(u=>u.online&&!u.banned);
@@ -458,8 +468,64 @@ $('buildForm').addEventListener('submit',async e=>{e.preventDefault();try{await 
 $('announceForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await api('/announcement',{method:'POST',body:JSON.stringify({title:$('announcementTitle').value,message:$('announcementMessage').value})});toast('Announcement sent to '+r.online+' online users');$('announcementMessage').value=''}catch(err){toast(err.message)}});
 $('copyOwner').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('ownerKey').value);toast('Owner claim key copied')}catch(e){$('ownerKey').select();toast('Select and copy the key')}});
 
+let remoteAccount = '';
+let remoteSnapshot = null;
+let remotePollBusy = false;
+function fillRemotePlayers(){
+  const select=$('remotePlayer'); if(!select)return;
+  const old=remoteAccount;
+  const users=(state?.users||[]).filter(u=>u.online);
+  select.innerHTML='<option value="">Select an online player…</option>'+users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.display_name||'Unknown player')+' · '+esc(u.room||'No room')+'</option>').join('');
+  if(users.some(u=>u.id===old)) select.value=old; else {remoteAccount='';remoteSnapshot=null}
+}
+function renderRemoteMenu(){
+  const root=$('remoteMenuContent');
+  if(!remoteAccount){root.innerHTML='<div class="empty">Select an online player to load their live menu.</div>';return}
+  if(!remoteSnapshot){root.innerHTML='<div class="empty">Waiting for the selected client to send its menu state…</div>';return}
+  const data=remoteSnapshot.state||{}, mods=data.mods||[], settings=data.settings||[];
+  const groups=new Map();
+  for(const m of mods){const k=m.category||'Other';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m)}
+  for(const v of settings){const k=(v.group||'Settings')+' · Settings';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(v)}
+  let html='<div class="card"><div class="cardhead"><h2>'+esc(remoteSnapshot.display_name||'Player')+'</h2><span class="pill online">Live</span></div><p class="muted" style="margin:0">Room '+esc(remoteSnapshot.room||'—')+' · Player ID '+esc(remoteSnapshot.game_id||'—')+'</p></div>';
+  for(const [group,items] of groups){
+    html+='<div class="card" style="margin-top:8u"><div class="cardhead"><h2>'+esc(group)+'</h2><small>'+items.length+' controls</small></div>';
+    for(const item of items){
+      if(item.key){
+        const toggle=item.kind==='toggle';
+        html+='<div class="buildrow"><div><strong>'+esc(item.label)+'</strong><small>'+esc(item.text||item.kind)+'</small></div><div class="actions">'+(toggle?'<button class="'+(Number(item.value)>.5?'':'subtle')+'" data-rm="setting_toggle" data-name="'+esc(item.key)+'">'+(Number(item.value)>.5?'ON':'OFF')+'</button>':'<button class="subtle" data-rm="setting_step" data-dir="-1" data-name="'+esc(item.key)+'">−</button><button class="subtle" data-rm="setting_step" data-dir="1" data-name="'+esc(item.key)+'">+</button>')+'</div></div>';
+      }else{
+        const type=item.type==='fixed'?'mod_press':'mod_toggle';
+        html+='<div class="buildrow"><div><strong>'+esc(item.name)+'</strong><small>'+esc(item.description||'')+(item.available?'':' · Not available')+'</small></div><div class="actions">'+(item.type==='fixed'?'<button data-rm="mod_press" data-name="'+esc(item.name)+'" '+(!item.available?'disabled':'')+'>Run</button>':'<button class="'+(item.enabled?'':'subtle')+'" data-rm="mod_toggle" data-enabled="'+(!item.enabled)+'" data-name="'+esc(item.name)+'" '+(!item.available?'disabled':'')+'>'+(item.enabled?'Disable':'Enable')+'</button>')+'</div></div>';
+      }
+    }
+    html+='</div>';
+  }
+  root.innerHTML=html;
+}
+async function loadRemoteMenu(){
+  if(!remoteAccount||remotePollBusy)return;
+  remotePollBusy=true;
+  try{
+    const r=await api('/remote-menu/'+encodeURIComponent(remoteAccount));
+    if(!r.ready){remoteSnapshot=null;$('remoteStatus').textContent='Waiting for client';}
+    else{remoteSnapshot=r;$('remoteStatus').textContent='Live · '+new Date(r.updated*1000).toLocaleTimeString();}
+    renderRemoteMenu();
+  }catch(e){$('remoteStatus').textContent=e.message;remoteSnapshot=null;renderRemoteMenu()}
+  finally{remotePollBusy=false}
+}
+$('remotePlayer').addEventListener('change',()=>{remoteAccount=$('remotePlayer').value;remoteSnapshot=null;loadRemoteMenu()});
+$('remoteMenuContent').addEventListener('click',async e=>{
+  const button=e.target.closest('[data-rm]');if(!button||!remoteAccount)return;
+  const payload={action:button.dataset.rm,name:button.dataset.name};
+  if(payload.action==='mod_toggle')payload.enabled=button.dataset.enabled==='true';
+  if(payload.action==='setting_step')payload.direction=Number(button.dataset.dir);
+  button.disabled=true;
+  try{await api('/remote-menu/'+encodeURIComponent(remoteAccount)+'/action',{method:'POST',body:JSON.stringify(payload)});toast('Action sent to player');setTimeout(loadRemoteMenu,350)}
+  catch(err){toast(err.message);button.disabled=false}
+});
+
 /* ---------- menu-style page tabs ---------- */
-const TABS = ['overview', 'players', 'builds', 'activity', 'server'];
+const TABS = ['overview', 'players', 'remote', 'builds', 'activity', 'server'];
 function showTab(name){
   if(!TABS.includes(name)) name='overview';
   for(const tab of document.querySelectorAll('[data-tab]')) tab.classList.toggle('active',tab.dataset.tab===name);
@@ -528,7 +594,7 @@ function tick(now){
 new ResizeObserver(()=>{resize();paintSky(performance.now()/1000)}).observe(board);
 resize();applyTint();showTab(location.hash.slice(1));requestAnimationFrame(tick);
 
-boot();setInterval(()=>{if(!$('app').classList.contains('hidden'))refresh().catch(()=>{})},15000);
+boot();setInterval(()=>{if(!$('app').classList.contains('hidden'))refresh().catch(()=>{})},15000);setInterval(()=>{if(!$('app').classList.contains('hidden')&&document.querySelector('.pane').dataset.current==='remote')loadRemoteMenu()},2000);
 </script>
 </body>
 </html>
