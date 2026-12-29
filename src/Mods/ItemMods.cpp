@@ -462,13 +462,23 @@ namespace BloodedVR::ItemMods {
 
         double nextRainbow = 0.0;
 
-        void RainbowHeld() {
+        void RainbowAllItems() {
             const double now = Runtime::Now();
             if (now < nextRainbow) return;
             nextRainbow = now + 0.1;
+
+            static BNM::Method<bool> stuck = ObjectType().GetMethod("get_isStuck", 0);
             Look look;
             look.paint = Paint{static_cast<std::uint8_t>(std::fmod(now * 64.0, 256.0)), 127};
-            for (bool left : {true, false}) if (::Component* item = Weapons::HeldItem(left)) Apply(item, look);
+
+            for (UnityObject* object : Objects(ObjectType())) {
+                auto* item = reinterpret_cast<::Component*>(object);
+                if (!item || !item->Alive()) continue;
+                if (stuck.IsValid() && stuck[item]()) continue;
+                if (Fixed(item)) continue;
+                if (Prefabs::Mine(item)) Apply(item, look);
+                else Prefabs::Reclaim(item);
+            }
         }
 
         struct Edit {
@@ -810,7 +820,8 @@ namespace BloodedVR::ItemMods {
         }).supported = CanEditHeld;
         AddToggle(Category::kEditItems, "Stick Item Editor", "Right stick up and down resizes your held item, hold X to change color", StickEditor, {},
                   [] { edits = {}; }, {"Joystick Fly"}).supported = CanEditHeld;
-        AddToggle(Category::kEditItems, "Rainbow Held Item", "Cycles the color of the item in your hand", RainbowHeld).supported = CanEditHeld;
+        AddToggle(Category::kItems, "Rainbow All Items", "Cycles the color of every loose or held item in the room using network ownership, like Sell Every Item", RainbowAllItems)
+                .supported = [] { return CanEdit() && HasMethod("GrabbableObject", "get_isStuck", 0); };
         AddButton(Category::kEditItems, "Duplicate Held Item", "Copies the item in your hand with its size and color", Duplicate)
                 .supported = [] { return CanSpawn() && CanReadId() && Weapons::CanSeeHeldItems(); };
 
