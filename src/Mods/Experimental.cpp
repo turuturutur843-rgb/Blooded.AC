@@ -205,6 +205,18 @@ namespace BloodedVR::Experimental {
             tripEnds = Runtime::Now() + kLongestTrip;
         }
 
+        void SellEveryItem() {
+            if (selling) return Runtime::Notify("Sell Every Item", "Still selling the last pile");
+            ::Component* machine = Machine();
+            if (!machine) return Runtime::Notify("Sell Every Item", "There is no selling machine in this room");
+            if (SpawnGuard::Blocked(kPressing)) return Runtime::Notify("Sell Every Item", "Unblock Crashed Spawns in Prefabs before trying again");
+            sold = Loot::SendAllTo(SellSpot(machine));
+            if (sold == 0) return Runtime::Notify("Sell Every Item", "No loose items found; held, stuck, and fixed items are skipped");
+            selling = true;
+            pressAt = Runtime::Now() + kSettle;
+            tripEnds = Runtime::Now() + kLongestTrip;
+        }
+
         void Pack(const char* title, std::vector<ItemMods::Style> contents, const char* empty) {
             std::erase_if(contents, [](const ItemMods::Style& style) { return !Giveaway::CanPack(style.id) || SpawnGuard::Blocked(style.id); });
             if (contents.empty()) return Runtime::Notify(title, empty);
@@ -247,7 +259,9 @@ namespace BloodedVR::Experimental {
         using namespace Registry;
         AddToggle(Category::kExperimental, kSell, "Not tested. Pays you more when items are sold, pick how much in Experimental Settings", WatchSales, StartRaising, [] { raising = false; })
                 .supported = [] { return HasMethod("GameManager", "AddPlayerMoney", 1); };
-        AddButton(Category::kExperimental, kRemote, "Not tested. Sends loose items around you to the selling machine and presses its button", SellNearby)
+        AddButton(Category::kExperimental, kRemote, "Sends loose items around you to the selling machine and presses its button", SellNearby)
+                .supported = [] { return Loot::Supported() && HasMethod(kMachine, "RPC_ButtonPressed", 1); };
+        AddButton(Category::kItems, "Sell Every Item", "Moves every loose item in the room to the selling machine and presses its sell buttons; held, stuck, and fixed items are skipped", SellEveryItem)
                 .supported = [] { return Loot::Supported() && HasMethod(kMachine, "RPC_ButtonPressed", 1); };
         AddButton(Category::kExperimental, kCopies, "Not tested. Drops a bag full of copies of the item in your hand, with its color and size", PackHeld)
                 .supported = [] { return ItemMods::CanSpawn() && Weapons::CanSeeHeldItems(); };
