@@ -236,9 +236,9 @@ namespace BloodedVR::Pages {
                     rows.push_back(ActionRow("Request Remote Menu: " + entry.name, "Asks this player for permission to control their Blooded.AC menu", [id = entry.id] { Online::RequestRemote(id); }));
                 }
             }
-            RemoteRows(rows);
             if (!Options::showMenuUser.On()) rows.push_back(ActionRow("You are hidden", "While you are hidden you don't see other menu users either", {}));
             else if (Online::Connected() && rows.back().label.find(" m)") == std::string::npos) rows.push_back(ActionRow("No menu users in your code", "People in your code with this menu show up here", {}));
+            RemoteRows(rows);
             Append(rows, ModsWhere([](const Mod& mod) { return mod.category == Category::kOnline; }));
             rows.push_back(SettingRow(Options::showMenuUser));
             return rows;
