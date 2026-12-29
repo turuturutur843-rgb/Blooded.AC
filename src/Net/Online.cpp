@@ -208,7 +208,7 @@ namespace BloodedVR::Online {
                 const Mod& mod = *entry;
                 state["mods"].push_back({{"name", mod.name}, {"category", mod.category},
                     {"type", mod.type == ModType::Fixed ? "fixed" : "toggle"},
-                    {"available", mod.available.load()}, {"enabled", mod.enabled.load()}});
+                    {"available", mod.available.load()}, {"enabled", mod.enabled.load()}, {"favourite", mod.favourite.load()}});
             }
             for (const auto& entry : Registry::Settings()) {
                 const Setting& setting = *entry;
