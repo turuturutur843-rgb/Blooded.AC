@@ -562,6 +562,16 @@ namespace BloodedVR::Pages {
         return category;
     }
 
+    bool RemotePress(const std::string& category, int index) {
+        if (index < 0 || index > 512) return false;
+        std::vector<Row> rows = Rows(category);
+        if (index >= static_cast<int>(rows.size())) return false;
+        Row& row = rows[static_cast<std::size_t>(index)];
+        if (row.ask || !row.click || !row.target.empty()) return false;
+        row.click();
+        return true;
+    }
+
     void Remember(const std::string& category) {
         const auto& tree = Tree();
         const auto found = std::find_if(tree.begin(), tree.end(), [&](const Page& page) { return page.name == category; });
