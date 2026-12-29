@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <unordered_set>
 
 namespace BloodedVR::Prefabs {
     using namespace Game;
@@ -20,6 +21,8 @@ namespace BloodedVR::Prefabs {
         using Entry = std::unique_ptr<Ref<::Component>>;
 
         std::vector<Entry> spawned;
+        std::vector<Entry> cleaning;
+        double nextClaim = 0.0;
         Gun spawnGun;
         Gun deleteGun;
 
@@ -122,6 +125,52 @@ namespace BloodedVR::Prefabs {
 
     bool CanDelete() {
         return ObjectType().IsValid() && Runner().IsValid() && Despawn().IsValid() && HasAuthority().IsValid() && IsChildOf().IsValid();
+    }
+
+    bool CanCleanRoom() {
+        static BNM::Method<void> request = ObjectType().GetMethod("RequestStateAuthority", 0);
+        return CanDelete() && request.IsValid() && Find("GrabbableObject").IsValid();
+    }
+
+    int CleanRoom() {
+        if (!CanCleanRoom()) return 0;
+        ItemMods::StopSpawning();
+        BurgerBot::Forget();
+        cleaning.clear();
+        std::unordered_set<::Component*> seen;
+        for (UnityObject* value : Objects(Find("GrabbableObject"))) {
+            auto* item = reinterpret_cast<::Component*>(value);
+            if (!item || !item->Alive()) continue;
+            ::Component* network = item->GetComponentInParent(ObjectType().GetMonoType(), true);
+            if (!network || !network->Alive() || !seen.insert(network).second) continue;
+            cleaning.push_back(std::make_unique<Ref<::Component>>());
+            cleaning.back()->Set(network);
+            Reclaim(network);
+        }
+        nextClaim = Runtime::Now() + 0.35;
+        return static_cast<int>(cleaning.size());
+    }
+
+    void Tick() {
+        if (cleaning.empty()) return;
+        const double now = Runtime::Now();
+        const bool retry = now >= nextClaim;
+        if (retry) nextClaim = now + 0.35;
+        for (auto entry = cleaning.begin(); entry != cleaning.end();) {
+            ::Component* network = (*entry)->Get();
+            if (!network || !network->Alive()) {
+                entry = cleaning.erase(entry);
+                continue;
+            }
+            if (HasAuthority()[network]()) {
+                Despawn()[Runner()()](network);
+                entry = cleaning.erase(entry);
+                continue;
+            }
+            if (retry) Reclaim(network);
+            ++entry;
+        }
+        if (cleaning.empty()) Runtime::Notify("Delete Every Item", "Room-wide cleanup finished");
     }
 
     bool CanSpawn() { return HasMethod("NetworkPrefabSheet", "GetByName", 1) && HasMethod("PrefabGenerator", "SpawnNetworkObject", 3); }
