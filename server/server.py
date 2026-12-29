@@ -811,21 +811,11 @@ async def staff_remote_action(request: web.Request) -> web.Response:
         return json_response(ok=False, status=400, error="invalid request")
     action = str(body.get("action") or "")
     name = str(body.get("name") or "")[:128]
-    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "page_press"}:
+    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step"}:
         return json_response(ok=False, status=400, error="unsupported menu action")
     if action != "page_press" and not name:
         return json_response(ok=False, status=400, error="menu item name is required")
     payload = {"t": "staff_remote_action", "action": action, "name": name}
-    if action == "page_press":
-        category = str(body.get("category") or "")[:96]
-        try:
-            index = int(body.get("index"))
-        except (TypeError, ValueError):
-            return json_response(ok=False, status=400, error="invalid menu row")
-        if not category or index < 0 or index > 512:
-            return json_response(ok=False, status=400, error="invalid menu row")
-        payload["category"] = category
-        payload["index"] = index
     if action == "mod_toggle":
         if not isinstance(body.get("enabled"), bool):
             return json_response(ok=False, status=400, error="enabled must be boolean")
