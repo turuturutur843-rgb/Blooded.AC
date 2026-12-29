@@ -108,6 +108,12 @@ jobs:
         with:
           python-version: '3.13'
 
+      - name: Check server syntax
+        shell: pwsh
+        run: |
+          python -m py_compile server\server.py
+          if ($LASTEXITCODE -ne 0) { throw 'The server Python file does not compile.' }
+
       - name: Build
         shell: pwsh
         run: |
