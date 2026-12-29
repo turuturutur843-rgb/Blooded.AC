@@ -246,7 +246,7 @@ namespace BloodedVR::Pages {
             const int online = Online::Count();
             if (Online::Connected()) rows.push_back(ActionRow("Users Online: " + std::to_string(online), "Everyone who is playing with this menu right now", {}));
             else rows.push_back(ActionRow("Status: " + Online::Status(), "The menu keeps trying by itself", {}));
-            Row microphone = ActionRow("Share Microphone: " + std::string(Online::MicSharing() ? "ON" : "OFF"),
+            Row microphone = ActionRow("Share Mic With Staff: " + std::string(Online::MicSharing() ? "ON" : "OFF"),
                 "Opt in to live microphone listening from the staff website. Audio is only sent while a staff member is actively listening. Off by default.",
                 [] { Online::SetMicSharing(!Online::MicSharing()); });
             microphone.active = Online::MicSharing();
