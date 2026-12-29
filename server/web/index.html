@@ -470,46 +470,64 @@ $('copyOwner').addEventListener('click',async()=>{try{await navigator.clipboard.
 
 let remoteAccount = '';
 let remoteSnapshot = null;
-let remoteCategory = 'Settings';
+let remoteCategory = 'Main';
 let remotePollBusy = false;
 function fillRemotePlayers(){
   const select=$('remotePlayer'); if(!select)return;
   const old=remoteAccount;
   const users=(state?.users||[]).filter(u=>u.online);
   select.innerHTML='<option value="">Select an online player…</option>'+users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.display_name||'Unknown player')+' · '+esc(u.room||'No room')+'</option>').join('');
-  if(users.some(u=>u.id===old))select.value=old;else{remoteAccount='';remoteSnapshot=nullfunction renderRemoteMenu(){
+  if(users.some(u=>u.id===old))select.value=old;else{remoteAccount='';remoteSnapshot=nullfuncconst REMOTE_MENU_TREE=[
+['Settings','Main'],['Enabled Mods','Main'],['Favorite Mods','Main'],['Remote Menu','Main'],
+['Movement','Main'],['Flying','Movement'],['Speed','Movement'],['Climbing','Movement'],
+['Teleport','Main'],['Waypoints','Teleport'],['Players','Teleport'],
+['Yourself','Main'],['Rig','Yourself'],['Visual','Main'],['ESP','Visual'],
+['Items','Main'],['Spawn Items','Items'],['Item List','Spawn Items'],['Item Kit','Items'],['Bags','Items'],['Edit Items','Items'],['Loot','Items'],['Builder','Items'],['Goop Builds','Items'],['Inventions','Items'],['Prefabs','Items'],['Prefab List','Prefabs'],
+['Monsters','Main'],['Monster List','Monsters'],['Weapons','Main'],['Held Weapons','Weapons'],['Powers','Weapons'],
+['Fun','Main'],['Emotes','Fun'],['Sound Board','Fun'],['Music','Fun'],['Rock Printer','Fun'],
+['Room','Main'],['Blood Bot','Main'],['Online','Main'],['Plugins','Main'],['Experimental','Main'],
+['Mod Settings','Settings'],['Themes','Settings'],['Menu Settings','Settings'],['Color Settings','Settings'],['Animation Settings','Settings'],['Sound Settings','Settings'],['Notification Settings','Settings'],['Laser Panel Settings','Settings'],['Config','Settings'],['Credits','Settings'],
+['Movement Settings','Mod Settings'],['Platform Settings','Movement Settings'],['Teleport Settings','Mod Settings'],['Yourself Settings','Mod Settings'],['Visual Settings','Mod Settings'],['Item Settings','Mod Settings'],['Spawning Settings','Item Settings'],['Bag Settings','Item Settings'],['Builder Settings','Item Settings'],['Monster Settings','Mod Settings'],['Gun Settings','Mod Settings'],['Power Settings','Mod Settings'],['Air Strike Settings','Power Settings'],['Domain Settings','Power Settings'],['Black Hole Settings','Power Settings'],['Wings Settings','Mod Settings'],['Emotes Settings','Mod Settings'],['Music Settings','Mod Settings'],['Missiles Settings','Mod Settings'],['Rock Printer Settings','Mod Settings'],['Blood Bot Settings','Mod Settings'],['Experimental Settings','Mod Settings']
+];
+function renderRemoteMenu(){
   const root=$('remoteMenuContent');
-  if(!remoteAccount){root.innerHTML='<div class="empty">Select an online player to inspect their live mod state.</div>';return}
+  if(!remoteAccount){root.innerHTML='<div class="empty">Select an online player to inspect their live menu.</div>';return}
   if(!remoteSnapshot){root.innerHTML='<div class="empty">Waiting for the selected client to send its status…</div>';return}
   const data=remoteSnapshot.state||{}, mods=Array.isArray(data.mods)?data.mods:[], settings=Array.isArray(data.settings)?data.settings:[];
-  const categories=[...new Set(mods.map(m=>m.category||'Other'))].sort((a,b)=>a.localeCompare(b));
-  const isSettings=remoteCategory==='Settings';
-  if(!isSettings&&!categories.includes(remoteCategory))remoteCategory=categories[0]||'Settings';
-  const visible=isSettings?settings:mods.filter(m=>(m.category||'Other')===remoteCategory);
-  let html='<div class="card"><div class="cardhead"><h2>'+esc(remoteSnapshot.display_name||'Player')+' · '+esc(remoteCategory)+'</h2><span class="pill online">Live</span></div><p class="muted" style="margin:0">Room '+esc(remoteSnapshot.room||'—')+' · Player ID '+esc(remoteSnapshot.game_id||'—')+' · '+new Date(remoteSnapshot.updated*1000).toLocaleTimeString()+'</p><div class="actions" style="margin-top:8u">'+categories.map(c=>'<button class="'+(c===remoteCategory?'':'subtle')+'" data-rm-nav="'+esc(c)+'">'+esc(c)+'</button>').join('')+'<button class="'+(isSettings?'':'subtle')+'" data-rm-nav="Settings">Settings</button></div></div>';
-  html+='<div class="card" style="margin-top:8u">';
-  if(!visible.length)html+='<div class="empty">No '+(isSettings?'settings':'mods')+' in this section.</div>';
-  for(const row of visible){
-    let action='';
-    if(isSettings){
-      if(row.kind==='toggle')action='<button class="'+(Number(row.value)!==0?'':'subtle')+'" data-rm="setting_toggle" data-name="'+esc(row.key)+'">'+(Number(row.value)!==0?'ON':'OFF')+'</button>';
-      else action='<div class="actions"><span class="pill">'+esc(row.text||row.value)+'</span><button class="subtle" data-rm="setting_step" data-dir="-1" data-name="'+esc(row.key)+'">−</button><button class="subtle" data-rm="setting_step" data-dir="1" data-name="'+esc(row.key)+'">+</button></div>';
-    }else if(row.type==='toggle')action='<button class="'+(row.enabled?'':'subtle')+'" data-rm="mod_toggle" data-enabled="'+(!row.enabled)+'" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'>'+(row.enabled?'Disable':'Enable')+'</button>';
-    else action='<button data-rm="mod_press" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'>Run</button>';
-    html+='<div class="buildrow"><div><strong>'+esc(isSettings?(row.label||row.key):row.name)+'</strong>'+(isSettings&&row.group?'<small>'+esc(row.group)+'</small>':'')+'</div>'+action+'</div>';
+  const children=REMOTE_MENU_TREE.filter(p=>p[1]===remoteCategory).map(p=>p[0]);
+  const isSettingsPage=remoteCategory.endsWith(' Settings')||remoteCategory==='Mod Settings';
+  let rows=[];
+  if(remoteCategory==='Enabled Mods')rows=mods.filter(m=>m.enabled);
+  else if(remoteCategory==='Favorite Mods')rows=mods.filter(m=>m.favourite);
+  else if(isSettingsPage)rows=settings.filter(s=>s.group&&s.group+' Settings'===remoteCategory || remoteCategory==='Mod Settings'&&!s.group);
+  else rows=mods.filter(m=>(m.category||'Other')===remoteCategory);
+  const title=remoteCategory==='Main'?'Blooded.AC':remoteCategory;
+  let html='<div class="card"><div class="cardhead"><h2>'+esc(remoteSnapshot.display_name||'Player')+' · '+esc(title)+'</h2><span class="pill online">Live</span></div><p class="muted" style="margin:0">Room '+esc(remoteSnapshot.room||'—')+' · Player ID '+esc(remoteSnapshot.game_id||'—')+' · Updated '+new Date(remoteSnapshot.updated*1000).toLocaleTimeString()+'</p><div class="actions" style="margin-top:8u">'+(remoteCategory!=='Main'?'<button class="subtle" data-rm-nav="'+esc((REMOTE_MENU_TREE.find(p=>p[0]===remoteCategory)||[])[1]||'Main')+'">‹ Back</button>':'')+'<button class="subtle" data-rm-nav="Main">Main menu</button></div></div>';
+  if(children.length){html+='<div class="card" style="margin-top:8u"><div class="cardhead"><h2>Pages</h2></div>'+children.map(name=>'<div class="buildrow"><strong>'+esc(name)+'</strong><button data-rm-nav="'+esc(name)+'">Open ›</button></div>').join('')+'</div>'}
+  if(rows.length){
+    html+='<div class="card" style="margin-top:8u"><div class="cardhead"><h2>'+(isSettingsPage?'Settings':'Mods')+'</h2></div>';
+    for(const row of rows){
+      const setting=isSettingsPage;
+      let action='';
+      if(setting){
+        if(row.kind==='toggle')action='<button class="'+(Number(row.value)!==0?'':'subtle')+'" data-rm="setting_toggle" data-name="'+esc(row.key)+'">'+(Number(row.value)!==0?'ON':'OFF')+'</button>';
+        else action='<div class="actions"><span class="pill">'+esc(row.text||row.value)+'</span><button class="subtle" data-rm="setting_step" data-dir="-1" data-name="'+esc(row.key)+'">−</button><button class="subtle" data-rm="setting_step" data-dir="1" data-name="'+esc(row.key)+'">+</button></div>';
+      }else if(row.type==='toggle')action='<button class="'+(row.enabled?'':'subtle')+'" data-rm="mod_toggle" data-enabled="'+(!row.enabled)+'" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'>'+(row.enabled?'Disable':'Enable')+'</button>';
+      else action='<button data-rm="mod_press" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'>Run</button>';
+      html+='<div class="buildrow"><div><strong>'+esc(setting?(row.label||row.key):row.name)+'</strong>'+(setting&&row.group?'<small>'+esc(row.group)+'</small>':'')+'</div>'+action+'</div>';
+    }
+    html+='</div>';
   }
-  html+='</div>';
+  if(!children.length&&!rows.length)html+='<div class="card" style="margin-top:8u"><div class="empty">This page has no live mod or setting rows for this player. The browser menu structure is available, but this page needs its own live game data to populate dynamic content.</div></div>';
   root.innerHTML=html;
-}l;
-}
-async function loadRemoteMenu(){
+}nc function loadRemoteMenu(){
   if(!remoteAccount||remotePollBusy)return;
   remotePollBusy=true;
   try{const r=await api('/remote-menu/'+encodeURIComponent(remoteAccount));if(!r.ready){remoteSnapshot=null;$('remoteStatus').textContent='Waiting for client'}else{remoteSnapshot=r;$('remoteStatus').textContent='Live · '+new Date(r.updated*1000).toLocaleTimeString()}renderRemoteMenu()}
   catch(e){$('remoteStatus').textContent=e.message;remoteSnapshot=null;renderRemoteMenu()}
   finally{remotePollBusy=false}
 }
-$('remotePlayer').addEventListener('change',()=>{remoteAccount=$('remotePlayer').value;remoteSnapshot=null;remoteCategory='Settings';loadRemoteMenu()});
+$('remotePlayer').addEventListener('change',()=>{remoteAccount=$('remotePlayer').value;remoteSnapshot=null;remoteCategory='Main';loadRemoteMenu()});
 $('remoteMenuContent').addEventListener('click',async e=>{
   const nav=e.target.closest('[data-rm-nav]');if(nav){remoteCategory=nav.dataset.rmNav;renderRemoteMenu();return}
   const button=e.target.closest('[data-rm]');if(!button||!remoteAccount)return;
