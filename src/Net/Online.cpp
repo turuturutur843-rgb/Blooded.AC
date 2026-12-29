@@ -2,6 +2,7 @@
 #include "Core.hpp"
 #include "Link.hpp"
 #include "Room.hpp"
+#include "Pages.hpp"
 
 #include <json.hpp>
 
@@ -203,19 +204,34 @@ namespace BloodedVR::Online {
         }
 
         json StaffMenuSnapshot() {
-            json snapshot = {{"mods", json::array()}, {"settings", json::array()}};
-            for (const auto& entry : Registry::Mods()) {
-                const Mod& mod = *entry;
-                snapshot["mods"].push_back({{"name", mod.name}, {"description", mod.description},
-                    {"category", mod.category}, {"type", mod.type == ModType::Fixed ? "fixed" : "toggle"},
-                    {"available", mod.available.load()}, {"enabled", mod.enabled.load()}});
-            }
-            for (const auto& entry : Registry::Settings()) {
-                const Setting& setting = *entry;
-                snapshot["settings"].push_back({{"key", setting.key}, {"label", setting.label},
-                    {"group", setting.group}, {"kind", setting.kind == SettingKind::Toggle ? "toggle" :
-                    setting.kind == SettingKind::Choice ? "choice" : setting.kind == SettingKind::Integer ? "integer" : "decimal"},
-                    {"value", setting.Float()}, {"text", setting.Text()}, {"options", setting.options}});
+            json snapshot = {{"categories", json::array()}, {"pages", json::object()}};
+            for (const std::string& category : Pages::Categories()) {
+                snapshot["categories"].push_back({{"name", category}, {"label", Pages::Label(category)},
+                                                   {"parent", Pages::Parent(category)}});
+                json rows = json::array();
+                for (const Pages::Row& row : Pages::Rows(category)) {
+                    json item = {{"label", row.label}, {"tooltip", row.tooltip}, {"target", row.target},
+                                 {"active", row.active}, {"fixed", row.fixed}};
+                    if (row.mod) {
+                        item["kind"] = "mod";
+                        item["name"] = row.mod->name;
+                        item["type"] = row.mod->type == ModType::Fixed ? "fixed" : "toggle";
+                        item["available"] = row.mod->available.load();
+                        item["enabled"] = row.mod->enabled.load();
+                    } else if (row.setting) {
+                        item["kind"] = "setting";
+                        item["key"] = row.setting->key;
+                        item["setting_kind"] = row.setting->kind == SettingKind::Toggle ? "toggle" :
+                            row.setting->kind == SettingKind::Choice ? "choice" :
+                            row.setting->kind == SettingKind::Integer ? "integer" : "decimal";
+                        item["value"] = row.setting->Float();
+                        item["text"] = row.setting->Text();
+                    } else {
+                        item["kind"] = row.target.empty() ? "local" : "link";
+                    }
+                    rows.push_back(std::move(item));
+                }
+                snapshot["pages"][category] = std::move(rows);
             }
             return snapshot;
         }
