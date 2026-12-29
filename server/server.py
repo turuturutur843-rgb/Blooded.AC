@@ -810,10 +810,12 @@ async def staff_state(request: web.Request) -> web.Response:
     })
 
 
-async def stop_staff_audio(ws: web.WebSocketResponse) -> None:
+async def stop_staff_audio(ws: web.WebSocketResponse, actor: str = "") -> None:
     account_id = STAFF_AUDIO.pop(ws, None)
     if not account_id:
         return
+    if actor:
+        audit(actor, "mic_listen_stop", account_id, "Live microphone session ended")
     target = next((game for game, state in list(CONNECTIONS.items())
                    if not game.closed and state.get("account_id") == account_id and state.get("hello")), None)
     if target:
@@ -850,7 +852,7 @@ async def staff_audio(request: web.Request) -> web.StreamResponse:
                     continue
                 action = str(message.get("action") or "")
                 if action == "stop":
-                    await stop_staff_audio(ws)
+                    await stop_staff_audio(ws, session["username"])
                     await ws.send_json({"t": "status", "state": "stopped"})
                     continue
                 if action != "listen":
@@ -869,17 +871,22 @@ async def staff_audio(request: web.Request) -> web.StreamResponse:
                     await ws.send_json({"t": "status", "state": "listening", "account_id": account_id,
                                         "name": target_state.get("display_name", "Player")})
                     continue
-                await stop_staff_audio(ws)
-                STAFF_AUDIO[ws] = account_id
+                await stop_staff_audio(ws, session["username"])
                 listeners = sum(1 for value in STAFF_AUDIO.values() if value == account_id)
+                if listeners >= 4:
+                    await ws.send_json({"t": "status", "state": "unavailable", "message": "This microphone already has four listeners"})
+                    continue
+                STAFF_AUDIO[ws] = account_id
+                listeners += 1
                 target_state["mic_listeners"] = listeners
                 await send_ws(target, {"t": "mic_stream", "active": True, "listeners": listeners})
+                audit(session["username"], "mic_listen_start", account_id, "Live microphone session started")
                 await ws.send_json({"t": "status", "state": "listening", "account_id": account_id,
                                     "name": target_state.get("display_name", "Player")})
             elif packet.type == WSMsgType.ERROR:
                 break
     finally:
-        await stop_staff_audio(ws)
+        await stop_staff_audio(ws, session["username"] if authorized else "")
         await ws.close()
     return ws
 
