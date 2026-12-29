@@ -321,6 +321,7 @@ async def broadcast_spectate_remove(account_id: str, remove_audio: bool = False)
     for source_ws, source_state in list(CONNECTIONS.items()):
         if source_state.get("account_id") == account_id:
             source_state.pop("spectate_frame", None)
+            source_state.pop("spectate_environment", None)
             game_id = int(source_state.get("game_id") or 0)
             if game_id:
                 for viewer, viewer_state in list(CONNECTIONS.items()):
@@ -525,7 +526,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
     account_id = entry[0]
     ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
     await ws.prepare(request)
-    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "spectate_share": True, "spectate_watch": True, "spectate_frame_at": 0.0, "spectate_audio_share": True, "spectate_audio_watch": True, "spectate_audio_listeners": 0}
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "spectate_share": True, "spectate_watch": True, "spectate_frame_at": 0.0, "spectate_environment": [], "spectate_audio_share": True, "spectate_audio_watch": True, "spectate_audio_listeners": 0}
     CONNECTIONS[ws] = state
     await broadcast_online()
     try:
@@ -747,6 +748,37 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                             break
                     if not valid_bones:
                         continue
+                    environment = frame.get("environment")
+                    if environment is not None:
+                        if not isinstance(environment, list) or len(environment) > 32:
+                            continue
+                        valid_environment = True
+                        for item in environment:
+                            if not isinstance(item, dict):
+                                valid_environment = False
+                                break
+                            mesh = item.get("mesh")
+                            materials = item.get("materials", [])
+                            if not isinstance(mesh, str) or not mesh or len(mesh) > 160 or not mesh.isascii():
+                                valid_environment = False
+                                break
+                            if not isinstance(materials, list) or len(materials) > 4 or any(not isinstance(value, str) or len(value) > 160 or not value.isascii() for value in materials):
+                                valid_environment = False
+                                break
+                            scale = item.get("s")
+                            if not valid_point(item.get("p")) or not valid_rotation(item.get("r")) or not valid_point(scale):
+                                valid_environment = False
+                                break
+                            if any(abs(value) < 0.0001 or abs(value) > 100 for value in scale):
+                                valid_environment = False
+                                break
+                        if not valid_environment:
+                            continue
+                        state["spectate_environment"] = environment
+                    elif state.get("spectate_environment"):
+                        frame["environment"] = state["spectate_environment"]
+                    if len(json.dumps(frame, separators=(",", ":"))) > 24000:
+                        continue
                     state["spectate_frame_at"] = now
                     state["spectate_frame"] = frame
                     packet = {"t": "spectate_frame", "id": int(state.get("game_id") or 0), "name": state.get("display_name", ""), "room": state.get("room", ""), "frame": frame}
@@ -763,6 +795,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         game_id = 0
                     if old_room and (room != old_room or game_id != old_game_id):
                         state.pop("spectate_frame", None)
+                        state.pop("spectate_environment", None)
                         state["spectate_frame_at"] = 0.0
                         if old_game_id:
                             for viewer, viewer_state in list(CONNECTIONS.items()):
