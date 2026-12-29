@@ -2,7 +2,7 @@
 #include "Core.hpp"
 #include "Link.hpp"
 #include "Room.hpp"
-#include "Pages.hpp"
+#include "../Menu/Pages.hpp"
 
 #include <json.hpp>
 
@@ -205,7 +205,14 @@ namespace BloodedVR::Online {
 
         json StaffMenuSnapshot() {
             json snapshot = {{"categories", json::array()}, {"pages", json::object()}};
-            for (const std::string& category : Pages::Categories()) {
+            std::vector<std::string> pending{Pages::kMain};
+            for (const std::string& category : Pages::Categories()) pending.push_back(category);
+            std::vector<std::string> visited;
+            while (!pending.empty() && visited.size() < 96) {
+                const std::string category = pending.back();
+                pending.pop_back();
+                if (std::find(visited.begin(), visited.end(), category) != visited.end()) continue;
+                visited.push_back(category);
                 snapshot["categories"].push_back({{"name", category}, {"label", Pages::Label(category)},
                                                    {"parent", Pages::Parent(category)}});
                 json rows = json::array();
@@ -228,6 +235,7 @@ namespace BloodedVR::Online {
                         item["text"] = row.setting->Text();
                     } else {
                         item["kind"] = row.target.empty() ? "local" : "link";
+                        if (!row.target.empty()) pending.push_back(row.target);
                     }
                     rows.push_back(std::move(item));
                 }
