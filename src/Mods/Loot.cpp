@@ -27,6 +27,7 @@ namespace BloodedVR::Loot {
             Ref<::Component> item;
             void* key = nullptr;
             bool quiet = false;
+            bool includeAttached = false;
             Vector3 spot;
             double expires = 0.0;
             double nextClaim = 0.0;
@@ -67,12 +68,13 @@ namespace BloodedVR::Loot {
             return {std::cos(angle) * radius, 0.15f * static_cast<float>(index % 4), std::sin(angle) * radius};
         }
 
-        void Send(::Component* item, Vector3 spot, bool quiet = false) {
+        void Send(::Component* item, Vector3 spot, bool quiet = false, bool includeAttached = false) {
             for (const Parcel& parcel : parcels) if (parcel.item.Get() == item) return;
             Parcel& parcel = parcels.emplace_back();
             parcel.item.Set(item);
             parcel.key = item;
             parcel.quiet = quiet;
+            parcel.includeAttached = includeAttached;
             parcel.spot = spot;
             parcel.expires = Runtime::Now() + kPatience;
         }
@@ -138,15 +140,19 @@ namespace BloodedVR::Loot {
     int SendTo(Vector3 spot) { return SendNearby(spot, 0.0f, false); }
 
     int SendAllTo(Vector3 spot) {
+        static BNM::Method<bool> attached = ItemType().GetMethod("get_isAttached", 0);
+        static BNM::Method<bool> stuck = ItemType().GetMethod("get_isStuck", 0);
+        if (!attached.IsValid()) return 0;
         int count = 0;
         for (UnityObject* object : Objects(ItemType())) {
             auto* item = reinterpret_cast<::Component*>(object);
-            if (!item || !item->Alive() || Attached(item) || Fixed(item)) continue;
+            if (!item || !item->Alive() || Fixed(item) || (stuck.IsValid() && stuck[item]())) continue;
+            const bool held = attached[item]();
             const auto existing = std::find_if(parcels.begin(), parcels.end(), [item](const Parcel& parcel) {
                 return parcel.item.Get() == item;
             });
             if (existing != parcels.end()) continue;
-            Send(item, spot + Pile(count));
+            Send(item, spot + Pile(count), false, held);
             ++count;
         }
         return count;
@@ -197,7 +203,7 @@ namespace BloodedVR::Loot {
         int moves = 0;
         for (auto parcel = parcels.begin(); parcel != parcels.end() && moves < kMovesPerTick;) {
             ::Component* item = parcel->item.Get();
-            bool done = !item || Attached(item) || now > parcel->expires;
+            bool done = !item || (!parcel->includeAttached && Attached(item)) || now > parcel->expires;
             if (done) {
                 resting[parcel->key] = now + kRetry;
                 stayed += !parcel->quiet;
