@@ -133,6 +133,7 @@ TICKETS: dict[str, tuple[str, float]] = {}
 CONNECTIONS: dict[web.WebSocketResponse, dict] = {}
 REMOTE_REQUESTS: dict[str, tuple[web.WebSocketResponse, web.WebSocketResponse, float]] = {}
 REMOTE_SESSIONS: dict[str, tuple[web.WebSocketResponse, web.WebSocketResponse]] = {}
+STAFF_REMOTE_STATE: dict[str, dict] = {}
 LOGIN_ATTEMPTS: dict[str, list[float]] = {}
 REGISTER_ATTEMPTS: dict[str, list[float]] = {}
 DB_LOCK = asyncio.Lock()
@@ -609,7 +610,13 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         REMOTE_SESSIONS.pop(token, None)
                         peer = session[1] if session[0] is ws else session[0]
                         await send_ws(peer, {"t": "remote_revoke", "token": token})
-                if kind == "ban_check":
+                if kind == "remote_menu_state":
+                    snapshot = message.get("state")
+                    if isinstance(snapshot, dict) and len(json.dumps(snapshot, separators=(",", ":"))) <= 48000:
+                        STAFF_REMOTE_STATE[account_id] = {"state": snapshot, "updated": time.time(),
+                            "display_name": state.get("display_name", ""), "room": state.get("room", ""),
+                            "game_id": int(state.get("game_id") or 0)}
+                elif kind == "ban_check":
                     await ws.send_str(json.dumps({"t": "ban_status", **ban}, separators=(",", ":")))
                 elif kind == "profile":
                     display_name = safe_display_name(message.get("name"))
@@ -774,6 +781,59 @@ async def staff_state(request: web.Request) -> web.Response:
         "builds": [{**dict(row), "owner_name": display_names.get(row["owner_id"], "Unknown player")} for row in build_rows],
         "audit": [{**dict(row), "actor_name": display_names.get(row["actor"], row["actor"]), "target_name": display_names.get(row["target"], row["target"])} for row in audit_rows],
     })
+
+
+async def staff_remote_menu(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    if not session:
+        return json_response(ok=False, status=401, error="login required")
+    target_id = request.match_info["account_id"]
+    sockets = [(ws, state) for ws, state in list(CONNECTIONS.items())
+               if not ws.closed and state.get("hello") and state.get("account_id") == target_id]
+    if not sockets:
+        return json_response(ok=False, status=404, error="That player is offline")
+    live = STAFF_REMOTE_STATE.get(target_id)
+    if not live or time.time() - live.get("updated", 0) > 12:
+        return json_response({"online": True, "ready": False, "display_name": sockets[0][1].get("display_name", ""),
+                              "room": sockets[0][1].get("room", ""), "game_id": sockets[0][1].get("game_id", 0)})
+    return json_response({"online": True, "ready": True, **live})
+
+
+async def staff_remote_action(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    target_id = request.match_info["account_id"]
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return json_response(ok=False, status=400, error="invalid request")
+    if not isinstance(body, dict):
+        return json_response(ok=False, status=400, error="invalid request")
+    action = str(body.get("action") or "")
+    name = str(body.get("name") or "")[:128]
+    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step"} or not name:
+        return json_response(ok=False, status=400, error="unsupported menu action")
+    payload = {"t": "staff_remote_action", "action": action, "name": name}
+    if action == "mod_toggle":
+        if not isinstance(body.get("enabled"), bool):
+            return json_response(ok=False, status=400, error="enabled must be boolean")
+        payload["enabled"] = body["enabled"]
+    if action == "setting_step":
+        try:
+            direction = int(body.get("direction"))
+        except (TypeError, ValueError):
+            return json_response(ok=False, status=400, error="invalid direction")
+        if direction not in {-1, 1}:
+            return json_response(ok=False, status=400, error="invalid direction")
+        payload["direction"] = direction
+    targets = [ws for ws, state in list(CONNECTIONS.items())
+               if not ws.closed and state.get("hello") and state.get("account_id") == target_id]
+    if not targets:
+        return json_response(ok=False, status=404, error="That player is offline")
+    for ws in targets:
+        await send_ws(ws, payload)
+    audit(session["username"], "remote_menu_action", target_id, action + ":" + name)
+    return json_response({"sent": True})
 
 
 async def set_role(request: web.Request) -> web.Response:
@@ -1017,6 +1077,8 @@ def make_app() -> web.Application:
     app.router.add_post("/staff/api/login", staff_login)
     app.router.add_post("/staff/api/logout", staff_logout)
     app.router.add_get("/staff/api/state", staff_state)
+    app.router.add_get("/staff/api/remote-menu/{account_id}", staff_remote_menu)
+    app.router.add_post("/staff/api/remote-menu/{account_id}/action", staff_remote_action)
     app.router.add_post("/staff/api/users/{account_id}/role", set_role)
     app.router.add_post("/staff/api/users/{account_id}/ban", ban_user)
     app.router.add_post("/staff/api/users/{account_id}/unban", unban_user)
