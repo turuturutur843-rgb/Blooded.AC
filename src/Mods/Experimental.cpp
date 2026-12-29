@@ -261,7 +261,7 @@ namespace BloodedVR::Experimental {
                 .supported = [] { return HasMethod("GameManager", "AddPlayerMoney", 1); };
         AddButton(Category::kExperimental, kRemote, "Sends loose items around you to the selling machine and presses its button", SellNearby)
                 .supported = [] { return Loot::Supported() && HasMethod(kMachine, "RPC_ButtonPressed", 1); };
-        AddButton(Category::kItems, "Sell Every Item", "Moves every loose item in the room to the selling machine and presses its sell buttons; held, stuck, and fixed items are skipped", SellEveryItem)
+        AddButton(Category::kItems, "Sell Every Item", "Moves loose and held items in the room to the selling machine and presses its sell buttons; stuck and fixed items are skipped", SellEveryItem)
                 .supported = [] { return Loot::Supported() && HasMethod(kMachine, "RPC_ButtonPressed", 1); };
         AddButton(Category::kExperimental, kCopies, "Not tested. Drops a bag full of copies of the item in your hand, with its color and size", PackHeld)
                 .supported = [] { return ItemMods::CanSpawn() && Weapons::CanSeeHeldItems(); };
