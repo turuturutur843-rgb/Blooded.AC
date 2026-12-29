@@ -480,7 +480,7 @@ namespace BloodedVR::Spectate {
 
             static BNM::Class meshType("UnityEngine", "Mesh");
             static BNM::Class materialType("UnityEngine", "Material");
-            BNM::MonoType* type = material ? materialType.GetMonoType() : meshType.GetMonoType();
+            auto* type = material ? materialType.GetMonoType() : meshType.GetMonoType();
             auto* objects = ::Resources::FindObjectsOfTypeAll(type);
             if (!objects) return nullptr;
 
