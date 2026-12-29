@@ -618,13 +618,14 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                             db.execute("UPDATE accounts SET display_name=? WHERE id=?", (display_name, account_id))
                 elif kind == "room":
                     old_room = state["room"]
+                    old_game_id = int(state.get("game_id") or 0)
                     room = str(message.get("room") or "")[:128]
-                    if old_room and room != old_room:
-                        await drop_remote_for(ws)
                     try:
                         game_id = int(message.get("id") or 0)
                     except (ValueError, TypeError):
                         game_id = 0
+                    if old_room and (room != old_room or game_id != old_game_id):
+                        await drop_remote_for(ws)
                     state["room"] = room if room and game_id > 0 else ""
                     state["game_id"] = max(0, min(game_id, 0xFFFFFFFF)) if state["room"] else 0
                     if old_room and old_room != state["room"]:
