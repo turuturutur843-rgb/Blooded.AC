@@ -470,44 +470,37 @@ $('copyOwner').addEventListener('click',async()=>{try{await navigator.clipboard.
 
 let remoteAccount = '';
 let remoteSnapshot = null;
-let remoteCategory = 'Main';
+let remoteCategory = 'Settings';
 let remotePollBusy = false;
 function fillRemotePlayers(){
   const select=$('remotePlayer'); if(!select)return;
   const old=remoteAccount;
   const users=(state?.users||[]).filter(u=>u.online);
   select.innerHTML='<option value="">Select an online player…</option>'+users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.display_name||'Unknown player')+' · '+esc(u.room||'No room')+'</option>').join('');
-  if(users.some(u=>u.id===old))select.value=old;else{remoteAccount='';remoteSnapshot=null}
-}
-function renderRemoteMenu(){
+  if(users.some(u=>u.id===old))select.value=old;else{remoteAccount='';remoteSnapshot=nullfunction renderRemoteMenu(){
   const root=$('remoteMenuContent');
-  if(!remoteAccount){root.innerHTML='<div class="empty">Select an online player to load their live menu.</div>';return}
-  if(!remoteSnapshot){root.innerHTML='<div class="empty">Waiting for the selected client to send its menu state…</div>';return}
-  const data=remoteSnapshot.state||{}, pages=data.pages||{}, categories=data.categories||[];
-  const page=pages[remoteCategory]||[];
-  const parent=(categories.find(c=>c.name===remoteCategory)||{}).parent||'';
-  let html='<div class="card"><div class="cardhead"><h2>'+esc(remoteSnapshot.display_name||'Player')+' · '+esc(remoteCategory)+'</h2><span class="pill online">Live</span></div><p class="muted" style="margin:0">Room '+esc(remoteSnapshot.room||'—')+' · Player ID '+esc(remoteSnapshot.game_id||'—')+' · '+new Date(remoteSnapshot.updated*1000).toLocaleTimeString()+'</p><div class="actions" style="margin-top:8u">'+(parent?'<button class="subtle" data-rm-nav="'+esc(parent)+'">‹ Back</button>':'')+'<button class="subtle" data-rm-nav="Main">Main menu</button></div></div>';
-  if(remoteCategory==='Main'||!page.length){
-    const children=categories.filter(c=>c.parent===remoteCategory);
-    if(children.length)html+='<div class="card" style="margin-top:8u"><div class="cardhead"><h2>Categories</h2></div>'+children.map(c=>'<div class="buildrow"><strong>'+esc(c.label)+'</strong><button data-rm-nav="'+esc(c.name)+'">Open ›</button></div>').join('')+'</div>';
+  if(!remoteAccount){root.innerHTML='<div class="empty">Select an online player to inspect their live mod state.</div>';return}
+  if(!remoteSnapshot){root.innerHTML='<div class="empty">Waiting for the selected client to send its status…</div>';return}
+  const data=remoteSnapshot.state||{}, mods=Array.isArray(data.mods)?data.mods:[], settings=Array.isArray(data.settings)?data.settings:[];
+  const categories=[...new Set(mods.map(m=>m.category||'Other'))].sort((a,b)=>a.localeCompare(b));
+  const isSettings=remoteCategory==='Settings';
+  if(!isSettings&&!categories.includes(remoteCategory))remoteCategory=categories[0]||'Settings';
+  const visible=isSettings?settings:mods.filter(m=>(m.category||'Other')===remoteCategory);
+  let html='<div class="card"><div class="cardhead"><h2>'+esc(remoteSnapshot.display_name||'Player')+' · '+esc(remoteCategory)+'</h2><span class="pill online">Live</span></div><p class="muted" style="margin:0">Room '+esc(remoteSnapshot.room||'—')+' · Player ID '+esc(remoteSnapshot.game_id||'—')+' · '+new Date(remoteSnapshot.updated*1000).toLocaleTimeString()+'</p><div class="actions" style="margin-top:8u">'+categories.map(c=>'<button class="'+(c===remoteCategory?'':'subtle')+'" data-rm-nav="'+esc(c)+'">'+esc(c)+'</button>').join('')+'<button class="'+(isSettings?'':'subtle')+'" data-rm-nav="Settings">Settings</button></div></div>';
+  html+='<div class="card" style="margin-top:8u">';
+  if(!visible.length)html+='<div class="empty">No '+(isSettings?'settings':'mods')+' in this section.</div>';
+  for(const row of visible){
+    let action='';
+    if(isSettings){
+      if(row.kind==='toggle')action='<button class="'+(Number(row.value)!==0?'':'subtle')+'" data-rm="setting_toggle" data-name="'+esc(row.key)+'">'+(Number(row.value)!==0?'ON':'OFF')+'</button>';
+      else action='<div class="actions"><span class="pill">'+esc(row.text||row.value)+'</span><button class="subtle" data-rm="setting_step" data-dir="-1" data-name="'+esc(row.key)+'">−</button><button class="subtle" data-rm="setting_step" data-dir="1" data-name="'+esc(row.key)+'">+</button></div>';
+    }else if(row.type==='toggle')action='<button class="'+(row.enabled?'':'subtle')+'" data-rm="mod_toggle" data-enabled="'+(!row.enabled)+'" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'>'+(row.enabled?'Disable':'Enable')+'</button>';
+    else action='<button data-rm="mod_press" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'>Run</button>';
+    html+='<div class="buildrow"><div><strong>'+esc(isSettings?(row.label||row.key):row.name)+'</strong>'+(isSettings&&row.group?'<small>'+esc(row.group)+'</small>':'')+'</div>'+action+'</div>';
   }
-  if(page.length){
-    html+='<div class="card" style="margin-top:8u">';
-    for(const row of page){
-      const disabled=row.kind==='local'||row.kind==='ask'||(row.available===false);
-      let action='';
-      if(row.kind==='link')action='<button data-rm-nav="'+esc(row.target)+'">Open ›</button>';
-      else if(row.kind==='mod'&&row.type==='toggle')action='<button class="'+(row.enabled?'':'subtle')+'" data-rm="mod_toggle" data-enabled="'+(!row.enabled)+'" data-name="'+esc(row.name)+'" '+(disabled?'disabled':'')+'>'+(row.enabled?'Disable':'Enable')+'</button>';
-      else if(row.kind==='mod')action='<button data-rm="mod_press" data-name="'+esc(row.name)+'" '+(disabled?'disabled':'')+'>Run</button>';
-      else if(row.kind==='setting'&&row.setting_kind==='toggle')action='<button class="'+(row.active?'':'subtle')+'" data-rm="setting_toggle" data-name="'+esc(row.key)+'">'+(row.active?'ON':'OFF')+'</button>';
-      else if(row.kind==='setting')action='<div class="actions"><button class="subtle" data-rm="setting_step" data-dir="-1" data-name="'+esc(row.key)+'">−</button><button class="subtle" data-rm="setting_step" data-dir="1" data-name="'+esc(row.key)+'">+</button></div>';
-      else if(row.kind==='action')action='<button data-rm="page_press" data-category="'+esc(remoteCategory)+'" data-index="'+Number(row.index)+'">Run</button>';
-      else action='<span class="muted">'+(row.kind==='ask'?'Requires input':'Local-only')+'</span>';
-      html+='<div class="buildrow"><div><strong>'+esc(row.label)+'</strong>'+(row.tooltip?'<small>'+esc(row.tooltip)+'</small>':'')+'</div>'+action+'</div>';
-    }
-    html+='</div>';
-  }
+  html+='</div>';
   root.innerHTML=html;
+}l;
 }
 async function loadRemoteMenu(){
   if(!remoteAccount||remotePollBusy)return;
@@ -516,7 +509,7 @@ async function loadRemoteMenu(){
   catch(e){$('remoteStatus').textContent=e.message;remoteSnapshot=null;renderRemoteMenu()}
   finally{remotePollBusy=false}
 }
-$('remotePlayer').addEventListener('change',()=>{remoteAccount=$('remotePlayer').value;remoteSnapshot=null;remoteCategory='Main';loadRemoteMenu()});
+$('remotePlayer').addEventListener('change',()=>{remoteAccount=$('remotePlayer').value;remoteSnapshot=null;remoteCategory='Settings';loadRemoteMenu()});
 $('remoteMenuContent').addEventListener('click',async e=>{
   const nav=e.target.closest('[data-rm-nav]');if(nav){remoteCategory=nav.dataset.rmNav;renderRemoteMenu();return}
   const button=e.target.closest('[data-rm]');if(!button||!remoteAccount)return;
