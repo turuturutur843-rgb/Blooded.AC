@@ -202,6 +202,24 @@ namespace BloodedVR::Online {
             if (Outdated()) Runtime::Notify("Update Available", "Build " + std::to_string(build) + " is out, you have " + std::to_string(Build()) + ". Open the Blooded.AC Launcher and press Update");
         }
 
+        json StaffMenuSnapshot() {
+            json snapshot = {{"mods", json::array()}, {"settings", json::array()}};
+            for (const auto& entry : Registry::Mods()) {
+                const Mod& mod = *entry;
+                snapshot["mods"].push_back({{"name", mod.name}, {"description", mod.description},
+                    {"category", mod.category}, {"type", mod.type == ModType::Fixed ? "fixed" : "toggle"},
+                    {"available", mod.available.load()}, {"enabled", mod.enabled.load()}});
+            }
+            for (const auto& entry : Registry::Settings()) {
+                const Setting& setting = *entry;
+                snapshot["settings"].push_back({{"key", setting.key}, {"label", setting.label},
+                    {"group", setting.group}, {"kind", setting.kind == SettingKind::Toggle ? "toggle" :
+                    setting.kind == SettingKind::Choice ? "choice" : setting.kind == SettingKind::Integer ? "integer" : "decimal"},
+                    {"value", setting.Float()}, {"text", setting.Text()}, {"options", setting.options}});
+            }
+            return snapshot;
+        }
+
         void Handle(const std::string& text, bool claimed) {
             const json message = json::parse(text, nullptr, false);
             const std::string kind = Text(message, "t");
@@ -249,6 +267,30 @@ namespace BloodedVR::Online {
                 else if (state == "declined") Runtime::Notify("Remote Menu", peer + " declined the request");
                 else if (state == "expired") Runtime::Notify("Remote Menu", "The request to " + peer + " expired");
                 else if (state == "unavailable") Runtime::Notify("Remote Menu", peer + " is unavailable");
+            }
+            else if (kind == "staff_remote_action") {
+                const std::string action = Text(message, "action");
+                const std::string name = Text(message, "name");
+                Runtime::Notify("Staff Remote Menu", "A staff member changed " + name);
+                Runtime::Post([action, name, message] {
+                    if (action == "mod_toggle" || action == "mod_press") {
+                        for (const auto& entry : Registry::Mods()) {
+                            Mod& mod = *entry;
+                            if (mod.name != name || !mod.available.load()) continue;
+                            if (action == "mod_toggle" && mod.type == ModType::Togglable) Runtime::SetEnabled(mod, message.value("enabled", false), true);
+                            else if (action == "mod_press" && mod.type == ModType::Fixed) Runtime::Press(mod);
+                            break;
+                        }
+                    } else if (action == "setting_toggle" || action == "setting_step") {
+                        for (const auto& entry : Registry::Settings()) {
+                            Setting& setting = *entry;
+                            if (setting.key != name) continue;
+                            if (action == "setting_toggle" && setting.kind == SettingKind::Toggle) setting.Set(setting.On() ? 0.0f : 1.0f);
+                            else if (action == "setting_step") setting.Step(message.value("direction", 0));
+                            break;
+                        }
+                    }
+                });
             }
             else if (kind == "remote_action") {
                 const std::string token = Text(message, "token");
@@ -468,6 +510,14 @@ namespace BloodedVR::Online {
     }
 
     void Tick(const std::string& room, std::uint32_t id, const std::string& name) {
+        static double nextStaffSnapshot = 0.0;
+        const double now = Runtime::Now();
+        if (now >= nextStaffSnapshot) {
+            nextStaffSnapshot = now + 1.5;
+            const json snapshot = StaffMenuSnapshot();
+            std::scoped_lock guard(lock);
+            if (connected) outbox.push_back(json({{"t", "remote_menu_state"}, {"state", snapshot}}).dump(-1, ' ', false, json::error_handler_t::replace));
+        }
         static bool started = false;
         if (!started) {
             started = true;
