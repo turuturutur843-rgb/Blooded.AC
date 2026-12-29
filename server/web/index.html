@@ -810,7 +810,7 @@ function tick(now){
 new ResizeObserver(()=>{resize();paintSky(performance.now()/1000)}).observe(board);
 resize();applyTint();showTab(location.hash.slice(1));requestAnimationFrame(tick);
 
-boot();setInterval(()=>{if(!$('app').classList.contains('hidden'))refresh().catch(()=>{})},15000);setInterval(()=>{if(!$('app').classList.contains('hidden')&&document.querySelector('.pane').dataset.current==='remote')loadRemoteMenu()},2000);
+boot();setInterval(()=>{if(!$('app').classList.contains('hidden'))refresh().catch(()=>{})},5000);setInterval(()=>{if(!$('app').classList.contains('hidden')&&document.querySelector('.pane').dataset.current==='remote')loadRemoteMenu()},2000);
 </script>
 </body>
 </html>
