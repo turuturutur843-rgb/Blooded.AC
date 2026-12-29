@@ -283,6 +283,13 @@ td.empty { text-align: center; }
 .rb-tile{overflow:hidden}
 .rb-logo svg{width:calc(14*var(--u));height:calc(18*var(--u));display:block}
 .rb{--hole:var(--card-on)}
+.rb-kbd{display:grid;gap:calc(4*var(--u));margin-top:calc(8*var(--u));padding:calc(8*var(--u));background:var(--panel);border-radius:calc(12*var(--u))}
+.rb-kr{display:flex;gap:calc(4*var(--u));justify-content:center}
+.rb-kbd button{flex:1 1 0;max-width:calc(34*var(--u));height:calc(30*var(--u));border:0;border-radius:calc(7*var(--u));background:var(--card-off);color:var(--text);font:inherit;font-size:calc(12*var(--u));cursor:pointer}
+.rb-kbd button:hover{background:var(--card-on)}.rb-kbd .wide{max-width:none;flex:3 1 0}
+.rb-tool{background:var(--card-off);color:var(--text);border:1px solid color-mix(in srgb,var(--panel),var(--text) 14%);border-radius:8px;font-size:calc(10*var(--u));padding:2px 8px;cursor:pointer;font-family:inherit}
+.rb-tool.on{background:var(--card-on)}
+.rb-stage{perspective:1200px;padding:8px}.rb.tilt{transform:rotateX(9deg) rotateY(-16deg) rotateZ(2deg);transform-origin:center;box-shadow:-18px 24px 40px rgba(0,0,0,.5);transition:transform .35s}
 </style>
 </head>
 <body>
@@ -595,9 +602,26 @@ function renderRemoteMenu(){
    +'<div class="rb-grid">'+(shown.length?shown.join(''):'<div class="rb-empty">No live rows for this page yet.</div>')+'</div>'
    +'<div class="rb-foot"><span>'+esc(remoteCategory==='Main'?'Room '+(remoteSnapshot.room||'—'):parentOf(remoteCategory))+'</span>'+(pages>1?'<div class="rb-pager"><button data-rm-page="-1">‹</button>'+Array.from({length:pages},(_,i)=>'<i class="rb-dot'+(i===remotePage?' cur':'')+'"></i>').join('')+'<button data-rm-page="1">›</button></div>':'')+'<select class="rb-theme" id="rbTheme">'+RB_THEMES.map((t,i)=>'<option value="'+i+'"'+(i===remoteTheme?' selected':'')+'>'+esc(t[0])+'</option>').join('')+'</select></div></div>';
   const keep=document.activeElement&&document.activeElement.id==='rbSearch';
-  root.innerHTML=html;rbApply();
+  root.innerHTML=html;rbApply();rbExtras();
   const si=$('rbSearch');if(si){si.oninput=()=>{remoteQuery=si.value;remotePage=0;renderRemoteMenu()};if(keep){si.focus();si.setSelectionRange(si.value.length,si.value.length)}}
   const ts=$('rbTheme');if(ts)ts.onchange=()=>{remoteTheme=Number(ts.value);try{localStorage.setItem('rbTheme',remoteTheme)}catch(e){}rbApply()};
+}
+
+let rbKb=false,rbTilt=false;
+function rbExtras(){
+  const rb=document.querySelector('.rb');if(!rb)return;
+  const top=rb.querySelector('.rb-top'),foot=rb.querySelector('.rb-foot');
+  const mk=(t,on,fn)=>{const b=document.createElement('button');b.className='rb-tool'+(on?' on':'');b.textContent=t;b.onclick=fn;return b};
+  if(foot){foot.appendChild(mk('Keyboard',rbKb,()=>{rbKb=!rbKb;renderRemoteMenu()}));foot.appendChild(mk('Tilt',rbTilt,()=>{rbTilt=!rbTilt;renderRemoteMenu()}))}
+  if(rbTilt){rb.classList.add('tilt');if(!rb.parentElement.classList.contains('rb-stage')){const w=document.createElement('div');w.className='rb-stage';rb.parentElement.insertBefore(w,rb);w.appendChild(rb)}}
+  if(rbKb){
+    const rows=['1234567890','qwertyuiop','asdfghjkl','zxcvbnm'];
+    const k=document.createElement('div');k.className='rb-kbd';
+    k.innerHTML=rows.map(r=>'<div class="rb-kr">'+[...r].map(c=>'<button data-k="'+c+'">'+c+'</button>').join('')+'</div>').join('')+'<div class="rb-kr"><button data-k="back">⌫</button><button class="wide" data-k=" ">space</button><button data-k="clear">Clear</button></div>';
+    k.onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=b.dataset.k;
+      remoteQuery=v==='back'?remoteQuery.slice(0,-1):v==='clear'?'':remoteQuery+v;remotePage=0;renderRemoteMenu()};
+    rb.appendChild(k);
+  }
 }
 async function loadRemoteMenu(){
   if(!remoteAccount||remotePollBusy)return;
