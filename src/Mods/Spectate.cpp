@@ -56,8 +56,6 @@ namespace BloodedVR::Spectate {
                     if (collider && collider->Alive()) collider->SetEnabled(false);
                 }
             }
-            auto* body = reinterpret_cast<::Rigidbody*>(root ? root->GetComponentInChildren(::Rigidbody::GetType(), true) : nullptr);
-            if (body && body->Alive()) { body->SetVelocity(Vector3()); body->SetUseGravity(false); body->SetIsKinematic(true); }
         }
         void UpdateCamera() {
             ::Component* item = camera.Get();
