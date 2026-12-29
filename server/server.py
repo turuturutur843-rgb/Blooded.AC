@@ -131,6 +131,8 @@ CONFIG = load_config()
 SESSIONS: dict[str, dict] = {}
 TICKETS: dict[str, tuple[str, float]] = {}
 CONNECTIONS: dict[web.WebSocketResponse, dict] = {}
+REMOTE_REQUESTS: dict[str, tuple[web.WebSocketResponse, web.WebSocketResponse, float]] = {}
+REMOTE_SESSIONS: dict[str, tuple[web.WebSocketResponse, web.WebSocketResponse]] = {}
 LOGIN_ATTEMPTS: dict[str, list[float]] = {}
 REGISTER_ATTEMPTS: dict[str, list[float]] = {}
 DB_LOCK = asyncio.Lock()
@@ -265,6 +267,29 @@ async def broadcast(message: dict) -> None:
             stale.append(ws)
     for ws in stale:
         CONNECTIONS.pop(ws, None)
+
+
+
+async def send_ws(ws: web.WebSocketResponse, message: dict) -> None:
+    if ws.closed:
+        return
+    try:
+        await ws.send_str(json.dumps(message, separators=(",", ":"), ensure_ascii=False))
+    except Exception:
+        pass
+
+
+async def drop_remote_for(ws: web.WebSocketResponse) -> None:
+    for token, (requester, target, expires) in list(REMOTE_REQUESTS.items()):
+        if requester is ws or target is ws:
+            REMOTE_REQUESTS.pop(token, None)
+            if requester is not ws:
+                await send_ws(requester, {"t": "remote_status", "state": "unavailable", "token": token, "peer": "Player"})
+    for token, (requester, target) in list(REMOTE_SESSIONS.items()):
+        if requester is ws or target is ws:
+            REMOTE_SESSIONS.pop(token, None)
+            peer = target if requester is ws else requester
+            await send_ws(peer, {"t": "remote_revoke", "token": token})
 
 
 async def broadcast_online() -> None:
@@ -464,7 +489,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
     account_id = entry[0]
     ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
     await ws.prepare(request)
-    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False}
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": ""}
     CONNECTIONS[ws] = state
     await broadcast_online()
     try:
@@ -493,6 +518,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     if display_name:
                         remember_display_name(account_id, display_name)
                     state["hello"] = True
+                    state["display_name"] = display_name
                     state["watch"] = bool(message.get("watch", True))
                     await ws.send_str(json.dumps({"t": "welcome", "online": connected_count(), "me": {"role": state["role"]}}, separators=(",", ":")))
                     await ws.send_str(json.dumps({"t": "ban_status", **current_ban(account_id)}, separators=(",", ":")))
@@ -511,6 +537,77 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     if kind in {"build_save", "build_get", "build_delete"}:
                         await result(ws, int(message.get("seq") or 0), error="This account is banned")
                     continue
+
+                if kind != "remote_request":
+                    for token, (requester, target, expires) in list(REMOTE_REQUESTS.items()):
+                        if expires <= time.monotonic():
+                            REMOTE_REQUESTS.pop(token, None)
+                            await send_ws(requester, {"t": "remote_status", "state": "expired", "token": token, "peer": target.get("display_name", "Player")})
+                if kind == "remote_request":
+                    room = state.get("room", "")
+                    try:
+                        target_id = int(message.get("target") or 0)
+                    except (ValueError, TypeError):
+                        target_id = 0
+                    target_ws = next((candidate for candidate, candidate_state in list(CONNECTIONS.items())
+                                      if candidate is not ws and not candidate.closed and candidate_state.get("hello")
+                                      and candidate_state.get("room") == room and int(candidate_state.get("game_id") or 0) == target_id), None)
+                    if not room or target_id <= 0 or target_ws is None:
+                        await send_ws(ws, {"t": "remote_status", "state": "unavailable", "peer": "That player"})
+                    elif any(requester is ws or target is target_ws for requester, target, expires in REMOTE_REQUESTS.values()):
+                        await send_ws(ws, {"t": "remote_status", "state": "unavailable", "peer": "A remote request is already pending"})
+                    else:
+                        token = secrets.token_urlsafe(18)
+                        REMOTE_REQUESTS[token] = (ws, target_ws, time.monotonic() + 45.0)
+                        await send_ws(ws, {"t": "remote_status", "state": "pending", "token": token, "peer": target_ws.get("display_name", "Player")})
+                        await send_ws(target_ws, {"t": "remote_request", "token": token, "from": int(state.get("game_id") or 0),
+                                                  "name": state.get("display_name", "Player")})
+                elif kind == "remote_decision":
+                    token = str(message.get("token") or "")[:128]
+                    pending = REMOTE_REQUESTS.get(token)
+                    if pending and pending[1] is ws:
+                        requester, target, expires = pending
+                        REMOTE_REQUESTS.pop(token, None)
+                        if expires <= time.monotonic() or requester.closed or requester.get("room") != target.get("room"):
+                            await send_ws(requester, {"t": "remote_status", "state": "expired", "token": token, "peer": state.get("display_name", "Player")})
+                        elif message.get("accept") is True:
+                            REMOTE_SESSIONS[token] = (requester, target)
+                            await send_ws(requester, {"t": "remote_status", "state": "active", "controller": True, "token": token, "peer": state.get("display_name", "Player")})
+                            await send_ws(target, {"t": "remote_status", "state": "active", "controller": False, "token": token, "peer": requester.get("display_name", "Player")})
+                        else:
+                            await send_ws(requester, {"t": "remote_status", "state": "declined", "token": token, "peer": state.get("display_name", "Player")})
+                elif kind == "remote_action":
+                    token = str(message.get("token") or "")[:128]
+                    session = REMOTE_SESSIONS.get(token)
+                    if session and session[0] is ws:
+                        action = str(message.get("action") or "")
+                        name = str(message.get("name") or "")[:128]
+                        if action in {"mod_toggle", "mod_press", "setting_toggle", "setting_step"} and name:
+                            forwarded = {"t": "remote_action", "token": token, "action": action, "name": name}
+                            if action == "mod_toggle":
+                                forwarded["enabled"] = bool(message.get("enabled"))
+                            if action == "setting_step":
+                                try:
+                                    direction = int(message.get("direction"))
+                                except (TypeError, ValueError):
+                                    direction = 0
+                                if direction not in {-1, 1}:
+                                    continue
+                                forwarded["direction"] = direction
+                            await send_ws(session[1], forwarded)
+                elif kind == "remote_revoke":
+                    token = str(message.get("token") or "")[:128]
+                    pending = REMOTE_REQUESTS.get(token)
+                    if pending and ws in pending[:2]:
+                        REMOTE_REQUESTS.pop(token, None)
+                        requester, target, expires = pending
+                        await send_ws(requester, {"t": "remote_revoke", "token": token})
+                        await send_ws(target, {"t": "remote_revoke", "token": token})
+                    session = REMOTE_SESSIONS.get(token)
+                    if session and ws in session:
+                        REMOTE_SESSIONS.pop(token, None)
+                        peer = session[1] if session[0] is ws else session[0]
+                        await send_ws(peer, {"t": "remote_revoke", "token": token})
                 if kind == "ban_check":
                     await ws.send_str(json.dumps({"t": "ban_status", **ban}, separators=(",", ":")))
                 elif kind == "profile":
@@ -521,6 +618,8 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                 elif kind == "room":
                     old_room = state["room"]
                     room = str(message.get("room") or "")[:128]
+                    if old_room and room != old_room:
+                        await drop_remote_for(ws)
                     try:
                         game_id = int(message.get("id") or 0)
                     except (ValueError, TypeError):
@@ -560,6 +659,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
             elif packet.type == WSMsgType.ERROR:
                 break
     finally:
+        await drop_remote_for(ws)
         old_room = state.get("room", "")
         if old_room and state.get("blackhole"):
             state["blackhole"] = None
