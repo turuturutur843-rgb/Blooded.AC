@@ -679,7 +679,15 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         continue
                     def valid_point(point):
                         return isinstance(point, list) and len(point) == 3 and all(isinstance(v, (int, float)) and math.isfinite(v) and abs(v) <= 100000 for v in point)
+                    rotations = frame.get("rotations", [])
+                    item_rotations = frame.get("item_rotations", [])
+                    def valid_rotation(rotation):
+                        return isinstance(rotation, list) and len(rotation) == 4 and all(isinstance(v, (int, float)) and math.isfinite(v) and abs(v) <= 1.01 for v in rotation)
                     if not all(valid_point(point) for point in parts) or not all(valid_point(point) for point in items):
+                        continue
+                    if rotations and (not isinstance(rotations, list) or len(rotations) != 4 or not all(valid_rotation(q) for q in rotations)):
+                        continue
+                    if item_rotations and (not isinstance(item_rotations, list) or len(item_rotations) != len(items) or not all(valid_rotation(q) for q in item_rotations)):
                         continue
                     state["spectate_frame_at"] = now
                     state["spectate_frame"] = frame
