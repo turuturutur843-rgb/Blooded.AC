@@ -494,14 +494,15 @@ function renderRemoteMenu(){
   if(page.length){
     html+='<div class="card" style="margin-top:8u">';
     for(const row of page){
-      const disabled=row.kind==='local'||(row.available===false);
+      const disabled=row.kind==='local'||row.kind==='ask'||(row.available===false);
       let action='';
       if(row.kind==='link')action='<button data-rm-nav="'+esc(row.target)+'">Open ›</button>';
       else if(row.kind==='mod'&&row.type==='toggle')action='<button class="'+(row.enabled?'':'subtle')+'" data-rm="mod_toggle" data-enabled="'+(!row.enabled)+'" data-name="'+esc(row.name)+'" '+(disabled?'disabled':'')+'>'+(row.enabled?'Disable':'Enable')+'</button>';
       else if(row.kind==='mod')action='<button data-rm="mod_press" data-name="'+esc(row.name)+'" '+(disabled?'disabled':'')+'>Run</button>';
       else if(row.kind==='setting'&&row.setting_kind==='toggle')action='<button class="'+(row.active?'':'subtle')+'" data-rm="setting_toggle" data-name="'+esc(row.key)+'">'+(row.active?'ON':'OFF')+'</button>';
       else if(row.kind==='setting')action='<div class="actions"><button class="subtle" data-rm="setting_step" data-dir="-1" data-name="'+esc(row.key)+'">−</button><button class="subtle" data-rm="setting_step" data-dir="1" data-name="'+esc(row.key)+'">+</button></div>';
-      else action='<span class="muted">Local-only</span>';
+      else if(row.kind==='action')action='<button data-rm="page_press" data-category="'+esc(remoteCategory)+'" data-index="'+Number(row.index)+'">Run</button>';
+      else action='<span class="muted">'+(row.kind==='ask'?'Requires input':'Local-only')+'</span>';
       html+='<div class="buildrow"><div><strong>'+esc(row.label)+'</strong>'+(row.tooltip?'<small>'+esc(row.tooltip)+'</small>':'')+'</div>'+action+'</div>';
     }
     html+='</div>';
@@ -520,6 +521,7 @@ $('remoteMenuContent').addEventListener('click',async e=>{
   const nav=e.target.closest('[data-rm-nav]');if(nav){remoteCategory=nav.dataset.rmNav;renderRemoteMenu();return}
   const button=e.target.closest('[data-rm]');if(!button||!remoteAccount)return;
   const payload={action:button.dataset.rm,name:button.dataset.name};
+  if(payload.action==='page_press'){payload.category=button.dataset.category;payload.index=Number(button.dataset.index)}
   if(payload.action==='mod_toggle')payload.enabled=button.dataset.enabled==='true';
   if(payload.action==='setting_step')payload.direction=Number(button.dataset.dir);
   button.disabled=true;
