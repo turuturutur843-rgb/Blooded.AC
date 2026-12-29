@@ -41,6 +41,7 @@ namespace BloodedVR::Pages {
     std::string Parent(const std::string& category);
     std::string Label(const std::string& category);
     std::string Top(std::string category);
+    bool RemotePress(const std::string& category, int index);
     void Remember(const std::string& category);
     std::string Remembered();
 }
