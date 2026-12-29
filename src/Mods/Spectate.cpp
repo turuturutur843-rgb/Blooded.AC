@@ -34,7 +34,7 @@ namespace BloodedVR::Spectate {
             std::array<Ref<::GameObject>, 16> parts;
             std::array<Ref<::GameObject>, kMaxItems> itemVisuals;
             std::array<std::string, kMaxItems> itemIds;
-            std::array<Ref<::GameObject>, 32> environment;
+            std::array<Ref<::GameObject>, 16> environment;
             std::string environmentSnapshot;
             AvatarModel avatar;
             double seen = 0.0;
@@ -441,20 +441,20 @@ namespace BloodedVR::Spectate {
                 auto* meshName = getObjectName[mesh]();
                 if (!meshName) continue;
                 const std::string name = meshName->str();
-                if (name.empty() || name.size() > 160) continue;
+                if (name.empty() || name.size() > 96) continue;
 
                 auto* renderer = reinterpret_cast<::Renderer*>(filter->GetGameObject()->GetComponent(meshRendererType.GetMonoType()));
                 json materials = json::array();
                 if (renderer && renderer->Alive() && getMaterials.IsValid()) {
                     auto* sourceMaterials = getMaterials[renderer]();
                     if (sourceMaterials) {
-                        for (std::size_t i = 0; i < sourceMaterials->GetSize() && materials.size() < 4; ++i) {
+                        for (std::size_t i = 0; i < sourceMaterials->GetSize() && materials.size() < 2; ++i) {
                             ::Material* material = sourceMaterials->GetData()[i];
                             if (!material || !material->Alive()) continue;
                             auto* materialName = getObjectName[material]();
                             if (!materialName) continue;
                             const std::string materialText = materialName->str();
-                            if (!materialText.empty() && materialText.size() <= 160)
+                            if (!materialText.empty() && materialText.size() <= 96)
                                 materials.push_back(materialText);
                         }
                     }
@@ -468,7 +468,7 @@ namespace BloodedVR::Spectate {
             }
 
             std::sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-            for (std::size_t i = 0; i < candidates.size() && snapshot.size() < 32; ++i)
+            for (std::size_t i = 0; i < candidates.size() && snapshot.size() < 16; ++i)
                 snapshot.push_back(std::move(candidates[i].second));
             return snapshot;
         }
