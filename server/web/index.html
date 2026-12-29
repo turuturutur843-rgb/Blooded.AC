@@ -193,6 +193,11 @@ td.empty { text-align: center; }
 .buildrow:last-child { margin-bottom: 0; }
 .buildrow strong { font-weight: 400; font-size: calc(var(--u) * 8.4); }
 .buildrow small { display: block; font-size: calc(var(--u) * 6.8); margin-top: calc(var(--u) * 1); }
+.audio-dock{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--accent) 12%,var(--card-off));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent);margin-top:8px}
+.audio-dock .live-mark{display:inline-flex;align-items:center;gap:7px;color:var(--text);font-size:11px}
+.audio-dock .live-mark::before{content:"";width:7px;height:7px;border-radius:50%;background:#ff344f;box-shadow:0 0 10px #ff344f;animation:livePulse 1.4s infinite}
+@keyframes livePulse{50%{opacity:.35;box-shadow:0 0 2px #ff344f}}
+.audio-note{display:block;color:var(--dim);font-size:10px;margin-top:3px}
 
 
 /* ---------- ban dialog ---------- */
@@ -344,7 +349,7 @@ td.empty { text-align: center; }
 
             <section class="page hidden" data-page="players">
                 <div class="head"><div><h2>Players</h2><p>Accounts, roles and bans</p></div><div class="tools"><span class="statusline" id="userCount"></span><button id="openPull" type="button">Pull Into Room</button></div></div>
-                <div class="card"><div class="field" style="margin-top:0"><input id="search" placeholder="Filter by display name, account ID or room code"></div><div class="tablewrap"><table><thead><tr><th>Player / room code</th><th>Status</th><th>Role</th><th>Actions</th></tr></thead><tbody id="users"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody></table></div></div>
+                <div class="card"><div class="field" style="margin-top:0"><input id="search" placeholder="Filter by display name, account ID or room code"></div><div class="tablewrap"><table><thead><tr><th>Player / room code</th><th>Status</th><th>Role</th><th>Actions</th></tr></thead><tbody id="users"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody></table></div></div><div id="audioDock" class="audio-dock hidden"><div><span class="live-mark" id="audioTitle">Live microphone</span><span class="audio-note" id="audioDetail">Audio is streamed live and is not recorded.</span></div><button class="danger" id="audioStop" type="button">Stop listening</button></div>
             </section>
 
             <section class="page hidden" data-page="builds">
@@ -394,6 +399,18 @@ td.empty { text-align: center; }
     <div class="modal-actions"><button type="button" class="subtle" id="pullCancel">Cancel</button><button type="submit" id="pullSubmit">Pull player</button></div>
   </form>
 </div>
+<div id="talkModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="talkTitle">
+  <form class="modal" id="talkForm">
+    <div class="modal-top">
+      <div class="modal-mark">♫</div>
+      <div><h2 id="talkTitle">Talk as Blood Bot</h2><p class="sub" id="talkTargetLabel">Send a spoken message to this player's game.</p></div>
+    </div>
+    <div class="field"><label for="talkText">Message</label><textarea id="talkText" maxlength="240" required placeholder="Type what Blood Bot should say…"></textarea></div>
+    <p class="modal-hint">The player's Blood Bot voice will speak this message in-game. Maximum 240 characters.</p>
+    <div class="modal-error" id="talkError" role="alert"></div>
+    <div class="modal-actions"><button type="button" class="subtle" id="talkCancel">Cancel</button><button type="submit" id="talkSend">Speak</button></div>
+  </form>
+</div>
 <div id="banModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="banTitle">
   <form class="modal" id="banForm">
     <div class="modal-top">
@@ -421,13 +438,13 @@ async function api(path, options={}){
   if(!response.ok||data.ok===false) throw new Error(data.error||'Request failed');
   return data.data;
 }
-function showLogin(){$('app').classList.add('hidden');$('login').classList.remove('hidden');csrf=''}
+function showLogin(){stopListening();$('app').classList.add('hidden');$('login').classList.remove('hidden');csrf=''}
 function showApp(){$('login').classList.add('hidden');$('app').classList.remove('hidden')}
 async function boot(){try{const me=await api('/me');csrf=me.csrf;showApp();await refresh()}catch(e){showLogin()}}
 function roleName(role){return role===4?'Owner':role===3?'Admin':'Menu'}
 function esc(text){return String(text??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function renderUsers(){const query=$('search').value.toLowerCase();const users=(state?.users||[]).filter(u=>(u.display_name+' '+u.id+' '+u.room).toLowerCase().includes(query));$('userCount').textContent=users.length+' shown';if(!users.length){$('users').innerHTML='<tr><td colspan="4" class="empty">No matching accounts</td></tr>';return}
- $('users').innerHTML=users.map(u=>`<tr><td><strong>${esc(u.display_name||'Unknown player')}</strong><small class="code">${esc(u.id)}</small><small>${u.banned?(u.ban_until?'Ban expires: '+esc(new Date(u.ban_until).toLocaleString()):'Permanent ban'):(u.room?'Code: '+esc(u.room)+' · player ID: '+esc(u.game_id):u.online?'Left':'Last seen '+esc(u.last_seen||'never'))}</small></td><td><span class="pill ${u.banned?'banned':u.online?'online':''}">${u.banned?'Banned':u.online?'Online':'Offline'}</span></td><td><select data-role="${esc(u.id)}"><option value="0" ${u.role===0?'selected':''}>Menu</option><option value="3" ${u.role===3?'selected':''}>Admin</option><option value="4" ${u.role===4?'selected':''}>Owner</option></select></td><td><div class="actions">${u.banned?`<button class="subtle" data-action="unban" data-id="${esc(u.id)}">Unban</button>`:`<button class="danger" data-action="ban" data-id="${esc(u.id)}" ${u.role===4?'disabled':''}>Ban</button>`}</div></td></tr>`).join('');
+ $('users').innerHTML=users.map(u=>{const listening=audioAccount===u.id;const audioButton=`<button class="subtle" data-action="listen" data-id="${esc(u.id)}" ${!u.online||!u.mic_share?'disabled':''}>${listening?'Stop listening':'Listen'}</button>`;const talkButton=`<button class="subtle" data-action="talk" data-id="${esc(u.id)}" data-name="${esc(u.display_name||'Player')}" ${!u.online?'disabled':''}>Talk as Bot</button>`;return `<tr><td><strong>${esc(u.display_name||'Unknown player')}</strong><small class="code">${esc(u.id)}</small><small>${u.banned?(u.ban_until?'Ban expires: '+esc(new Date(u.ban_until).toLocaleString()):'Permanent ban'):(u.room?'Code: '+esc(u.room)+' · player ID: '+esc(u.game_id):u.online?'Online · no room':'Last seen '+esc(u.last_seen||'never'))}</small></td><td><span class="pill ${u.banned?'banned':u.online?'online':''}">${u.banned?'Banned':u.online?'Online':'Offline'}</span>${u.mic_share?'<span class="pill online">Mic shared</span>':''}</td><td><select data-role="${esc(u.id)}"><option value="0" ${u.role===0?'selected':''}>Menu</option><option value="3" ${u.role===3?'selected':''}>Admin</option><option value="4" ${u.role===4?'selected':''}>Owner</option></select></td><td><div class="actions">${audioButton}${talkButton}${u.banned?`<button class="subtle" data-action="unban" data-id="${esc(u.id)}">Unban</button>`:`<button class="danger" data-action="ban" data-id="${esc(u.id)}" ${u.role===4?'disabled':''}>Ban</button>`}</div></td></tr>`}).join('');
 }
 function renderBuilds(){const items=state?.builds||[];$('builds').innerHTML=items.length?items.map(b=>`<div class="buildrow"><div><strong>${esc(b.name)}</strong><small>${esc(b.owner_name||'Unknown player')} <span class="code">· ${esc(b.owner_id)}</span></small><small class="code">${esc(b.code)}</small></div><button class="danger" data-action="delete-build" data-code="${esc(b.code)}">Delete</button></div>`).join(''):'<div class="empty">No shared builds yet</div>'}
 function renderAudit(){const items=state?.audit||[];$('audit').innerHTML=items.length?items.map(a=>`<tr><td>${esc(a.created_at)}</td><td>${esc(a.actor_name||a.actor)}${a.actor_name&&a.actor_name!==a.actor?`<small class="code">${esc(a.actor)}</small>`:''}</td><td>${esc(a.action)}</td><td>${esc(a.target_name||a.target)}${a.target_name&&a.target_name!==a.target?`<small class="code">${esc(a.target)}</small>`:''}</td><td>${esc(a.detail)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">No activity yet</td></tr>'}
@@ -514,6 +531,15 @@ document.body.addEventListener('click',async e=>{
   const b=e.target.closest('button[data-action]');if(!b)return;
   const action=b.dataset.action;
   try{
+    if(action==='listen'){
+      if(audioAccount===b.dataset.id)stopListening();
+      else startListening(b.dataset.id,b.closest('tr')?.querySelector('td strong')?.textContent||'Player');
+      return;
+    }
+    if(action==='talk'){
+      openTalkModal(b.dataset.id,b.dataset.name||'Player');
+      return;
+    }
     if(action==='ban'){
       const player=b.closest('tr')?.querySelector('td strong')?.textContent||'Player';
       openBanModal(b.dataset.id,player);
@@ -524,6 +550,60 @@ document.body.addEventListener('click',async e=>{
     await refresh();
   }catch(err){toast(err.message)}
 });
+let audioSocket=null,audioContext=null,audioNext=0,audioAccount='',audioManualStop=false;
+let talkTargetId='';
+function openTalkModal(id,name){talkTargetId=id;$('talkTargetLabel').textContent='Speaking to '+name+' · '+id;$('talkText').value='';$('talkError').textContent='';$('talkModal').classList.remove('hidden');setTimeout(()=>$('talkText').focus(),0)}
+function closeTalkModal(){$('talkModal').classList.add('hidden');talkTargetId=''}
+$('talkCancel').addEventListener('click',closeTalkModal);
+$('talkModal').addEventListener('click',e=>{if(e.target===$('talkModal'))closeTalkModal()});
+$('talkForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const text=$('talkText').value.trim();
+  if(!text){$('talkError').textContent='Type a message first.';return}
+  $('talkSend').disabled=true;$('talkError').textContent='';
+  try{
+    await api('/remote-menu/'+encodeURIComponent(talkTargetId)+'/action',{method:'POST',body:JSON.stringify({action:'speak_text',name:'Blood Bot',text})});
+    closeTalkModal();toast('Blood Bot is speaking to '+$('talkTargetLabel').textContent.split(' · ')[0]);
+  }catch(err){$('talkError').textContent=err.message}
+  finally{$('talkSend').disabled=false}
+});
+function stopListening(){
+  const socket=audioSocket;audioSocket=null;audioAccount='';audioNext=0;
+  if(socket){try{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({action:'stop'}));socket.close()}catch(e){}}
+  if(audioContext){try{audioContext.close()}catch(e){}audioContext=null}
+  $('audioDock').classList.add('hidden');renderUsers();
+}
+async function startListening(id,name){
+  stopListening();audioAccount=id;audioManualStop=false;
+  try{
+    const Context=window.AudioContext||window.webkitAudioContext;
+    if(!Context)throw new Error('This browser does not support live audio');
+    audioContext=new Context({latencyHint:'interactive'});await audioContext.resume();
+    const protocol=location.protocol==='https:'?'wss:':'ws:';
+    const socket=new WebSocket(protocol+'//'+location.host+'/staff/api/audio');socket.binaryType='arraybuffer';audioSocket=socket;
+    $('audioTitle').textContent='Listening · '+name;$('audioDetail').textContent='Live 16 kHz audio · not recorded';$('audioDock').classList.remove('hidden');renderUsers();
+    socket.onopen=()=>{if(socket!==audioSocket)return;socket.send(JSON.stringify({csrf}))};
+    socket.onmessage=event=>{
+      if(socket!==audioSocket)return;
+      if(typeof event.data==='string'){
+        let message={};try{message=JSON.parse(event.data)}catch(e){}
+        if(message.t==='ready'){socket.send(JSON.stringify({action:'listen',account_id:id}));return}
+        if(message.t==='status'&&message.state==='listening'){$('audioTitle').textContent='Listening · '+(message.name||name);return}
+        if(message.t==='status'&&(message.state==='unavailable'||message.state==='stopped')){toast(message.message||'Microphone stream stopped');stopListening();return}
+        return;
+      }
+      if(!(event.data instanceof ArrayBuffer)||!audioContext||event.data.byteLength!==640)return;
+      const pcm=new Int16Array(event.data),buffer=audioContext.createBuffer(1,pcm.length,16000),samples=buffer.getChannelData(0);
+      for(let i=0;i<pcm.length;i++)samples[i]=pcm[i]/32768;
+      const source=audioContext.createBufferSource();source.buffer=buffer;source.connect(audioContext.destination);
+      const now=audioContext.currentTime;if(audioNext<now||audioNext-now>.35)audioNext=now+.025;
+      source.start(audioNext);audioNext+=buffer.duration;
+    };
+    socket.onerror=()=>{if(socket===audioSocket)toast('Could not connect to the live microphone')};
+    socket.onclose=()=>{if(socket!==audioSocket)return;audioSocket=null;audioAccount='';audioNext=0;if(audioContext){try{audioContext.close()}catch(e){}audioContext=null}$('audioDock').classList.add('hidden');renderUsers()};
+  }catch(err){stopListening();toast(err.message)}
+}
+$('audioStop').addEventListener('click',stopListening);
 $('buildForm').addEventListener('submit',async e=>{e.preventDefault();try{await api('/build',{method:'POST',body:JSON.stringify({build:Number($('buildInput').value)})});toast('Build number published');await refresh()}catch(err){toast(err.message)}});
 $('announceForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await api('/announcement',{method:'POST',body:JSON.stringify({title:$('announcementTitle').value,message:$('announcementMessage').value})});toast('Announcement sent to '+r.online+' online users');$('announcementMessage').value=''}catch(err){toast(err.message)}});
 $('copyOwner').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('ownerKey').value);toast('Owner claim key copied')}catch(e){$('ownerKey').select();toast('Select and copy the key')}});
