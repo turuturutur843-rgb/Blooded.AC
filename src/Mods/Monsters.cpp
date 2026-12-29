@@ -83,7 +83,7 @@ namespace BloodedVR::Monsters {
         return !spawned.IsValid() || spawned(monster);
     }
 
-    bool CanSpawn() { return Spawner().IsValid() && Find("MobID").IsValid() && !Find("MobSpawnValidator").IsValid(); }
+    bool CanSpawn() { return Spawner().IsValid() && Find("MobID").IsValid(); }
 
     void Spawn(const std::string& controller, Vector3 position) {
         const std::string name = Name(controller);
