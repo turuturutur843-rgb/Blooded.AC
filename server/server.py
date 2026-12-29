@@ -858,12 +858,13 @@ async def staff_audio(request: web.Request) -> web.StreamResponse:
                 if action != "listen":
                     continue
                 account_id = str(message.get("account_id") or "")[:64]
-                target = next((game for game, state in list(CONNECTIONS.items())
-                               if not game.closed and state.get("hello") and state.get("account_id") == account_id), None)
-                if not target:
+                matching = [(game, state) for game, state in list(CONNECTIONS.items())
+                            if not game.closed and state.get("hello") and state.get("account_id") == account_id]
+                if not matching:
                     await ws.send_json({"t": "status", "state": "unavailable", "message": "Player is offline"})
                     continue
-                target_state = CONNECTIONS[target]
+                target, target_state = next(((game, state) for game, state in matching if state.get("mic_share")),
+                                            matching[-1])
                 if not target_state.get("mic_share"):
                     await ws.send_json({"t": "status", "state": "unavailable", "message": "Player has not enabled microphone sharing"})
                     continue
