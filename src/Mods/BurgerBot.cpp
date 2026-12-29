@@ -665,6 +665,14 @@ namespace BloodedVR::BurgerBot {
         made.clear();
     }
 
+    void SpeakText(const std::string& text) {
+        std::string spoken = text.substr(0, 240);
+        while (!spoken.empty() && std::isspace(static_cast<unsigned char>(spoken.front()))) spoken.erase(spoken.begin());
+        while (!spoken.empty() && std::isspace(static_cast<unsigned char>(spoken.back()))) spoken.pop_back();
+        if (spoken.empty()) return;
+        Runtime::Post([spoken = std::move(spoken)] { Speak(spoken); });
+    }
+
     std::string Status() { return Speech::Status(); }
 
     std::string LastHeard() {
