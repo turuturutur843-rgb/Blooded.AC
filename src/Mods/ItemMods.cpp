@@ -560,7 +560,6 @@ namespace BloodedVR::ItemMods {
             Ref<::Component> item;
             Look look;
             Vector3 destination;
-            double expires = 0.0;
         };
         std::list<RoomItemTask> roomItemTasks;
         double nextRoomItemTask = 0.0;
@@ -569,24 +568,21 @@ namespace BloodedVR::ItemMods {
             roomItemTasks.clear();
             const Vector3 centre = InFront(1.2f);
             int index = 0;
-            const double expires = Runtime::Now() + 8.0;
-            static BNM::Method<bool> stuck = ObjectType().GetMethod("get_isStuck", 0);
+            static BNM::Method<void> request = BNM::Class("Fusion", "NetworkObject").GetMethod("RequestStateAuthority", 0);
             for (UnityObject* object : Objects(ObjectType())) {
                 auto* item = reinterpret_cast<::Component*>(object);
                 if (!item || !item->Alive()) continue;
-                if (stuck.IsValid() && stuck[item]()) continue;
-                if (Fixed(item)) continue;
                 RoomItemTask& task = roomItemTasks.emplace_back();
                 task.item.Set(item);
                 task.look = action == RoomItemAction::Randomize ? RandomLook() : Look{};
                 task.destination = centre + Spread(index++);
-                task.expires = expires;
+                Prefabs::Reclaim(item);
             }
             if (roomItemTasks.empty()) {
-                Runtime::Notify(action == RoomItemAction::Bring ? "Bring All Items" : "Randomize All Items", "No movable items found");
+                Runtime::Notify(action == RoomItemAction::Bring ? "Bring All Items" : "Randomize All Items", "No room items found");
                 return;
             }
-            nextRoomItemTask = 0.0;
+            nextRoomItemTask = Runtime::Now() + 0.35;
             Runtime::Notify(action == RoomItemAction::Bring ? "Bring All Items" : "Randomize All Items",
                             std::to_string(roomItemTasks.size()) + " items queued");
         }
@@ -597,31 +593,31 @@ namespace BloodedVR::ItemMods {
         void TickRoomItemTasks() {
             const double now = Runtime::Now();
             if (roomItemTasks.empty() || now < nextRoomItemTask) return;
-            nextRoomItemTask = now + 0.05;
-            static BNM::Method<void> teleport = ObjectType().GetMethod("Teleport", {"position"});
-            int processed = 0;
-            for (auto task = roomItemTasks.begin(); task != roomItemTasks.end() && processed < 8;) {
+            nextRoomItemTask = now + 0.35;
+            static BNM::Method<void> request = BNM::Class("Fusion", "NetworkObject").GetMethod("RequestStateAuthority", 0);
+            for (auto task = roomItemTasks.begin(); task != roomItemTasks.end();) {
                 ::Component* item = task->item.Get();
-                if (!item || !item->Alive() || now >= task->expires) {
+                if (!item || !item->Alive()) {
                     task->item.Set(nullptr);
                     task = roomItemTasks.erase(task);
-                    ++processed;
                     continue;
                 }
                 if (!Prefabs::Mine(item)) {
                     Prefabs::Reclaim(item);
                     ++task;
-                    ++processed;
                     continue;
                 }
-                if (task->look.paint || task->look.size) Apply(item, task->look);
-                else if (teleport.IsValid()) {
-                    ::Component* object = Grabbable(item);
-                    if (object) teleport[object](task->destination);
+                if (task->look.paint || task->look.size) {
+                    Apply(item, task->look);
+                } else {
+                    static BNM::Method<void> teleport = ObjectType().GetMethod("Teleport", {"position"});
+                    if (teleport.IsValid()) {
+                        ::Component* object = Grabbable(item);
+                        if (object) teleport[object](task->destination);
+                    }
                 }
                 task->item.Set(nullptr);
                 task = roomItemTasks.erase(task);
-                ++processed;
             }
             if (roomItemTasks.empty()) Runtime::Notify("All Items", "Room-wide item action finished");
         }
