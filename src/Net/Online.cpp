@@ -695,7 +695,7 @@ namespace BloodedVR::Online {
     }
 
     void SendSpectateFrame(const std::string& frame) {
-        if (!spectateSharing.load() || frame.empty() || frame.size() > 7000) return;
+        if (!spectateSharing.load() || frame.empty() || frame.size() > 24000) return;
         std::scoped_lock guard(lock);
         if (connected) outbox.push_back(frame);
     }
