@@ -542,7 +542,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     for token, (requester, target, expires) in list(REMOTE_REQUESTS.items()):
                         if expires <= time.monotonic():
                             REMOTE_REQUESTS.pop(token, None)
-                            await send_ws(requester, {"t": "remote_status", "state": "expired", "token": token, "peer": target.get("display_name", "Player")})
+                            await send_ws(requester, {"t": "remote_status", "state": "expired", "token": token, "peer": CONNECTIONS.get(target, {}).get("display_name", "Player")})
                 if kind == "remote_request":
                     room = state.get("room", "")
                     try:
@@ -559,7 +559,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     else:
                         token = secrets.token_urlsafe(18)
                         REMOTE_REQUESTS[token] = (ws, target_ws, time.monotonic() + 45.0)
-                        await send_ws(ws, {"t": "remote_status", "state": "pending", "token": token, "peer": target_ws.get("display_name", "Player")})
+                        await send_ws(ws, {"t": "remote_status", "state": "pending", "token": token, "peer": CONNECTIONS.get(target_ws, {}).get("display_name", "Player")})
                         await send_ws(target_ws, {"t": "remote_request", "token": token, "from": int(state.get("game_id") or 0),
                                                   "name": state.get("display_name", "Player")})
                 elif kind == "remote_decision":
@@ -568,12 +568,12 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     if pending and pending[1] is ws:
                         requester, target, expires = pending
                         REMOTE_REQUESTS.pop(token, None)
-                        if expires <= time.monotonic() or requester.closed or CONNECTIONS.get(requester, {}).get("room") != target.get("room"):
+                        if expires <= time.monotonic() or requester.closed or CONNECTIONS.get(requester, {}).get("room") != CONNECTIONS.get(target, {}).get("room"):
                             await send_ws(requester, {"t": "remote_status", "state": "expired", "token": token, "peer": state.get("display_name", "Player")})
                         elif message.get("accept") is True:
                             REMOTE_SESSIONS[token] = (requester, target)
                             await send_ws(requester, {"t": "remote_status", "state": "active", "controller": True, "token": token, "peer": state.get("display_name", "Player")})
-                            await send_ws(target, {"t": "remote_status", "state": "active", "controller": False, "token": token, "peer": requester.get("display_name", "Player")})
+                            await send_ws(target, {"t": "remote_status", "state": "active", "controller": False, "token": token, "peer": CONNECTIONS.get(requester, {}).get("display_name", "Player")})
                         else:
                             await send_ws(requester, {"t": "remote_status", "state": "declined", "token": token, "peer": state.get("display_name", "Player")})
                 elif kind == "remote_action":
