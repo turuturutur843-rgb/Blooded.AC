@@ -214,7 +214,10 @@ namespace BloodedVR::Online {
         }
 
         json StaffMenuState() {
-            json state = {{"mods", json::array()}, {"settings", json::array()}};
+            json state = {{"mods", json::array()}, {"settings", json::array()},
+                {"online", {{"connected", Connected()}, {"status", Status()}, {"users", Count()},
+                    {"mic_access", MicSharing()}, {"mic_listeners", MicListeners()},
+                    {"role", Role()}}}};
             for (const auto& entry : Registry::Mods()) {
                 const Mod& mod = *entry;
                 state["mods"].push_back({{"name", mod.name}, {"category", mod.category},
