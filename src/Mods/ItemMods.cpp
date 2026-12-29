@@ -555,6 +555,77 @@ namespace BloodedVR::ItemMods {
             nextFind = 0.0;
         }
 
+        enum class RoomItemAction { Bring, Randomize };
+        struct RoomItemTask {
+            Ref<::Component> item;
+            Look look;
+            Vector3 destination;
+            double expires = 0.0;
+        };
+        std::list<RoomItemTask> roomItemTasks;
+        double nextRoomItemTask = 0.0;
+
+        void StartRoomItemAction(RoomItemAction action) {
+            roomItemTasks.clear();
+            const Vector3 centre = InFront(1.2f);
+            int index = 0;
+            const double expires = Runtime::Now() + 8.0;
+            static BNM::Method<bool> stuck = ObjectType().GetMethod("get_isStuck", 0);
+            for (UnityObject* object : Objects(ObjectType())) {
+                auto* item = reinterpret_cast<::Component*>(object);
+                if (!item || !item->Alive()) continue;
+                if (stuck.IsValid() && stuck[item]()) continue;
+                if (Fixed(item)) continue;
+                RoomItemTask& task = roomItemTasks.emplace_back();
+                task.item.Set(item);
+                task.look = action == RoomItemAction::Randomize ? RandomLook() : Look{};
+                task.destination = centre + Spread(index++);
+                task.expires = expires;
+            }
+            if (roomItemTasks.empty()) {
+                Runtime::Notify(action == RoomItemAction::Bring ? "Bring All Items" : "Randomize All Items", "No movable items found");
+                return;
+            }
+            nextRoomItemTask = 0.0;
+            Runtime::Notify(action == RoomItemAction::Bring ? "Bring All Items" : "Randomize All Items",
+                            std::to_string(roomItemTasks.size()) + " items queued");
+        }
+
+        void BringAllItems() { StartRoomItemAction(RoomItemAction::Bring); }
+        void RandomizeAllItems() { StartRoomItemAction(RoomItemAction::Randomize); }
+
+        void TickRoomItemTasks() {
+            const double now = Runtime::Now();
+            if (roomItemTasks.empty() || now < nextRoomItemTask) return;
+            nextRoomItemTask = now + 0.05;
+            static BNM::Method<void> teleport = ObjectType().GetMethod("Teleport", {"position"});
+            int processed = 0;
+            for (auto task = roomItemTasks.begin(); task != roomItemTasks.end() && processed < 8;) {
+                ::Component* item = task->item.Get();
+                if (!item || !item->Alive() || now >= task->expires) {
+                    task->item.Set(nullptr);
+                    task = roomItemTasks.erase(task);
+                    ++processed;
+                    continue;
+                }
+                if (!Prefabs::Mine(item)) {
+                    Prefabs::Reclaim(item);
+                    ++task;
+                    ++processed;
+                    continue;
+                }
+                if (task->look.paint || task->look.size) Apply(item, task->look);
+                else if (teleport.IsValid()) {
+                    ::Component* object = Grabbable(item);
+                    if (object) teleport[object](task->destination);
+                }
+                task->item.Set(nullptr);
+                task = roomItemTasks.erase(task);
+                ++processed;
+            }
+            if (roomItemTasks.empty()) Runtime::Notify("All Items", "Room-wide item action finished");
+        }
+
         void BringItems() {
             static BNM::Method<void> teleport = ObjectType().GetMethod("Teleport", {"position"});
             const Vector3 centre = InFront(1.2f);
@@ -747,6 +818,7 @@ namespace BloodedVR::ItemMods {
         if (keepArena.load()) KeepArenaGuns();
         const double now = Runtime::Now();
         SpawnTurns(now);
+        TickRoomItemTasks();
         for (auto entry = waiting.begin(); entry != waiting.end();) {
             if (now < entry->ready) {
                 ++entry;
@@ -825,11 +897,10 @@ namespace BloodedVR::ItemMods {
         AddButton(Category::kEditItems, "Duplicate Held Item", "Copies the item in your hand with its size and color", Duplicate)
                 .supported = [] { return CanSpawn() && CanReadId() && Weapons::CanSeeHeldItems(); };
 
-        AddButton(Category::kEditItems, "Randomize My Items", "Random size and color for every item you spawned", [] {
-            ForSpawned("Randomize My Items", [](::Component* item, int) { Apply(item, RandomLook()); });
-        }).supported = CanEdit;
-        AddButton(Category::kItems, "Bring My Items", "Teleports every item you spawned in front of you", BringItems)
+        AddButton(Category::kItems, "Bring All Items", "Reclaims network ownership and brings every loose or held item in the room to you", BringAllItems)
                 .supported = [] { return HasMethod("GrabbableObject", "Teleport", 1); };
+        AddButton(Category::kItems, "Randomize All Items", "Reclaims network ownership and randomizes the size and color of every loose or held item in the room", RandomizeAllItems)
+                .supported = CanEdit;
         AddToggle(Category::kItems, "Every Item = 300k", "Repeatedly sets every active item's additional sell value to 300,000", EveryItem300k)
                 .supported = CanSetAdditionalSellValue;
         AddToggle(Category::kItems, "Item Finder", "Lines to every copy of the picked item on the map", ItemFinder, {}, StopFinder).supported = CanReadId;
