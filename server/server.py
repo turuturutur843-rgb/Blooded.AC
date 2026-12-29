@@ -309,6 +309,12 @@ async def update_spectate_audio_counts() -> None:
         if listeners != int(source_state.get("spectate_audio_listeners", 0)):
             source_state["spectate_audio_listeners"] = listeners
             await send_ws(source_ws, {"t": "spectate_audio_status", "listeners": listeners})
+        game_id = int(source_state.get("game_id") or 0)
+        if game_id:
+            status = {"t": "spectate_audio_status", "id": game_id, "enabled": bool(source_state.get("spectate_audio_share"))}
+            for viewer, viewer_state in list(CONNECTIONS.items()):
+                if viewer is not source_ws and not viewer.closed and viewer_state.get("hello") and viewer_state.get("spectate_watch") and viewer_state.get("room") == source_state.get("room") and bool(source_state.get("room")):
+                    await send_ws(viewer, status)
 
 
 async def broadcast_spectate_remove(account_id: str) -> None:
@@ -515,7 +521,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
     account_id = entry[0]
     ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
     await ws.prepare(request)
-    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "spectate_share": True, "spectate_watch": False, "spectate_frame_at": 0.0, "spectate_audio_share": False, "spectate_audio_watch": False, "spectate_audio_listeners": 0}
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "spectate_share": True, "spectate_watch": True, "spectate_frame_at": 0.0, "spectate_audio_share": True, "spectate_audio_watch": True, "spectate_audio_listeners": 0}
     CONNECTIONS[ws] = state
     await broadcast_online()
     try:
@@ -681,6 +687,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                             game_id = int(source_state.get("game_id") or 0)
                             if game_id:
                                 await send_ws(ws, {"t": "spectate_remove", "id": game_id})
+                    await update_spectate_audio_counts()
                 elif kind == "spectate_frame":
                     if not state.get("spectate_share") or not state.get("game_id"):
                         continue

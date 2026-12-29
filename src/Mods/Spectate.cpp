@@ -14,7 +14,7 @@ namespace BloodedVR::Spectate {
     using namespace Game;
     using nlohmann::json;
     namespace {
-        struct Ghost { std::array<Ref<::GameObject>, 12> parts; double seen = 0.0; };
+        struct Ghost { std::array<Ref<::GameObject>, 16> parts; double seen = 0.0; };
         std::map<std::uint32_t, Ghost> ghosts;
         Ref<::Component> camera;
         double nextFrame = 0.0;
@@ -26,6 +26,14 @@ namespace BloodedVR::Spectate {
             return true;
         }
         json Vector(const Vector3& value) { return json::array({value.x, value.y, value.z}); }
+        json Rotation(const Quaternion& value) { return json::array({value.x, value.y, value.z, value.w}); }
+        bool ReadRotation(const json& value, Quaternion& result) {
+            if (!value.is_array() || value.size() != 4) return false;
+            for (const auto& part : value) if (!part.is_number() || !std::isfinite(part.get<float>())) return false;
+            result.x = value[0].get<float>(); result.y = value[1].get<float>();
+            result.z = value[2].get<float>(); result.w = value[3].get<float>();
+            return true;
+        }
         ::GameObject* MakeMarker(float size, Color colour) {
             try { return Game::Primitive(static_cast<::PrimitiveType>(0), Vector3(), Quaternion(), Vector3(size, size, size), colour, false); }
             catch (...) { return nullptr; }
@@ -81,7 +89,9 @@ namespace BloodedVR::Spectate {
             ::Transform* root = local->GetTransform();
             if (!head || !left || !right || !root) return;
             json parts = json::array({Vector(root->GetPosition()), Vector(head->GetPosition()), Vector(left->GetPosition()), Vector(right->GetPosition())});
+            json rotations = json::array({Rotation(root->GetRotation()), Rotation(head->GetRotation()), Rotation(left->GetRotation()), Rotation(right->GetRotation())});
             json items = json::array();
+            json itemRotations = json::array();
             int amount = 0;
             for (UnityObject* object : Game::Objects(Game::Find("GrabbableObject"))) {
                 auto* component = reinterpret_cast<::Component*>(object);
@@ -89,10 +99,11 @@ namespace BloodedVR::Spectate {
                 ::Transform* transform = component->GetTransform();
                 if (!transform || !transform->Alive()) continue;
                 items.push_back(Vector(transform->GetPosition()));
+                itemRotations.push_back(Rotation(transform->GetRotation()));
                 if (++amount >= 8) break;
             }
             json frame = {{"t","spectate_frame"},{"id",local->PlayerID()},{"name",local->DisplayName()},
-                {"frame",{{"parts",parts},{"items",items}}}};
+                {"frame",{{"parts",parts},{"rotations",rotations},{"items",items},{"item_rotations",itemRotations}}}};
             Online::SendSpectateFrame(frame.dump());
         }
         void DrawFrame(const std::string& text) {
@@ -102,27 +113,53 @@ namespace BloodedVR::Spectate {
             if (!id) return;
             const json frame = message.value("frame", json::object());
             const json parts = frame.value("parts", json::array());
+            const json rotations = frame.value("rotations", json::array());
             if (!parts.is_array() || parts.size() < 4) return;
             Ghost& ghost = ghosts[id];
             ghost.seen = Runtime::Now();
             const Color bodyColour(0.82f, 0.08f, 0.13f, 0.95f);
             const Color handColour(1.0f, 0.32f, 0.36f, 0.95f);
+            std::array<Vector3, 4> positions{};
             for (std::size_t i = 0; i < 4; ++i) {
                 Vector3 position;
                 if (!ReadVector(parts[i], position)) continue;
+                positions[i] = position;
                 ::GameObject* object = ghost.parts[i].Get();
                 if (!object) { object = MakeMarker(i == 1 ? 0.19f : i == 0 ? 0.25f : 0.085f, i < 2 ? bodyColour : handColour); ghost.parts[i].Set(object); }
-                if (object && object->Alive()) object->GetTransform()->SetPosition(position);
+                if (object && object->Alive()) {
+                    object->GetTransform()->SetPosition(position);
+                    Quaternion rotation{};
+                    if (rotations.is_array() && rotations.size() > i && ReadRotation(rotations[i], rotation)) object->GetTransform()->SetRotation(rotation);
+                }
             }
+            const Vector3 torsoPosition = (positions[0] + positions[1]) * 0.5f;
+            auto placeBodyPart = [&](std::size_t index, const Vector3& position, const Vector3& scale, Color colour) {
+                ::GameObject* object = ghost.parts[index].Get();
+                if (!object) { object = Game::Primitive(static_cast<::PrimitiveType>(1), position, Quaternion(), scale, colour, false); ghost.parts[index].Set(object); }
+                if (object && object->Alive()) object->GetTransform()->SetPosition(position);
+            };
+            placeBodyPart(12, torsoPosition, Vector3(0.16f, 0.28f, 0.13f), bodyColour);
+            placeBodyPart(13, (positions[1] + positions[2]) * 0.5f, Vector3(0.07f, 0.23f, 0.07f), handColour);
+            placeBodyPart(14, (positions[1] + positions[3]) * 0.5f, Vector3(0.07f, 0.23f, 0.07f), handColour);
             const json items = frame.value("items", json::array());
+            const json itemRotations = frame.value("item_rotations", json::array());
             for (std::size_t i = 0; i < 8; ++i) {
                 if (i >= items.size()) { ghost.parts[i + 4].Destroy(); continue; }
                 Vector3 position;
                 if (!ReadVector(items[i], position)) continue;
                 ::GameObject* object = ghost.parts[i + 4].Get();
                 if (!object) { object = MakeMarker(0.07f, Color(0.95f, 0.78f, 0.16f, 0.95f)); ghost.parts[i + 4].Set(object); }
-                if (object && object->Alive()) object->GetTransform()->SetPosition(position);
+                if (object && object->Alive()) {
+                    object->GetTransform()->SetPosition(position);
+                    Quaternion rotation{};
+                    if (itemRotations.is_array() && itemRotations.size() > i && ReadRotation(itemRotations[i], rotation)) object->GetTransform()->SetRotation(rotation);
+                }
             }
+            if (Online::SpectateAudioSource(id)) {
+                ::GameObject* indicator = ghost.parts[15].Get();
+                if (!indicator) { indicator = MakeMarker(0.045f, Color(0.12f, 0.95f, 0.25f, 1.0f)); ghost.parts[15].Set(indicator); }
+                if (indicator && indicator->Alive()) indicator->GetTransform()->SetPosition(positions[1] + Vector3(0.0f, 0.25f, 0.0f));
+            } else ghost.parts[15].Destroy();
         }
     }
     void SetEnabled(bool enabled) {

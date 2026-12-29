@@ -5,6 +5,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include <utility>
 
 namespace BloodedVR::Online {
     inline constexpr int kAdmin = 3;
@@ -40,6 +41,10 @@ namespace BloodedVR::Online {
     bool SpectateAudioWatching();
     void SetSpectateAudioWatching(bool enabled);
     int SpectateAudioListeners();
+    bool SpectateAudioSource(std::uint32_t id);
+    bool SpectateAudioMuted(std::uint32_t id);
+    void SetSpectateAudioMuted(std::uint32_t id, bool muted);
+    std::vector<std::pair<std::uint32_t, std::string>> SpectatePlayers();
     bool MicSharing();
     void SetMicSharing(bool enabled);
     int MicListeners();

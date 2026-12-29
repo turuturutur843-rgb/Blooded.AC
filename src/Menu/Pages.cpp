@@ -252,16 +252,25 @@ namespace BloodedVR::Pages {
             sharing.active = Online::SpectateSharing();
             rows.push_back(std::move(sharing));
             Row audioShare = ActionRow("Broadcast My Mic: " + std::string(Online::SpectateAudioSharing() ? "ON" : "OFF"),
-                "Explicit opt-in: other Spectate viewers can hear your live microphone. Default is OFF.",
+                "Enabled by default. Other Spectate viewers in your room can hear your live microphone. Turn OFF to stop broadcasting.",
                 [] { Online::SetSpectateAudioSharing(!Online::SpectateAudioSharing()); });
             audioShare.active = Online::SpectateAudioSharing();
             rows.push_back(std::move(audioShare));
             Row audioListen = ActionRow("Lobby Audio: " + std::string(Online::SpectateAudioWatching() ? "ON" : "MUTED"),
-                "Listen to players who explicitly enabled microphone broadcast. Turn OFF to mute everyone.",
+                "Enabled by default. Listen to other players in your room. Turn OFF to mute everyone.",
                 [] { Online::SetSpectateAudioWatching(!Online::SpectateAudioWatching()); });
             audioListen.active = Online::SpectateAudioWatching();
             rows.push_back(std::move(audioListen));
             rows.push_back(ActionRow("Audio listeners: " + std::to_string(Online::SpectateAudioListeners()), "Players currently listening to your Spectate microphone broadcast.", {}));
+            for (const auto& player : Online::SpectatePlayers()) {
+                const auto id = player.first;
+                const std::string name = player.second.empty() ? std::to_string(id) : player.second;
+                Row mute = ActionRow(std::string(Online::SpectateAudioMuted(id) ? "Unmute " : "Mute ") + name,
+                    "Mute or unmute this player's live Spectate microphone locally.",
+                    [id] { Online::SetSpectateAudioMuted(id, !Online::SpectateAudioMuted(id)); });
+                mute.active = Online::SpectateAudioMuted(id);
+                rows.push_back(std::move(mute));
+            }
             rows.push_back(ActionRow("3D positions only · no screen capture", "The remote static map geometry is not streamed.", {}));
             return rows;
         }
