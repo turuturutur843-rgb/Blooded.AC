@@ -5,7 +5,7 @@
 namespace BloodedVR::Net {
     namespace {
         constexpr jint kConnectWait = 10000;
-        constexpr jint kReadWait = 250;
+        constexpr jint kReadWait = 100;
         constexpr jsize kChunk = 4096;
 
         JavaVM* java = nullptr;
