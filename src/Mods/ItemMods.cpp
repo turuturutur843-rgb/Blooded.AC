@@ -465,19 +465,19 @@ namespace BloodedVR::ItemMods {
         void RainbowAllItems() {
             const double now = Runtime::Now();
             if (now < nextRainbow) return;
-            nextRainbow = now + 0.1;
+            nextRainbow = now + 0.35;
 
-            static BNM::Method<bool> stuck = ObjectType().GetMethod("get_isStuck", 0);
             Look look;
             look.paint = Paint{static_cast<std::uint8_t>(std::fmod(now * 64.0, 256.0)), 127};
 
             for (UnityObject* object : Objects(ObjectType())) {
                 auto* item = reinterpret_cast<::Component*>(object);
                 if (!item || !item->Alive()) continue;
-                if (stuck.IsValid() && stuck[item]()) continue;
-                if (Fixed(item)) continue;
-                if (Prefabs::Mine(item)) Apply(item, look);
-                else Prefabs::Reclaim(item);
+                if (!Prefabs::Mine(item)) {
+                    Prefabs::Reclaim(item);
+                    continue;
+                }
+                Apply(item, look);
             }
         }
 
