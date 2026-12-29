@@ -196,7 +196,7 @@ namespace BloodedVR {
                     value += first + (second - first) * static_cast<float>(liveAudioPhase);
                     liveAudioPhase += 16000.0 / rate;
                     while (liveAudioPhase >= 1.0 && liveAudio.size() > 1) { liveAudio.pop_front(); liveAudioPhase -= 1.0; }
-                }
+                } else if (liveAudio.size() == 1) { value += liveAudio.front(); liveAudio.pop_front(); liveAudioPhase = 0.0; }
                 value = std::clamp(value, -1.0f, 1.0f);
                 for (int channel = 0; channel < channels; ++channel) *out++ = value;
             }
@@ -788,6 +788,7 @@ namespace BloodedVR {
 
         void ShowFolder() { Runtime::Notify("Sound Board", "Put mp3, wav or ogg files in Blooded.AC/Sounds"); }
     }
+    namespace Sound {
     void ReceiveLiveAudio(const std::string& pcm) {
         if (pcm.size() != 640) return;
         {
@@ -807,6 +808,7 @@ namespace BloodedVR {
         std::scoped_lock guard(lock);
         liveAudio.clear();
         liveAudioPhase = 0.0;
+    }
     }
 
 }

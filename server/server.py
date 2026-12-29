@@ -305,7 +305,7 @@ async def update_spectate_audio_counts() -> None:
         listeners = 0
         if source_state.get("spectate_audio_share"):
             listeners = sum(1 for viewer, viewer_state in CONNECTIONS.items()
-                            if viewer is not source_ws and not viewer.closed and viewer_state.get("hello") and viewer_state.get("spectate_audio_watch"))
+                            if viewer is not source_ws and not viewer.closed and viewer_state.get("hello") and viewer_state.get("spectate_audio_watch") and viewer_state.get("room") == source_state.get("room") and bool(source_state.get("room")))
         if listeners != int(source_state.get("spectate_audio_listeners", 0)):
             source_state["spectate_audio_listeners"] = listeners
             await send_ws(source_ws, {"t": "spectate_audio_status", "listeners": listeners})
@@ -762,7 +762,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     if game_id > 0:
                         audio_packet = game_id.to_bytes(4, "big") + packet.data
                         for listener, listener_state in list(CONNECTIONS.items()):
-                            if listener is not ws and not listener.closed and listener_state.get("hello") and listener_state.get("spectate_audio_watch"):
+                            if listener is not ws and not listener.closed and listener_state.get("hello") and listener_state.get("spectate_audio_watch") and listener_state.get("room") == state.get("room") and bool(state.get("room")):
                                 try:
                                     await listener.send_bytes(audio_packet)
                                 except Exception:

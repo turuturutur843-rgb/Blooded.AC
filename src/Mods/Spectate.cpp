@@ -19,6 +19,7 @@ namespace BloodedVR::Spectate {
         Ref<::Component> camera;
         double nextFrame = 0.0;
         bool cameraAttempted = false;
+        double cameraRetryAt = 0.0;
         bool ReadVector(const json& value, Vector3& result) {
             if (!value.is_array() || value.size() != 3 || !value[0].is_number() || !value[1].is_number() || !value[2].is_number()) return false;
             result = Vector3(value[0].get<float>(), value[1].get<float>(), value[2].get<float>());
@@ -34,20 +35,21 @@ namespace BloodedVR::Spectate {
             if (item) ::GameObject::Destroy(item->GetGameObject());
             camera.Set(nullptr);
             cameraAttempted = false;
+            cameraRetryAt = 0.0;
         }
         void HideGhosts() {
             for (auto& entry : ghosts) for (auto& part : entry.second.parts) part.Destroy();
             ghosts.clear();
         }
         void MakeCamera() {
-            if (camera.Get() || cameraAttempted) return;
+            if (camera.Get() || cameraAttempted || Runtime::Now() < cameraRetryAt) return;
             cameraAttempted = true;
             NetPlayer* local = NetPlayer::Local();
             ::Transform* head = local ? local->Part("headFollower") : nullptr;
-            if (!head || !head->Alive()) return;
+            if (!head || !head->Alive()) { cameraAttempted = false; cameraRetryAt = Runtime::Now() + 1.0; return; }
             const Vector3 position = head->GetPosition() + head->GetForward() * 0.3f;
             auto* item = reinterpret_cast<::Component*>(Game::SpawnItem("item_disposable_camera", position, head->GetRotation()));
-            if (!item || !item->Alive()) return;
+            if (!item || !item->Alive()) { cameraAttempted = false; cameraRetryAt = Runtime::Now() + 1.0; return; }
             camera.Set(item);
             ::GameObject* root = item->GetGameObject();
             if (root) {

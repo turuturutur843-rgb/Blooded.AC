@@ -412,6 +412,7 @@ namespace BloodedVR::Online {
             else if (kind == "spectate_audio_status") {
                 std::scoped_lock guard(lock);
                 spectateAudioListeners = static_cast<int>(Number(message, "listeners"));
+                if (spectateAudioListeners <= 0) micPending.clear();
             }
             else if (kind == "spectate_remove") {
                 const auto id = static_cast<std::uint32_t>(Number(message, "id"));
