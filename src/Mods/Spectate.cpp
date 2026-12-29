@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <list>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -23,7 +24,7 @@ namespace BloodedVR::Spectate {
 
         struct AvatarModel {
             Ref<::GameObject> root;
-            std::vector<Ref<::GameObject>> nodes;
+            std::list<Ref<::GameObject>> nodes;
             std::map<std::string, ::Transform*> byPath;
             bool attempted = false;
             bool ready = false;
