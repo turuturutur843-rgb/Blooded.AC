@@ -92,7 +92,7 @@ namespace BloodedVR::Room {
         std::string clean;
         for (const char letter : code) {
             if (letter >= 'a' && letter <= 'z') clean += static_cast<char>(letter - 'a' + 'A');
-            else if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9') || letter == '.' || letter == '>' || letter == '<') clean += letter;
+            else if ((letter >= 'A' && letter <= 'Z') || (letter >= '0' && letter <= '9') || letter == '.' || letter == '>' || letter == '<' || letter == '-' || letter == '_' || letter == '\'') clean += letter;
         }
         return clean.substr(0, kLongestCode);
     }
