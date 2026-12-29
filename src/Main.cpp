@@ -33,6 +33,7 @@
 #include "QuickWheel.hpp"
 #include "Room.hpp"
 #include "Protection.hpp"
+#include "Prefabs.hpp"
 #include "Socket.hpp"
 #include "Online.hpp"
 #include "SpawnGuard.hpp"
@@ -186,6 +187,7 @@ namespace {
         Plugins::EndFrame();
         HollowPurple::Tick();
         ItemMods::Tick();
+        Prefabs::Tick();
         Giveaway::Tick();
         Monsters::Tick();
         SpawnGuard::Tick();
