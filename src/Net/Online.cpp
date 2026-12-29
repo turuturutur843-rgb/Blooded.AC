@@ -429,6 +429,8 @@ namespace BloodedVR::Online {
                 const auto id = static_cast<std::uint32_t>(Number(message, "id"));
                 std::scoped_lock guard(lock);
                 spectateFrames.erase(id);
+                spectateAudioSources.erase(id);
+                mutedSpectateAudio.erase(id);
             }
             else if (kind == "blackhole") {
                 const std::string room = Text(message, "room");

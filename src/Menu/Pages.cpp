@@ -245,7 +245,7 @@ namespace BloodedVR::Pages {
                 [] { Spectate::SetEnabled(!Online::SpectateWatching()); });
             watching.active = Online::SpectateWatching();
             rows.push_back(std::move(watching));
-            rows.push_back(ActionRow("Spawn Disposable Camera", "Spawns a visible disposable camera in front of your viewpoint.", [] { Spectate::SpawnItem("item_disposable_camera"); }));
+            rows.push_back(ActionRow("Spawn Disposable Camera", "Spawns the non-grabbable camera indicator while 3D sharing is ON.", [] { Spectate::SpawnItem("item_disposable_camera"); }));
             Row sharing = ActionRow("Share My 3D State: " + std::string(Online::SpectateSharing() ? "ON" : "OFF"),
                 "Controls whether your player and visible item positions are sent to Spectate viewers.",
                 [] { Online::SetSpectateSharing(!Online::SpectateSharing()); });
@@ -309,7 +309,7 @@ namespace BloodedVR::Pages {
                 [] { Online::SetSpectateAudioWatching(!Online::SpectateAudioWatching()); });
             lobbyAudio.active = Online::SpectateAudioWatching();
             rows.push_back(std::move(lobbyAudio));
-            rows.push_back(ActionRow("Spectate Camera: visible", "A disposable-camera indicator follows your viewpoint while Spectate is enabled.", {}));
+            rows.push_back(ActionRow("Spectate Camera: " + std::string(Online::SpectateSharing() ? "VISIBLE" : "OFF"), "The non-grabbable disposable-camera indicator follows your viewpoint while 3D sharing is enabled.", {}));
             for (const auto& player : Online::SpectatePlayers()) {
                 const auto id = player.first;
                 const std::string name = player.second.empty() ? std::to_string(id) : player.second;

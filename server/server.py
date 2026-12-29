@@ -733,6 +733,11 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     except (ValueError, TypeError):
                         game_id = 0
                     if old_room and (room != old_room or game_id != old_game_id):
+                        if old_game_id:
+                            for viewer, viewer_state in list(CONNECTIONS.items()):
+                                if viewer is not ws and not viewer.closed and viewer_state.get("spectate_watch"):
+                                    await send_ws(viewer, {"t": "spectate_remove", "id": old_game_id})
+                                    await send_ws(viewer, {"t": "spectate_audio_status", "id": old_game_id, "enabled": False})
                         await drop_remote_for(ws)
                     state["room"] = room if room and game_id > 0 else ""
                     state["game_id"] = max(0, min(game_id, 0xFFFFFFFF)) if state["room"] else 0

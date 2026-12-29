@@ -220,6 +220,7 @@ namespace BloodedVR::Spectate {
         ::Transform* head = local ? local->Part("headFollower") : nullptr;
         if (!head || !head->Alive()) { Runtime::Notify("Spectate", "Join a room before spawning an item"); return; }
         const bool cameraItem = item == "item_disposable_camera";
+        if (cameraItem && !Online::SpectateSharing()) { Runtime::Notify("Spectate", "Enable 3D sharing before spawning the Spectate camera"); return; }
         if (cameraItem) ClearCamera();
         const Vector3 position = head->GetPosition() + head->GetForward() * 1.2f;
         auto* spawned = reinterpret_cast<::Component*>(Game::SpawnItem(item, position, head->GetRotation()));
@@ -229,7 +230,8 @@ namespace BloodedVR::Spectate {
     void Tick() {
         if (!Online::Connected()) { ClearCamera(); HideGhosts(); return; }
         if (!Online::SpectateWatching()) { ClearCamera(); HideGhosts(); return; }
-        UpdateCamera();
+        if (Online::SpectateSharing()) UpdateCamera();
+        else ClearCamera();
         const double now = Runtime::Now();
         if (now >= nextFrame) { nextFrame = now + 0.12; if (Online::SpectateSharing()) SendLocalFrame(); }
         std::set<std::uint32_t> seen;
