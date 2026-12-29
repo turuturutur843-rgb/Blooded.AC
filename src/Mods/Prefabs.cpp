@@ -228,9 +228,9 @@ namespace BloodedVR::Prefabs {
 
     void Register() {
         using namespace Registry;
-        AddButton(Category::kItems, "Delete Every Item", "Claims network authority and despawns every item in the room, including held items", [] {
+        AddButton(Category::kItems, "Delete Every Item", "Uses the game's networked item despawn method on every room item, including held items", [] {
             const int count = CleanRoom();
-            Runtime::Notify("Delete Every Item", count > 0 ? "Claiming and deleting " + std::to_string(count) + " room items" : "No items found or network cleanup is unavailable");
+            Runtime::Notify("Delete Every Item", count > 0 ? "Sent despawn for " + std::to_string(count) + " room items" : "No items found or network cleanup is unavailable");
         }).supported = CanCleanRoom;
         const std::string category = Category::kPrefabs;
         AddToggle(category, "Prefab Gun", "Spawns the prefab picked in Prefab List", [] {
