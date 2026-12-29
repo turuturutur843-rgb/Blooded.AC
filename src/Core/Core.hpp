@@ -57,6 +57,7 @@ namespace BloodedVR {
 
     struct PlayerEntry {
         std::string name;
+        std::uint32_t id = 0;
         float distance;
         float position[3];
         int menuRole = -1;
