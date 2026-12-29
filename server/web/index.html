@@ -470,33 +470,39 @@ $('copyOwner').addEventListener('click',async()=>{try{await navigator.clipboard.
 
 let remoteAccount = '';
 let remoteSnapshot = null;
+let remoteCategory = 'Main';
 let remotePollBusy = false;
 function fillRemotePlayers(){
   const select=$('remotePlayer'); if(!select)return;
   const old=remoteAccount;
   const users=(state?.users||[]).filter(u=>u.online);
   select.innerHTML='<option value="">Select an online player…</option>'+users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.display_name||'Unknown player')+' · '+esc(u.room||'No room')+'</option>').join('');
-  if(users.some(u=>u.id===old)) select.value=old; else {remoteAccount='';remoteSnapshot=null}
+  if(users.some(u=>u.id===old))select.value=old;else{remoteAccount='';remoteSnapshot=null}
 }
 function renderRemoteMenu(){
   const root=$('remoteMenuContent');
   if(!remoteAccount){root.innerHTML='<div class="empty">Select an online player to load their live menu.</div>';return}
   if(!remoteSnapshot){root.innerHTML='<div class="empty">Waiting for the selected client to send its menu state…</div>';return}
-  const data=remoteSnapshot.state||{}, mods=data.mods||[], settings=data.settings||[];
-  const groups=new Map();
-  for(const m of mods){const k=m.category||'Other';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m)}
-  for(const v of settings){const k=(v.group||'Settings')+' · Settings';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(v)}
-  let html='<div class="card"><div class="cardhead"><h2>'+esc(remoteSnapshot.display_name||'Player')+'</h2><span class="pill online">Live</span></div><p class="muted" style="margin:0">Room '+esc(remoteSnapshot.room||'—')+' · Player ID '+esc(remoteSnapshot.game_id||'—')+'</p></div>';
-  for(const [group,items] of groups){
-    html+='<div class="card" style="margin-top:8u"><div class="cardhead"><h2>'+esc(group)+'</h2><small>'+items.length+' controls</small></div>';
-    for(const item of items){
-      if(item.key){
-        const toggle=item.kind==='toggle';
-        html+='<div class="buildrow"><div><strong>'+esc(item.label)+'</strong><small>'+esc(item.text||item.kind)+'</small></div><div class="actions">'+(toggle?'<button class="'+(Number(item.value)>.5?'':'subtle')+'" data-rm="setting_toggle" data-name="'+esc(item.key)+'">'+(Number(item.value)>.5?'ON':'OFF')+'</button>':'<button class="subtle" data-rm="setting_step" data-dir="-1" data-name="'+esc(item.key)+'">−</button><button class="subtle" data-rm="setting_step" data-dir="1" data-name="'+esc(item.key)+'">+</button>')+'</div></div>';
-      }else{
-        const type=item.type==='fixed'?'mod_press':'mod_toggle';
-        html+='<div class="buildrow"><div><strong>'+esc(item.name)+'</strong><small>'+esc(item.description||'')+(item.available?'':' · Not available')+'</small></div><div class="actions">'+(item.type==='fixed'?'<button data-rm="mod_press" data-name="'+esc(item.name)+'" '+(!item.available?'disabled':'')+'>Run</button>':'<button class="'+(item.enabled?'':'subtle')+'" data-rm="mod_toggle" data-enabled="'+(!item.enabled)+'" data-name="'+esc(item.name)+'" '+(!item.available?'disabled':'')+'>'+(item.enabled?'Disable':'Enable')+'</button>')+'</div></div>';
-      }
+  const data=remoteSnapshot.state||{}, pages=data.pages||{}, categories=data.categories||[];
+  const page=pages[remoteCategory]||[];
+  const parent=(categories.find(c=>c.name===remoteCategory)||{}).parent||'';
+  let html='<div class="card"><div class="cardhead"><h2>'+esc(remoteSnapshot.display_name||'Player')+' · '+esc(remoteCategory)+'</h2><span class="pill online">Live</span></div><p class="muted" style="margin:0">Room '+esc(remoteSnapshot.room||'—')+' · Player ID '+esc(remoteSnapshot.game_id||'—')+' · '+new Date(remoteSnapshot.updated*1000).toLocaleTimeString()+'</p><div class="actions" style="margin-top:8u">'+(parent?'<button class="subtle" data-rm-nav="'+esc(parent)+'">‹ Back</button>':'')+'<button class="subtle" data-rm-nav="Main">Main menu</button></div></div>';
+  if(remoteCategory==='Main'||!page.length){
+    const children=categories.filter(c=>c.parent===remoteCategory);
+    if(children.length)html+='<div class="card" style="margin-top:8u"><div class="cardhead"><h2>Categories</h2></div>'+children.map(c=>'<div class="buildrow"><strong>'+esc(c.label)+'</strong><button data-rm-nav="'+esc(c.name)+'">Open ›</button></div>').join('')+'</div>';
+  }
+  if(page.length){
+    html+='<div class="card" style="margin-top:8u">';
+    for(const row of page){
+      const disabled=row.kind==='local'||(row.available===false);
+      let action='';
+      if(row.kind==='link')action='<button data-rm-nav="'+esc(row.target)+'">Open ›</button>';
+      else if(row.kind==='mod'&&row.type==='toggle')action='<button class="'+(row.enabled?'':'subtle')+'" data-rm="mod_toggle" data-enabled="'+(!row.enabled)+'" data-name="'+esc(row.name)+'" '+(disabled?'disabled':'')+'>'+(row.enabled?'Disable':'Enable')+'</button>';
+      else if(row.kind==='mod')action='<button data-rm="mod_press" data-name="'+esc(row.name)+'" '+(disabled?'disabled':'')+'>Run</button>';
+      else if(row.kind==='setting'&&row.setting_kind==='toggle')action='<button class="'+(row.active?'':'subtle')+'" data-rm="setting_toggle" data-name="'+esc(row.key)+'">'+(row.active?'ON':'OFF')+'</button>';
+      else if(row.kind==='setting')action='<div class="actions"><button class="subtle" data-rm="setting_step" data-dir="-1" data-name="'+esc(row.key)+'">−</button><button class="subtle" data-rm="setting_step" data-dir="1" data-name="'+esc(row.key)+'">+</button></div>';
+      else action='<span class="muted">Local-only</span>';
+      html+='<div class="buildrow"><div><strong>'+esc(row.label)+'</strong>'+(row.tooltip?'<small>'+esc(row.tooltip)+'</small>':'')+'</div>'+action+'</div>';
     }
     html+='</div>';
   }
@@ -505,22 +511,19 @@ function renderRemoteMenu(){
 async function loadRemoteMenu(){
   if(!remoteAccount||remotePollBusy)return;
   remotePollBusy=true;
-  try{
-    const r=await api('/remote-menu/'+encodeURIComponent(remoteAccount));
-    if(!r.ready){remoteSnapshot=null;$('remoteStatus').textContent='Waiting for client';}
-    else{remoteSnapshot=r;$('remoteStatus').textContent='Live · '+new Date(r.updated*1000).toLocaleTimeString();}
-    renderRemoteMenu();
-  }catch(e){$('remoteStatus').textContent=e.message;remoteSnapshot=null;renderRemoteMenu()}
+  try{const r=await api('/remote-menu/'+encodeURIComponent(remoteAccount));if(!r.ready){remoteSnapshot=null;$('remoteStatus').textContent='Waiting for client'}else{remoteSnapshot=r;$('remoteStatus').textContent='Live · '+new Date(r.updated*1000).toLocaleTimeString()}renderRemoteMenu()}
+  catch(e){$('remoteStatus').textContent=e.message;remoteSnapshot=null;renderRemoteMenu()}
   finally{remotePollBusy=false}
 }
-$('remotePlayer').addEventListener('change',()=>{remoteAccount=$('remotePlayer').value;remoteSnapshot=null;loadRemoteMenu()});
+$('remotePlayer').addEventListener('change',()=>{remoteAccount=$('remotePlayer').value;remoteSnapshot=null;remoteCategory='Main';loadRemoteMenu()});
 $('remoteMenuContent').addEventListener('click',async e=>{
+  const nav=e.target.closest('[data-rm-nav]');if(nav){remoteCategory=nav.dataset.rmNav;renderRemoteMenu();return}
   const button=e.target.closest('[data-rm]');if(!button||!remoteAccount)return;
   const payload={action:button.dataset.rm,name:button.dataset.name};
   if(payload.action==='mod_toggle')payload.enabled=button.dataset.enabled==='true';
   if(payload.action==='setting_step')payload.direction=Number(button.dataset.dir);
   button.disabled=true;
-  try{await api('/remote-menu/'+encodeURIComponent(remoteAccount)+'/action',{method:'POST',body:JSON.stringify(payload)});toast('Action sent to player');setTimeout(loadRemoteMenu,350)}
+  try{await api('/remote-menu/'+encodeURIComponent(remoteAccount)+'/action',{method:'POST',body:JSON.stringify(payload)});toast('Action sent to player');setTimeout(loadRemoteMenu,400)}
   catch(err){toast(err.message);button.disabled=false}
 });
 
