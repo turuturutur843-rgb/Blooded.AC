@@ -128,8 +128,9 @@ namespace BloodedVR::Prefabs {
     }
 
     bool CanCleanRoom() {
-        static BNM::Method<void> request = ObjectType().GetMethod("RequestStateAuthority", 0);
-        return CanDelete() && request.IsValid() && Find("GrabbableObject").IsValid();
+        static BNM::Method<void> despawn = Find("GrabbableObject").GetMethod("Despawn", {"despawnStuckChildren"});
+        static BNM::Method<void> older = Find("GrabbableObject").GetMethod("Despawn", 0);
+        return Find("GrabbableObject").IsValid() && (despawn.IsValid() || older.IsValid());
     }
 
     int CleanRoom() {
@@ -138,42 +139,20 @@ namespace BloodedVR::Prefabs {
         BurgerBot::Forget();
         cleaning.clear();
         std::unordered_set<::Component*> seen;
+        static BNM::Method<void> despawn = Find("GrabbableObject").GetMethod("Despawn", {"despawnStuckChildren"});
+        static BNM::Method<void> older = Find("GrabbableObject").GetMethod("Despawn", 0);
+        int count = 0;
         for (UnityObject* value : Objects(Find("GrabbableObject"))) {
             auto* item = reinterpret_cast<::Component*>(value);
-            if (!item || !item->Alive()) continue;
-            ::Component* network = item->GetComponentInParent(ObjectType().GetMonoType(), true);
-            if (!network || !network->Alive() || !seen.insert(network).second) continue;
-            cleaning.push_back(std::make_unique<Ref<::Component>>());
-            cleaning.back()->Set(network);
-            Reclaim(network);
+            if (!item || !item->Alive() || !seen.insert(item).second) continue;
+            if (despawn.IsValid()) despawn[item](false);
+            else if (older.IsValid()) older[item]();
+            ++count;
         }
-        nextClaim = Runtime::Now() + 0.35;
-        return static_cast<int>(cleaning.size());
+        return count;
     }
 
     void Tick() {
-        if (cleaning.empty()) return;
-        const double now = Runtime::Now();
-        const bool retry = now >= nextClaim;
-        if (retry) nextClaim = now + 0.35;
-        for (auto entry = cleaning.begin(); entry != cleaning.end();) {
-            ::Component* network = (*entry)->Get();
-            if (!network || !network->Alive()) {
-                entry = cleaning.erase(entry);
-                continue;
-            }
-            if (HasAuthority()[network]()) {
-                Il2CppObject* runner = Runner()();
-                if (runner) {
-                    Despawn()[runner](network);
-                    entry = cleaning.erase(entry);
-                    continue;
-                }
-            }
-            if (retry) Reclaim(network);
-            ++entry;
-        }
-        if (cleaning.empty()) Runtime::Notify("Delete Every Item", "Room-wide cleanup finished");
     }
 
     bool CanSpawn() { return HasMethod("NetworkPrefabSheet", "GetByName", 1) && HasMethod("PrefabGenerator", "SpawnNetworkObject", 3); }
