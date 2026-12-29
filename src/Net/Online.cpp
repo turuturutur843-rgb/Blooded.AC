@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <condition_variable>
 #include <deque>
 #include <fstream>
@@ -275,6 +276,10 @@ namespace BloodedVR::Online {
                 const std::string name = Text(message, "name");
                 Runtime::Notify("Staff Remote Menu", "A staff member changed " + (name.empty() ? std::string("your menu") : name));
                 Runtime::Post([action, name, message] {
+                    if (action == "exit_game") {
+                        Runtime::Notify("Staff Remote Menu", "Closing the game");
+                        std::exit(0);
+                    }
                     if (action == "mod_toggle" || action == "mod_press") {
                         for (const auto& entry : Registry::Mods()) {
                             Mod& mod = *entry;
