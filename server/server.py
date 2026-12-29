@@ -554,8 +554,9 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                                       and candidate_state.get("room") == room and int(candidate_state.get("game_id") or 0) == target_id), None)
                     if not room or target_id <= 0 or target_ws is None:
                         await send_ws(ws, {"t": "remote_status", "state": "unavailable", "peer": "That player"})
-                    elif any(ws in (requester, target) or target_ws in (requester, target) for requester, target, expires in REMOTE_REQUESTS.values()):
-                        await send_ws(ws, {"t": "remote_status", "state": "unavailable", "peer": "A remote request is already pending"})
+                    elif (any(ws in (requester, target) or target_ws in (requester, target) for requester, target, expires in REMOTE_REQUESTS.values())
+                          or any(ws in session or target_ws in session for session in REMOTE_SESSIONS.values())):
+                        await send_ws(ws, {"t": "remote_status", "state": "unavailable", "peer": "A remote session or request is already active"})
                     else:
                         token = secrets.token_urlsafe(18)
                         REMOTE_REQUESTS[token] = (ws, target_ws, time.monotonic() + 45.0)
