@@ -259,7 +259,11 @@ namespace BloodedVR::BurgerBot {
         }
 
         std::string Clean(bool all) {
-            if (all) Drop();
+            if (all) {
+                const int count = Prefabs::CleanRoom();
+                return count > 0 ? "I am taking ownership and cleaning up all " + BotTalk::Count(count, "item") + " in the room, including held items." :
+                                   "I could not start room cleanup. Network ownership support is unavailable.";
+            }
             std::erase_if(made, [](const auto& entry) { return !entry->item.Get() || !entry->item.Get()->Alive(); });
             if (made.empty()) return "There is nothing to clean.";
             const int newest = made.back()->batch;
