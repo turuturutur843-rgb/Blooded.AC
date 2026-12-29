@@ -575,7 +575,7 @@ namespace BloodedVR::Online {
                 }
                 micOutbox.push_back(std::move(frame));
                 micPending.erase(micPending.begin(), micPending.begin() + 320);
-                while (micOutbox.size() > 6) micOutbox.pop_front();
+                while (micOutbox.size() > 24) micOutbox.pop_front();
             }
         }
 
