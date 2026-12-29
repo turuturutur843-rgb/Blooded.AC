@@ -29,6 +29,11 @@ namespace BloodedVR::Online {
 
     void Tick(const std::string& room, std::uint32_t id, const std::string& displayName);
     bool Connected();
+    bool MicSharing();
+    void SetMicSharing(bool enabled);
+    int MicListeners();
+    void MicAudio(const float* data, int count, int channels, int rate);
+    void MicAudio(const std::int16_t* data, int count, int channels, int rate);
     int Count();
     int Role();
     std::string Status();
