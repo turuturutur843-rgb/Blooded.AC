@@ -15,6 +15,7 @@ namespace BloodedVR::Net {
         Link(const Address& address, const std::string& path);
 
         void Send(const std::string& text);
+        void SendBinary(const std::string& data);
         void Ping();
         std::vector<std::string> Receive();
         double LastHeard() const { return heard; }
