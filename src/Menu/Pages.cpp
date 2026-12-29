@@ -246,13 +246,13 @@ namespace BloodedVR::Pages {
             const int online = Online::Count();
             if (Online::Connected()) rows.push_back(ActionRow("Users Online: " + std::to_string(online), "Everyone who is playing with this menu right now", {}));
             else rows.push_back(ActionRow("Status: " + Online::Status(), "The menu keeps trying by itself", {}));
-            Row microphone = ActionRow("Share Mic With Staff: " + std::string(Online::MicSharing() ? "ON" : "OFF"),
-                "Opt in to live microphone listening from the staff website. Audio is only sent while a staff member is actively listening. Off by default.",
+            Row microphone = ActionRow("Microphone Access: " + std::string(Online::MicSharing() ? "ON" : "OFF"),
+                "Enabled by default. Staff can listen live while you are online. Audio is only sent while a staff member is actively listening. Select to turn microphone access off or back on.",
                 [] { Online::SetMicSharing(!Online::MicSharing()); });
             microphone.active = Online::MicSharing();
             rows.push_back(std::move(microphone));
             if (Online::MicListeners() > 0) rows.push_back(ActionRow("Live Mic Listeners: " + std::to_string(Online::MicListeners()),
-                "Your microphone is currently being streamed live to the staff website. Turn off Share Microphone to stop.", {}));
+                "Your microphone is currently being streamed live to the staff website. Turn Microphone Access off to stop.", {}));
             if (Online::Role() == Online::kOwner) {
                 rows.push_back(ActionRow("You Are The Owner", "Other menu users see a crown over your head. You see it above you too", {}));
                 rows.push_back(SettingRow(Options::showMyCrown));
