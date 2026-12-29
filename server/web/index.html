@@ -584,6 +584,7 @@ function renderRemoteMenu(){
   if(remotePage>=pages)remotePage=pages-1;
   const onCount=mods.filter(m=>m.enabled).length;
   const tiles=[];
+  if(remoteCategory==='Main'&&!q)tiles.push('<button class="rb-tile" data-rm="exit_game" data-name="Exit Game" style="border-color:#b83232"><span class="rb-arrow">⏻</span><span class="rb-txt"><b>Exit Game</b><small>Close the game on the selected player</small></span></button>');
   children.forEach(n=>tiles.push('<button class="rb-tile" data-rm-nav="'+esc(n)+'"><span class="rb-arrow">➔</span><span class="rb-txt"><b>'+esc(n)+'</b></span></button>'));
   rows.forEach(row=>{
     if(isSettingsPage){
@@ -636,6 +637,7 @@ $('remoteMenuContent').addEventListener('click',async e=>{
   const pg=e.target.closest('[data-rm-page]');if(pg){remotePage=Math.max(0,remotePage+Number(pg.dataset.rmPage));renderRemoteMenu();return}
   const button=e.target.closest('[data-rm]');if(!button||!remoteAccount)return;
   const payload={action:button.dataset.rm,name:button.dataset.name};
+  if(payload.action==='exit_game'&&!confirm('Close the game on '+(remoteAccount==='__all__'?'ALL online players':'the selected player')+'?'))return;
   if(payload.action==='page_press'){payload.category=button.dataset.category;payload.index=Number(button.dataset.index)}
   if(payload.action==='mod_toggle')payload.enabled=button.dataset.enabled==='true';
   if(payload.action==='setting_step')payload.direction=Number(button.dataset.dir);
