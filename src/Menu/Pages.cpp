@@ -28,6 +28,7 @@ namespace BloodedVR::Pages {
         const std::string kModSettings = "Mod Settings";
         const std::string kConfig = "Config";
         const std::string kCredits = "Credits";
+        const std::string kRemoteMenu = "Remote Menu";
         const std::string kSuffix = " Settings";
 
         std::string Lower(std::string text) {
@@ -146,6 +147,9 @@ namespace BloodedVR::Pages {
                 rows.push_back(ActionRow(entry.name + mark + distance, "Teleport yourself to this player", [x, y, z] {
                     Runtime::Post([x, y, z] { BloodedVR::Mods::TeleportTo(x, y, z); });
                 }));
+                if (entry.menuRole >= 0 && entry.id && !Online::RemoteActive() && !Online::RemotePending()) {
+                    rows.push_back(ActionRow("Remote Menu: " + entry.name, "Requests permission to control this player's Blooded.AC menu", [id = entry.id] { Online::RequestRemote(id); }));
+                }
             }
             return rows;
         }
@@ -177,24 +181,14 @@ namespace BloodedVR::Pages {
             return rows;
         }
 
-        void RemoteRows(std::vector<Row>& rows) {
-            if (Online::RemotePending()) {
-                rows.push_back(ActionRow("Request pending: " + Online::RemotePeer(), "Waiting for the other player to accept or decline", [] {}));
-                rows.push_back(ActionRow("Cancel Remote Request", "Cancels your pending remote menu request", [] { Online::RevokeRemote(); }));
+        std::vector<Row> RemoteControlRows() {
+            std::vector<Row> rows;
+            if (!Online::RemoteActive() || !Online::RemoteController()) {
+                rows.push_back(ActionRow("No remote menu connected", "Request access from a player in Online and wait for them to accept", [] {}));
+                return rows;
             }
-            for (const Online::RemoteRequest& request : Online::RemoteRequests()) {
-                const std::string token = request.token;
-                rows.push_back(ActionRow("Accept Remote Menu: " + request.name, "Allows this player to control your mods and settings until you revoke access", [token] { Online::RespondRemote(token, true); }));
-                rows.push_back(ActionRow("Decline: " + request.name, "Rejects this remote menu request", [token] { Online::RespondRemote(token, false); }));
-            }
-            if (!Online::RemoteActive()) return;
             const std::string peer = Online::RemotePeer();
-            if (!Online::RemoteController()) {
-                rows.push_back(ActionRow("Sharing Your Menu With: " + peer, "This player can control your mods and settings", [] {}));
-                rows.push_back(ActionRow("Stop Sharing Menu", "Immediately revokes remote control", [] { Online::RevokeRemote(); }));
-                return;
-            }
-            rows.push_back(ActionRow("Remote Menu: " + peer, "Control this player's mods and settings. They can revoke access at any time.", [] {}));
+            rows.push_back(ActionRow("Controlling: " + peer, "They can revoke remote access at any time", [] {}));
             rows.push_back(ActionRow("Disconnect Remote Menu", "Ends this remote control session", [] { Online::RevokeRemote(); }));
             for (Mod* mod : Sorted()) {
                 if (!mod->available.load()) continue;
@@ -214,6 +208,28 @@ namespace BloodedVR::Pages {
                     rows.push_back(ActionRow("Next " + setting.label, "Moves this setting forward one step in " + peer + "'s menu", [key = setting.key] { Online::RemoteStepSetting(key, 1); }));
                 }
             }
+            return rows;
+        }
+
+        void RemoteRows(std::vector<Row>& rows) {
+            if (Online::RemotePending()) {
+                rows.push_back(ActionRow("Request pending: " + Online::RemotePeer(), "Waiting for the other player to accept or decline", [] {}));
+                rows.push_back(ActionRow("Cancel Remote Request", "Cancels your pending remote menu request", [] { Online::RevokeRemote(); }));
+            }
+            for (const Online::RemoteRequest& request : Online::RemoteRequests()) {
+                const std::string token = request.token;
+                rows.push_back(ActionRow("Accept Remote Menu: " + request.name, "Allows this player to control your mods and settings until you revoke access", [token] { Online::RespondRemote(token, true); }));
+                rows.push_back(ActionRow("Decline: " + request.name, "Rejects this remote menu request", [token] { Online::RespondRemote(token, false); }));
+            }
+            if (!Online::RemoteActive()) return;
+            const std::string peer = Online::RemotePeer();
+            if (!Online::RemoteController()) {
+                rows.push_back(ActionRow("Sharing Your Menu With: " + peer, "This player can control your mods and settings", [] {}));
+                rows.push_back(ActionRow("Stop Sharing Menu", "Immediately revokes remote control", [] { Online::RevokeRemote(); }));
+                return;
+            }
+            rows.push_back(LinkRow(kRemoteMenu, true));
+            rows.push_back(ActionRow("Remote controller: " + peer, "Open Remote Menu to control their mods and settings", [] {}));
         }
 
         std::vector<Row> OnlineRows() {
@@ -232,12 +248,6 @@ namespace BloodedVR::Pages {
             Append(rows, PlayerRows(true));
             if (!Options::showMenuUser.On()) rows.push_back(ActionRow("You are hidden", "While you are hidden you don't see other menu users either", {}));
             else if (Online::Connected() && rows.back().label.find(" m)") == std::string::npos) rows.push_back(ActionRow("No menu users in your code", "People in your code with this menu show up here", {}));
-            if (!Online::RemoteActive() && !Online::RemotePending()) {
-                for (const PlayerEntry& entry : Runtime::Players()) {
-                    if (entry.menuRole < 0 || !entry.id) continue;
-                    rows.push_back(ActionRow("Request Remote Menu: " + entry.name, "Asks this player for permission to control their Blooded.AC menu", [id = entry.id] { Online::RequestRemote(id); }));
-                }
-            }
             RemoteRows(rows);
             Append(rows, ModsWhere([](const Mod& mod) { return mod.category == Category::kOnline; }));
             rows.push_back(SettingRow(Options::showMenuUser));
@@ -421,6 +431,7 @@ namespace BloodedVR::Pages {
 
         std::vector<Page> BuildTree() {
             std::vector<Page> tree{{kSettings, kMain}, {kEnabled, kMain}, {kFavourites, kMain}};
+            tree.push_back({kRemoteMenu, kMain});
             const auto listed = [&](const std::string& name) {
                 return std::any_of(tree.begin(), tree.end(), [&](const Page& page) { return page.name == name; });
             };
@@ -463,6 +474,7 @@ namespace BloodedVR::Pages {
         std::vector<Row> Content(const std::string& category) {
             if (category == kFavourites) return ModsWhere([](const Mod& mod) { return mod.favourite.load(); });
             if (category == kEnabled) return ModsWhere([](const Mod& mod) { return mod.enabled.load(); });
+            if (category == kRemoteMenu) return RemoteControlRows();
             if (category == Category::kItemList) {
                 std::vector<Row> rows = PickRows(Options::item, "Picks this for Spawn Item");
                 rows.push_back(ActionRow("Save Item Names With Display Names", "Saves item IDs and readable display names to Blooded.AC/item_names.txt", ItemMods::LogItemNames));
