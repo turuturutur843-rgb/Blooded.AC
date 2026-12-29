@@ -283,8 +283,8 @@ async def drop_remote_for(ws: web.WebSocketResponse) -> None:
     for token, (requester, target, expires) in list(REMOTE_REQUESTS.items()):
         if requester is ws or target is ws:
             REMOTE_REQUESTS.pop(token, None)
-            if requester is not ws:
-                await send_ws(requester, {"t": "remote_status", "state": "unavailable", "token": token, "peer": "Player"})
+            peer = target if requester is ws else requester
+            await send_ws(peer, {"t": "remote_revoke", "token": token})
     for token, (requester, target) in list(REMOTE_SESSIONS.items()):
         if requester is ws or target is ws:
             REMOTE_SESSIONS.pop(token, None)
@@ -554,7 +554,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                                       and candidate_state.get("room") == room and int(candidate_state.get("game_id") or 0) == target_id), None)
                     if not room or target_id <= 0 or target_ws is None:
                         await send_ws(ws, {"t": "remote_status", "state": "unavailable", "peer": "That player"})
-                    elif any(requester is ws or target is target_ws for requester, target, expires in REMOTE_REQUESTS.values()):
+                    elif any(ws in (requester, target) or target_ws in (requester, target) for requester, target, expires in REMOTE_REQUESTS.values()):
                         await send_ws(ws, {"t": "remote_status", "state": "unavailable", "peer": "A remote request is already pending"})
                     else:
                         token = secrets.token_urlsafe(18)
@@ -568,7 +568,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     if pending and pending[1] is ws:
                         requester, target, expires = pending
                         REMOTE_REQUESTS.pop(token, None)
-                        if expires <= time.monotonic() or requester.closed or requester.get("room") != target.get("room"):
+                        if expires <= time.monotonic() or requester.closed or CONNECTIONS.get(requester, {}).get("room") != target.get("room"):
                             await send_ws(requester, {"t": "remote_status", "state": "expired", "token": token, "peer": state.get("display_name", "Player")})
                         elif message.get("accept") is True:
                             REMOTE_SESSIONS[token] = (requester, target)
