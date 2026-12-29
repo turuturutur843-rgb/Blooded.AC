@@ -9,6 +9,8 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cstdint>
 #include <chrono>
 #include <cstdlib>
 #include <condition_variable>
@@ -81,6 +83,11 @@ namespace BloodedVR::Online {
         std::string remotePeer;
         double nextBlackHoleSend = 0.0;
         std::deque<std::string> outbox;
+        std::deque<std::string> micOutbox;
+        std::vector<std::int16_t> micPending;
+        std::atomic<bool> micSharing{false};
+        bool micStreaming = false;
+        int micListeners = 0;
         std::map<int, Answer> waiting;
         int nextQuestion = 0;
 
@@ -159,6 +166,7 @@ namespace BloodedVR::Online {
                 status = "Online";
                 count = online;
                 role = mine;
+                if (micSharing.load()) outbox.push_back(json({{"t", "mic_share"}, {"enabled", true}}).dump());
             }
             if (claimed && mine == kOwner) {
                 std::error_code ignored;
@@ -354,6 +362,22 @@ namespace BloodedVR::Online {
                 }
                 if (matched) Runtime::Notify("Remote Menu", "The remote menu session ended");
             }
+            else if (kind == "mic_stream") {
+                const bool active = message.value("active", false) && micSharing.load();
+                const int listeners = active ? std::max(0, static_cast<int>(Number(message, "listeners"))) : 0;
+                bool changedState = false;
+                {
+                    std::scoped_lock guard(lock);
+                    changedState = micStreaming != active;
+                    micStreaming = active;
+                    micListeners = listeners;
+                    if (!active) {
+                        micPending.clear();
+                        micOutbox.clear();
+                    }
+                }
+                if (changedState) Runtime::Notify("Microphone", active ? "Live microphone sharing started" : "Live microphone sharing stopped");
+            }
             else if (kind == "blackhole") {
                 const std::string room = Text(message, "room");
                 const auto id = static_cast<std::uint32_t>(Number(message, "id"));
@@ -414,6 +438,10 @@ namespace BloodedVR::Online {
                 remotePending = false;
                 remoteToken.clear();
                 remotePeer.clear();
+                micStreaming = false;
+                micListeners = 0;
+                micPending.clear();
+                micOutbox.clear();
                 outbox.clear();
                 lost.swap(waiting);
             }
@@ -479,6 +507,12 @@ namespace BloodedVR::Online {
                     }
                 }
                 for (const std::string& message : messages) link.Send(message);
+                std::deque<std::string> audio;
+                {
+                    std::scoped_lock guard(lock);
+                    audio.swap(micOutbox);
+                }
+                for (const std::string& frame : audio) link.SendBinary(frame);
             }
         }
 
@@ -504,6 +538,43 @@ namespace BloodedVR::Online {
                 }
                 Rest(wait * std::uniform_real_distribution(0.75, 1.25)(random));
                 wait = std::min(wait * 2.0, kLongestWait);
+            }
+        }
+
+        template <typename T>
+        void QueueMic(const T* data, int count, int channels, int rate) {
+            if (!data || count <= 0 || channels <= 0 || channels > 8 || rate < 8000 || rate > 192000) return;
+            std::scoped_lock guard(lock);
+            if (!connected || !micSharing.load() || !micStreaming) return;
+            const int inputFrames = count / channels;
+            if (inputFrames <= 0) return;
+            const int outputFrames = std::max(1, inputFrames * 16000 / rate);
+            for (int output = 0; output < outputFrames; ++output) {
+                const int begin = output * inputFrames / outputFrames;
+                const int end = std::max(begin + 1, (output + 1) * inputFrames / outputFrames);
+                double sum = 0.0;
+                int samples = 0;
+                for (int frame = begin; frame < std::min(end, inputFrames); ++frame) {
+                    for (int channel = 0; channel < channels; ++channel) {
+                        const double value = static_cast<double>(data[frame * channels + channel]);
+                        if constexpr (std::is_floating_point_v<T>) sum += std::clamp(value, -1.0, 1.0) * 32767.0;
+                        else sum += value;
+                        ++samples;
+                    }
+                }
+                if (samples == 0) continue;
+                micPending.push_back(static_cast<std::int16_t>(std::clamp(sum / samples, -32768.0, 32767.0)));
+            }
+            while (micPending.size() >= 320) {
+                std::string frame(640, '\\0');
+                for (std::size_t i = 0; i < 320; ++i) {
+                    const std::uint16_t sample = static_cast<std::uint16_t>(micPending[i]);
+                    frame[i * 2] = static_cast<char>(sample & 0xff);
+                    frame[i * 2 + 1] = static_cast<char>(sample >> 8);
+                }
+                micOutbox.push_back(std::move(frame));
+                micPending.erase(micPending.begin(), micPending.begin() + 320);
+                while (micOutbox.size() > 6) micOutbox.pop_front();
             }
         }
 
@@ -548,6 +619,34 @@ namespace BloodedVR::Online {
         if (!(wanted == next)) blackholes.clear();
         wanted = next;
     }
+
+    bool MicSharing() { return micSharing.load(); }
+
+    void SetMicSharing(bool enabled) {
+        const bool previous = micSharing.exchange(enabled);
+        if (previous == enabled) return;
+        bool wasStreaming = false;
+        {
+            std::scoped_lock guard(lock);
+            wasStreaming = micStreaming;
+            if (!enabled) {
+                micStreaming = false;
+                micListeners = 0;
+                micPending.clear();
+                micOutbox.clear();
+            }
+            if (connected) outbox.push_back(json({{"t", "mic_share"}, {"enabled", enabled}}).dump());
+        }
+        if (wasStreaming && !enabled) Runtime::Notify("Microphone", "Microphone sharing disabled");
+    }
+
+    int MicListeners() {
+        std::scoped_lock guard(lock);
+        return micListeners;
+    }
+
+    void MicAudio(const float* data, int count, int channels, int rate) { QueueMic(data, count, channels, rate); }
+    void MicAudio(const std::int16_t* data, int count, int channels, int rate) { QueueMic(data, count, channels, rate); }
 
     bool Connected() {
         std::scoped_lock guard(lock);
