@@ -16,6 +16,7 @@
 #include <random>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 namespace BloodedVR::Online {
     using nlohmann::json;
@@ -70,6 +71,12 @@ namespace BloodedVR::Online {
         Place wanted;
         std::map<std::uint32_t, int> members;
         std::map<std::uint32_t, BlackHoleState> blackholes;
+        std::vector<RemoteRequest> remoteRequests;
+        bool remoteActive = false;
+        bool remoteController = false;
+        bool remotePending = false;
+        std::string remoteToken;
+        std::string remotePeer;
         double nextBlackHoleSend = 0.0;
         std::deque<std::string> outbox;
         std::map<int, Answer> waiting;
@@ -200,6 +207,98 @@ namespace BloodedVR::Online {
             const std::string kind = Text(message, "t");
             if (kind == "welcome") Welcome(message, claimed);
             else if (kind == "room") ShowRoom(message);
+            else if (kind == "remote_request") {
+                RemoteRequest request;
+                request.id = static_cast<std::uint32_t>(Number(message, "from"));
+                request.name = Text(message, "name");
+                request.token = Text(message, "token");
+                if (request.id && !request.token.empty()) {
+                    {
+                        std::scoped_lock guard(lock);
+                        const auto found = std::find_if(remoteRequests.begin(), remoteRequests.end(), [&](const RemoteRequest& item) { return item.token == request.token; });
+                        if (found == remoteRequests.end()) remoteRequests.push_back(request);
+                    }
+                    Runtime::Notify("Remote Menu", request.name + " wants to control your menu. Accept or decline in Online.");
+                }
+            }
+            else if (kind == "remote_status") {
+                const std::string state = Text(message, "state");
+                const std::string token = Text(message, "token");
+                const std::string peer = Text(message, "peer");
+                {
+                    std::scoped_lock guard(lock);
+                    if (state == "pending") {
+                        remotePending = true;
+                        remoteToken = token;
+                        remotePeer = peer;
+                    } else if (state == "active") {
+                        remotePending = false;
+                        remoteActive = true;
+                        remoteController = message.value("controller", false);
+                        remoteToken = token;
+                        remotePeer = peer;
+                    } else {
+                        remotePending = false;
+                        remoteActive = false;
+                        remoteController = false;
+                        remoteToken.clear();
+                        remotePeer.clear();
+                    }
+                }
+                if (state == "active") Runtime::Notify("Remote Menu", "Connected to " + peer);
+                else if (state == "declined") Runtime::Notify("Remote Menu", peer + " declined the request");
+                else if (state == "expired") Runtime::Notify("Remote Menu", "The request to " + peer + " expired");
+                else if (state == "unavailable") Runtime::Notify("Remote Menu", peer + " is unavailable");
+            }
+            else if (kind == "remote_action") {
+                const std::string token = Text(message, "token");
+                const std::string action = Text(message, "action");
+                const std::string name = Text(message, "name");
+                bool allowed = false;
+                {
+                    std::scoped_lock guard(lock);
+                    allowed = remoteActive && !remoteController && token == remoteToken;
+                }
+                if (allowed) Runtime::Post([token, action, name, message] {
+                    {
+                        std::scoped_lock guard(lock);
+                        if (!remoteActive || remoteController || token != remoteToken) return;
+                    }
+                    if (action == "mod_toggle" || action == "mod_press") {
+                        for (const auto& entry : Registry::Mods()) {
+                            Mod& mod = *entry;
+                            if (mod.name != name || !mod.available.load()) continue;
+                            if (action == "mod_toggle" && mod.type == ModType::Togglable) Runtime::SetEnabled(mod, message.value("enabled", false), true);
+                            else if (action == "mod_press" && mod.type == ModType::Fixed) Runtime::Press(mod);
+                            break;
+                        }
+                    } else if (action == "setting_toggle" || action == "setting_step") {
+                        for (const auto& entry : Registry::Settings()) {
+                            Setting& setting = *entry;
+                            if (setting.key != name) continue;
+                            if (action == "setting_toggle" && setting.kind == SettingKind::Toggle) setting.Set(setting.On() ? 0.0f : 1.0f);
+                            else if (action == "setting_step") setting.Step(message.value("direction", 0));
+                            break;
+                        }
+                    }
+                });
+            }
+            else if (kind == "remote_revoke") {
+                const std::string token = Text(message, "token");
+                bool matched = false;
+                {
+                    std::scoped_lock guard(lock);
+                    matched = remoteActive && token == remoteToken;
+                    if (matched) {
+                        remoteActive = false;
+                        remoteController = false;
+                        remotePending = false;
+                        remoteToken.clear();
+                        remotePeer.clear();
+                    }
+                }
+                if (matched) Runtime::Notify("Remote Menu", "The remote menu session ended");
+            }
             else if (kind == "blackhole") {
                 const std::string room = Text(message, "room");
                 const auto id = static_cast<std::uint32_t>(Number(message, "id"));
@@ -254,6 +353,12 @@ namespace BloodedVR::Online {
                 count = 0;
                 members.clear();
                 blackholes.clear();
+                remoteRequests.clear();
+                remoteActive = false;
+                remoteController = false;
+                remotePending = false;
+                remoteToken.clear();
+                remotePeer.clear();
                 outbox.clear();
                 lost.swap(waiting);
             }
@@ -440,6 +545,56 @@ namespace BloodedVR::Online {
         std::scoped_lock guard(lock);
         return blackholes;
     }
+
+    void RequestRemote(std::uint32_t id) {
+        std::scoped_lock guard(lock);
+        if (!connected || wanted.id == 0 || !id || remoteActive || remotePending) return;
+        outbox.push_back(json({{"t", "remote_request"}, {"target", id}}).dump());
+    }
+
+    void RespondRemote(const std::string& token, bool accept) {
+        std::scoped_lock guard(lock);
+        if (!connected || token.empty()) return;
+        outbox.push_back(json({{"t", "remote_decision"}, {"token", token}, {"accept", accept}}).dump());
+        std::erase_if(remoteRequests, [&](const RemoteRequest& request) { return request.token == token; });
+    }
+
+    void RevokeRemote() {
+        std::scoped_lock guard(lock);
+        if (!connected || remoteToken.empty()) return;
+        outbox.push_back(json({{"t", "remote_revoke"}, {"token", remoteToken}}).dump());
+        remoteActive = false;
+        remoteController = false;
+        remotePending = false;
+        remoteToken.clear();
+        remotePeer.clear();
+    }
+
+    void RemoteSetMod(const std::string& name, bool enabled) {
+        std::scoped_lock guard(lock);
+        if (connected && remoteActive && remoteController) outbox.push_back(json({{"t", "remote_action"}, {"token", remoteToken}, {"action", "mod_toggle"}, {"name", name}, {"enabled", enabled}}).dump());
+    }
+
+    void RemotePressMod(const std::string& name) {
+        std::scoped_lock guard(lock);
+        if (connected && remoteActive && remoteController) outbox.push_back(json({{"t", "remote_action"}, {"token", remoteToken}, {"action", "mod_press"}, {"name", name}}).dump());
+    }
+
+    void RemoteToggleSetting(const std::string& key) {
+        std::scoped_lock guard(lock);
+        if (connected && remoteActive && remoteController) outbox.push_back(json({{"t", "remote_action"}, {"token", remoteToken}, {"action", "setting_toggle"}, {"name", key}}).dump());
+    }
+
+    void RemoteStepSetting(const std::string& key, int direction) {
+        std::scoped_lock guard(lock);
+        if (connected && remoteActive && remoteController && (direction == -1 || direction == 1)) outbox.push_back(json({{"t", "remote_action"}, {"token", remoteToken}, {"action", "setting_step"}, {"name", key}, {"direction", direction}}).dump());
+    }
+
+    std::vector<RemoteRequest> RemoteRequests() { std::scoped_lock guard(lock); return remoteRequests; }
+    bool RemoteActive() { std::scoped_lock guard(lock); return remoteActive; }
+    bool RemoteController() { std::scoped_lock guard(lock); return remoteController; }
+    bool RemotePending() { std::scoped_lock guard(lock); return remotePending; }
+    std::string RemotePeer() { std::scoped_lock guard(lock); return remotePeer; }
 
     void SaveBuild(const std::string& name, const std::string& data, Saved done) {
         Ask({{"t", "build_save"}, {"name", name}, {"data", data}}, [done = std::move(done)](const json& answer) {
