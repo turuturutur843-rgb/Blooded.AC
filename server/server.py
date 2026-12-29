@@ -819,11 +819,16 @@ async def staff_remote_action(request: web.Request) -> web.Response:
         return json_response(ok=False, status=400, error="invalid request")
     action = str(body.get("action") or "")
     name = str(body.get("name") or "")[:128]
-    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game"}:
+    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game", "speak_text"}:
         return json_response(ok=False, status=400, error="unsupported menu action")
     if not name:
         return json_response(ok=False, status=400, error="menu item name is required")
     payload = {"t": "staff_remote_action", "action": action, "name": name}
+    if action == "speak_text":
+        speech = str(body.get("text") or "").strip()
+        if not speech or len(speech) > 240:
+            return json_response(ok=False, status=400, error="speech must contain 1 to 240 characters")
+        payload["text"] = speech
     if action == "mod_toggle":
         if not isinstance(body.get("enabled"), bool):
             return json_response(ok=False, status=400, error="enabled must be boolean")
