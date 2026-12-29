@@ -290,6 +290,7 @@ namespace BloodedVR::Pages {
                 row.label = row.mod->available.load() ? name : name + " (N/A)";
                 if (row.mod->available.load()) row.tooltip = "Say \"" + name + ", spawn a banana\" or \"" + name + ", TP to me\"";
             }
+            rows.push_back(AskRow("Speak As Blood Bot", "Type a message and hear it in the Blood Bot voice", {"Speak as Blood Bot", "", [](const std::string& text) { BurgerBot::SpeakText(text); }}));
             rows.push_back(AskRow("Change Bot Name", "Type any name, the bot answers to it and says it", {"Bot name", name, Config::SetBotName}));
             if (name != Category::kBloodBot) rows.push_back(ActionRow("Reset Bot Name", "Back to Burger Bot", [] { Config::SetBotName(""); }));
             rows.push_back(ActionRow("Status: " + BurgerBot::Status(), "What the bot is doing", {}));
