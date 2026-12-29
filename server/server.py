@@ -685,7 +685,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         for source_ws, source_state in list(CONNECTIONS.items()):
                             frame = source_state.get("spectate_frame")
                             if source_ws is not ws and source_state.get("hello") and source_state.get("spectate_share") and frame:
-                                await send_ws(ws, {"t": "spectate_frame", "id": int(source_state.get("game_id") or 0), "name": source_state.get("display_name", ""), "frame": frame})
+                                await send_ws(ws, {"t": "spectate_frame", "id": int(source_state.get("game_id") or 0), "name": source_state.get("display_name", ""), "room": source_state.get("room", ""), "frame": frame})
                     else:
                         for source_state in CONNECTIONS.values():
                             game_id = int(source_state.get("game_id") or 0)
@@ -705,7 +705,11 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     items = frame.get("items")
                     if not isinstance(parts, list) or len(parts) != 4 or not isinstance(items, list) or len(items) > 8:
                         continue
-                    if len(json.dumps(frame, separators=(",", ":"))) > 6000:
+                    item_ids = frame.get("item_ids", [""] * len(items))
+                    bones = frame.get("bones", [])
+                    if not isinstance(item_ids, list) or len(item_ids) != len(items) or not isinstance(bones, list) or len(bones) > 48:
+                        continue
+                    if len(json.dumps(frame, separators=(",", ":"))) > 24000:
                         continue
                     def valid_point(point):
                         return isinstance(point, list) and len(point) == 3 and all(isinstance(v, (int, float)) and math.isfinite(v) and abs(v) <= 100000 for v in point)
@@ -722,9 +726,30 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         continue
                     if item_rotations and (not isinstance(item_rotations, list) or len(item_rotations) != len(items) or not all(valid_rotation(q) for q in item_rotations)):
                         continue
+                    valid_ids = True
+                    for item_id in item_ids:
+                        if not isinstance(item_id, str) or len(item_id) > 96 or (item_id and not re.fullmatch(r"[A-Za-z0-9_]+", item_id)):
+                            valid_ids = False
+                            break
+                    if not valid_ids:
+                        continue
+                    valid_bones = True
+                    for bone in bones:
+                        if not isinstance(bone, dict):
+                            valid_bones = False
+                            break
+                        path = bone.get("path")
+                        if not isinstance(path, str) or not path or len(path) > 256 or not path.isascii():
+                            valid_bones = False
+                            break
+                        if not valid_point(bone.get("p")) or not valid_rotation(bone.get("r")):
+                            valid_bones = False
+                            break
+                    if not valid_bones:
+                        continue
                     state["spectate_frame_at"] = now
                     state["spectate_frame"] = frame
-                    packet = {"t": "spectate_frame", "id": int(state.get("game_id") or 0), "name": state.get("display_name", ""), "frame": frame}
+                    packet = {"t": "spectate_frame", "id": int(state.get("game_id") or 0), "name": state.get("display_name", ""), "room": state.get("room", ""), "frame": frame}
                     for viewer, viewer_state in list(CONNECTIONS.items()):
                         if viewer is not ws and not viewer.closed and viewer_state.get("hello") and viewer_state.get("spectate_watch"):
                             await send_ws(viewer, packet)
@@ -737,6 +762,8 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     except (ValueError, TypeError):
                         game_id = 0
                     if old_room and (room != old_room or game_id != old_game_id):
+                        state.pop("spectate_frame", None)
+                        state["spectate_frame_at"] = 0.0
                         if old_game_id:
                             for viewer, viewer_state in list(CONNECTIONS.items()):
                                 if viewer is not ws and not viewer.closed:
