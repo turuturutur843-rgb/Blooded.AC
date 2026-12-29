@@ -34,6 +34,8 @@ namespace BloodedVR::Spectate {
             std::array<Ref<::GameObject>, 16> parts;
             std::array<Ref<::GameObject>, kMaxItems> itemVisuals;
             std::array<std::string, kMaxItems> itemIds;
+            std::array<Ref<::GameObject>, 32> environment;
+            std::string environmentSnapshot;
             AvatarModel avatar;
             double seen = 0.0;
         };
@@ -43,6 +45,10 @@ namespace BloodedVR::Spectate {
         double nextFrame = 0.0;
         bool cameraAttempted = false;
         double cameraRetryAt = 0.0;
+        double nextEnvironmentCapture = 0.0;
+        json cachedEnvironment = json::array();
+        std::map<std::string, void*> meshAssets;
+        std::map<std::string, void*> materialAssets;
 
         bool ReadVector(const json& value, Vector3& result) {
             if (!value.is_array() || value.size() != 3 ||
@@ -262,6 +268,7 @@ namespace BloodedVR::Spectate {
 
         void DestroyGhost(Ghost& ghost) {
             for (auto& item : ghost.itemVisuals) item.Destroy();
+            for (auto& environment : ghost.environment) environment.Destroy();
             for (auto& part : ghost.parts) part.Destroy();
             for (auto it = ghost.avatar.nodes.rbegin(); it != ghost.avatar.nodes.rend(); ++it) it->Destroy();
             ghost.avatar.nodes.clear();
@@ -396,6 +403,164 @@ namespace BloodedVR::Spectate {
             return bones;
         }
 
+        json CaptureEnvironment(NetPlayer* local) {
+            json snapshot = json::array();
+            if (!local) return snapshot;
+
+            static BNM::Class meshFilterType("UnityEngine", "MeshFilter");
+            static BNM::Class meshRendererType("UnityEngine", "MeshRenderer");
+            static BNM::Class grabbableItemType = Game::Find("GrabbableItem");
+            static BNM::Class grabbableObjectType = Game::Find("GrabbableObject");
+            static BNM::Method<void*> getMesh = meshFilterType.GetMethod("get_sharedMesh", 0);
+            static BNM::Method<BNM::Structures::Mono::Array<::Material*>*> getMaterials =
+                BNM::Class("UnityEngine", "Renderer").GetMethod("get_sharedMaterials", 0);
+            static BNM::Method<BNM::Structures::Mono::String*> getObjectName =
+                BNM::Class("UnityEngine", "Object").GetMethod("get_name", 0);
+
+            ::Transform* head = local->Part("headFollower");
+            if (!head || !head->Alive()) return snapshot;
+            const Vector3 origin = head->GetPosition();
+            std::vector<std::pair<float, json>> candidates;
+
+            for (UnityObject* object : Game::Objects(meshFilterType)) {
+                auto* filter = reinterpret_cast<::Component*>(object);
+                if (!filter || !filter->Alive()) continue;
+                if (grabbableItemType.IsValid() && filter->GetComponentInParent(grabbableItemType.GetMonoType(), true)) continue;
+                if (grabbableObjectType.IsValid() && filter->GetComponentInParent(grabbableObjectType.GetMonoType(), true)) continue;
+                if (filter->GetComponentInParent(NetPlayer::Type().GetMonoType(), true)) continue;
+
+                ::Transform* transform = filter->GetTransform();
+                if (!transform || !transform->Alive()) continue;
+                const Vector3 position = transform->GetPosition();
+                const Vector3 offset = position - origin;
+                const float distance = offset.x * offset.x + offset.y * offset.y + offset.z * offset.z;
+                if (!std::isfinite(distance) || distance > 36.0f * 36.0f) continue;
+
+                void* mesh = getMesh.IsValid() ? getMesh[filter]() : nullptr;
+                if (!mesh || !getObjectName.IsValid()) continue;
+                auto* meshName = getObjectName[mesh]();
+                if (!meshName) continue;
+                const std::string name = meshName->str();
+                if (name.empty() || name.size() > 160) continue;
+
+                auto* renderer = reinterpret_cast<::Renderer*>(filter->GetGameObject()->GetComponent(meshRendererType.GetMonoType()));
+                json materials = json::array();
+                if (renderer && renderer->Alive() && getMaterials.IsValid()) {
+                    auto* sourceMaterials = getMaterials[renderer]();
+                    if (sourceMaterials) {
+                        for (std::size_t i = 0; i < sourceMaterials->GetSize() && materials.size() < 4; ++i) {
+                            ::Material* material = sourceMaterials->GetData()[i];
+                            if (!material || !material->Alive()) continue;
+                            auto* materialName = getObjectName[material]();
+                            if (!materialName) continue;
+                            const std::string materialText = materialName->str();
+                            if (!materialText.empty() && materialText.size() <= 160)
+                                materials.push_back(materialText);
+                        }
+                    }
+                }
+
+                json entry = {
+                    {"mesh", name}, {"p", Vector(position)}, {"r", Rotation(transform->GetRotation())},
+                    {"s", Vector(transform->GetLocalScale())}, {"materials", materials}
+                };
+                candidates.emplace_back(distance, std::move(entry));
+            }
+
+            std::sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            for (std::size_t i = 0; i < candidates.size() && snapshot.size() < 32; ++i)
+                snapshot.push_back(std::move(candidates[i].second));
+            return snapshot;
+        }
+
+        void* FindLoadedAsset(const std::string& name, bool material) {
+            auto& cache = material ? materialAssets : meshAssets;
+            const auto cached = cache.find(name);
+            if (cached != cache.end()) return cached->second;
+
+            static BNM::Class meshType("UnityEngine", "Mesh");
+            static BNM::Class materialType("UnityEngine", "Material");
+            BNM::MonoType* type = material ? materialType.GetMonoType() : meshType.GetMonoType();
+            auto* objects = ::Resources::FindObjectsOfTypeAll(type);
+            if (!objects) return nullptr;
+
+            static BNM::Method<BNM::Structures::Mono::String*> getObjectName =
+                BNM::Class("UnityEngine", "Object").GetMethod("get_name", 0);
+            if (!getObjectName.IsValid()) return nullptr;
+            for (auto* object : objects->ToVector()) {
+                if (!object || !object->Alive()) continue;
+                auto* objectName = getObjectName[object]();
+                if (objectName && objectName->str() == name) {
+                    cache.emplace(name, object);
+                    return object;
+                }
+            }
+            return nullptr;
+        }
+
+        ::GameObject* SpawnEnvironmentVisual(const json& entry) {
+            const std::string meshName = entry.value("mesh", std::string());
+            if (meshName.empty()) return nullptr;
+            void* mesh = FindLoadedAsset(meshName, false);
+            if (!mesh) return nullptr;
+
+            Vector3 position;
+            Vector3 scale;
+            Quaternion rotation{};
+            if (!ReadVector(entry.value("p", json()), position) ||
+                !ReadVector(entry.value("s", json()), scale) ||
+                !ReadRotation(entry.value("r", json()), rotation)) return nullptr;
+
+            ::GameObject* object = NewObject("SpectateWorld_" + meshName);
+            if (!object) return nullptr;
+            ::Transform* transform = object->GetTransform();
+            transform->SetPosition(position);
+            transform->SetRotation(rotation);
+            transform->SetLocalScale(scale);
+
+            static BNM::Class meshFilterType("UnityEngine", "MeshFilter");
+            static BNM::Class meshRendererType("UnityEngine", "MeshRenderer");
+            static BNM::Method<void> setMesh = meshFilterType.GetMethod("set_sharedMesh", 1);
+            static BNM::Method<void> setMaterials =
+                BNM::Class("UnityEngine", "Renderer").GetMethod("set_sharedMaterials", 1);
+            auto* filter = object->AddComponent(meshFilterType.GetMonoType());
+            auto* renderer = reinterpret_cast<::Renderer*>(object->AddComponent(meshRendererType.GetMonoType()));
+            if (!filter || !renderer || !setMesh.IsValid()) {
+                ::GameObject::Destroy(object);
+                return nullptr;
+            }
+            setMesh[filter](mesh);
+
+            std::vector<::Material*> materials;
+            const json materialNames = entry.value("materials", json::array());
+            if (materialNames.is_array()) for (const auto& materialName : materialNames) {
+                if (!materialName.is_string()) continue;
+                auto* asset = reinterpret_cast<::Material*>(FindLoadedAsset(materialName.get<std::string>(), true));
+                if (asset && asset->Alive()) materials.push_back(asset);
+            }
+            if (!materials.empty() && setMaterials.IsValid())
+                setMaterials[renderer](BNM::Structures::Mono::Array<::Material*>::Create(materials));
+            else
+                Game::Paint(renderer, Color(0.62f, 0.66f, 0.7f, 1.0f), false);
+            return object;
+        }
+
+        void DrawEnvironment(Ghost& ghost, const json& frame) {
+            const json environment = frame.value("environment", json::array());
+            if (!environment.is_array() || environment.size() > ghost.environment.size()) return;
+            if (environment.empty()) return;
+            const std::string snapshot = environment.dump();
+            if (snapshot == ghost.environmentSnapshot) return;
+
+            for (auto& object : ghost.environment) object.Destroy();
+            ghost.environmentSnapshot = snapshot;
+            for (std::size_t i = 0; i < environment.size(); ++i) {
+                if (!environment[i].is_object()) continue;
+                ::GameObject* object = SpawnEnvironmentVisual(environment[i]);
+                if (object) ghost.environment[i].Set(object);
+            }
+        }
+
         void SendLocalFrame() {
             NetPlayer* local = NetPlayer::Local();
             if (!local) return;
@@ -425,6 +590,12 @@ namespace BloodedVR::Spectate {
                 if (items.size() >= kMaxItems) break;
             }
 
+            const double now = Runtime::Now();
+            const bool captureEnvironment = now >= nextEnvironmentCapture;
+            if (captureEnvironment) {
+                cachedEnvironment = CaptureEnvironment(local);
+                nextEnvironmentCapture = now + 3.0;
+            }
             const Vector3 cameraPosition = head->GetPosition() + head->GetForward() * 0.3f - Vector3(0.0f, 0.08f, 0.0f);
             json frame = {
                 {"parts", parts}, {"rotations", rotations},
@@ -432,6 +603,7 @@ namespace BloodedVR::Spectate {
                 {"bones", BoneSnapshot(local)}, {"camera", Vector(cameraPosition)},
                 {"scale", local->Scale().value_or(1.0f)}
             };
+            if (captureEnvironment && !cachedEnvironment.empty()) frame["environment"] = cachedEnvironment;
             json packet = {{"t", "spectate_frame"}, {"id", local->PlayerID()}, {"name", local->DisplayName()}, {"frame", std::move(frame)}};
             Online::SendSpectateFrame(packet.dump(-1, ' ', false, json::error_handler_t::replace));
         }
@@ -592,6 +764,7 @@ namespace BloodedVR::Spectate {
                 PlaceSegment(ghost.parts[14], positions[1], positions[3], 0.065f, handColour);
             }
 
+            DrawEnvironment(ghost, frame);
             DrawItems(ghost, frame);
             if (Online::SpectateAudioSource(id)) {
                 ::GameObject* indicator = ghost.parts[15].Get();
