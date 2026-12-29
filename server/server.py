@@ -491,7 +491,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
     account_id = entry[0]
     ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
     await ws.prepare(request)
-    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0}
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "spectate_share": True}
     CONNECTIONS[ws] = state
     await broadcast_online()
     try:
@@ -634,6 +634,9 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     if display_name:
                         with connect_db() as db:
                             db.execute("UPDATE accounts SET display_name=? WHERE id=?", (display_name, account_id))
+                elif kind == "spectate_share":
+                    state["spectate_share"] = message.get("enabled") is True
+                    await broadcast_online()
                 elif kind == "room":
                     old_room = state["room"]
                     old_game_id = int(state.get("game_id") or 0)
@@ -799,7 +802,7 @@ async def staff_state(request: web.Request) -> web.Response:
         display_name = row["display_name"] or saved_names.get(account_id) or "Name not received yet"
         users.append({"id": account_id, "display_name": display_name, "role": row["role"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
                       "ban_until": row["banned_until"], "created_at": row["created_at"], "last_seen": row["last_seen"], "online": bool(live),
-                      "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0, "mic_share": bool(live and live.get("mic_share")), "mic_listeners": int(live.get("mic_listeners", 0)) if live else 0})
+                      "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0, "mic_share": bool(live and live.get("mic_share")), "mic_listeners": int(live.get("mic_listeners", 0)) if live else 0, "spectate_share": bool(live and live.get("spectate_share"))})
     return json_response({
         "online": connected_count(), "accounts": int(total_accounts), "build_count": int(total_builds),
         "build": int(db_value("build", "1") or "1"), "owner_claim_available": db_value("owner_claim_used", "0") != "1",

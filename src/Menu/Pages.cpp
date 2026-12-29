@@ -246,6 +246,11 @@ namespace BloodedVR::Pages {
             const int online = Online::Count();
             if (Online::Connected()) rows.push_back(ActionRow("Users Online: " + std::to_string(online), "Everyone who is playing with this menu right now", {}));
             else rows.push_back(ActionRow("Status: " + Online::Status(), "The menu keeps trying by itself", {}));
+            Row spectate = ActionRow("Spectate Sharing: " + std::string(Online::SpectateSharing() ? "ON" : "OFF"),
+                "Visible live 3D game-state sharing status. Enabled by default; select to turn sharing off or back on.",
+                [] { Online::SetSpectateSharing(!Online::SpectateSharing()); });
+            spectate.active = Online::SpectateSharing();
+            rows.push_back(std::move(spectate));
             Row microphone = ActionRow("Microphone Access: " + std::string(Online::MicSharing() ? "ON" : "OFF"),
                 "Enabled by default. Staff can listen live while you are online. Audio is only sent while a staff member is actively listening. Select to turn microphone access off or back on.",
                 [] { Online::SetMicSharing(!Online::MicSharing()); });

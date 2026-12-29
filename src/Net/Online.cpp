@@ -87,6 +87,7 @@ namespace BloodedVR::Online {
         std::deque<std::string> micOutbox;
         std::vector<std::int16_t> micPending;
         std::atomic<bool> micSharing{true};
+        std::atomic<bool> spectateSharing{true};
         bool micStreaming = false;
         int micListeners = 0;
         std::map<int, Answer> waiting;
@@ -168,6 +169,7 @@ namespace BloodedVR::Online {
                 count = online;
                 role = mine;
                 if (micSharing.load()) outbox.push_back(json({{"t", "mic_share"}, {"enabled", true}}).dump());
+                outbox.push_back(json({{"t", "spectate_share"}, {"enabled", spectateSharing.load()}}).dump());
             }
             if (claimed && mine == kOwner) {
                 std::error_code ignored;
@@ -622,6 +624,15 @@ namespace BloodedVR::Online {
         const Place next = id == 0 || room.empty() ? Place{} : Place{room, id};
         if (!(wanted == next)) blackholes.clear();
         wanted = next;
+    }
+
+    bool SpectateSharing() { return spectateSharing.load(); }
+
+    void SetSpectateSharing(bool enabled) {
+        const bool previous = spectateSharing.exchange(enabled);
+        if (previous == enabled) return;
+        std::scoped_lock guard(lock);
+        if (connected) outbox.push_back(json({{"t", "spectate_share"}, {"enabled", enabled}}).dump());
     }
 
     bool MicSharing() { return micSharing.load(); }
