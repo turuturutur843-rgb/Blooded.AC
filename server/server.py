@@ -313,19 +313,23 @@ async def update_spectate_audio_counts() -> None:
         if game_id:
             status = {"t": "spectate_audio_status", "id": game_id, "enabled": bool(source_state.get("spectate_audio_share"))}
             for viewer, viewer_state in list(CONNECTIONS.items()):
-                if viewer is not source_ws and not viewer.closed and viewer_state.get("hello") and viewer_state.get("spectate_watch") and viewer_state.get("room") == source_state.get("room") and bool(source_state.get("room")):
+                if viewer is not source_ws and not viewer.closed and viewer_state.get("hello") and viewer_state.get("spectate_audio_watch") and viewer_state.get("room") == source_state.get("room") and bool(source_state.get("room")):
                     await send_ws(viewer, status)
 
 
-async def broadcast_spectate_remove(account_id: str) -> None:
+async def broadcast_spectate_remove(account_id: str, remove_audio: bool = False) -> None:
     for source_ws, source_state in list(CONNECTIONS.items()):
         if source_state.get("account_id") == account_id:
             source_state.pop("spectate_frame", None)
             game_id = int(source_state.get("game_id") or 0)
             if game_id:
                 for viewer, viewer_state in list(CONNECTIONS.items()):
-                    if viewer is not source_ws and viewer_state.get("spectate_watch"):
+                    if viewer is source_ws or viewer.closed:
+                        continue
+                    if viewer_state.get("spectate_watch"):
                         await send_ws(viewer, {"t": "spectate_remove", "id": game_id})
+                    if remove_audio and viewer_state.get("spectate_audio_watch"):
+                        await send_ws(viewer, {"t": "spectate_audio_status", "id": game_id, "enabled": False})
 
 
 async def send_room(room: str) -> None:
@@ -735,9 +739,11 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     if old_room and (room != old_room or game_id != old_game_id):
                         if old_game_id:
                             for viewer, viewer_state in list(CONNECTIONS.items()):
-                                if viewer is not ws and not viewer.closed and viewer_state.get("spectate_watch"):
-                                    await send_ws(viewer, {"t": "spectate_remove", "id": old_game_id})
-                                    await send_ws(viewer, {"t": "spectate_audio_status", "id": old_game_id, "enabled": False})
+                                if viewer is not ws and not viewer.closed:
+                                    if viewer_state.get("spectate_watch"):
+                                        await send_ws(viewer, {"t": "spectate_remove", "id": old_game_id})
+                                    if viewer_state.get("spectate_audio_watch"):
+                                        await send_ws(viewer, {"t": "spectate_audio_status", "id": old_game_id, "enabled": False})
                         await drop_remote_for(ws)
                     state["room"] = room if room and game_id > 0 else ""
                     state["game_id"] = max(0, min(game_id, 0xFFFFFFFF)) if state["room"] else 0
@@ -806,7 +812,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                 await send_ws(listener, {"t": "status", "state": "unavailable", "message": "Player went offline"})
         state["mic_share"] = False
         state["mic_listeners"] = 0
-        await broadcast_spectate_remove(account_id)
+        await broadcast_spectate_remove(account_id, True)
         CONNECTIONS.pop(ws, None)
         await update_spectate_audio_counts()
         await ws.close()

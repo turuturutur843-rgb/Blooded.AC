@@ -211,7 +211,7 @@ namespace BloodedVR::Spectate {
     }
     void SetEnabled(bool enabled) {
         Online::SetSpectateWatching(enabled);
-        if (!enabled) { ClearCamera(); HideGhosts(); Runtime::Notify("Spectate", "Spectating stopped"); }
+        if (!enabled) { HideGhosts(); Runtime::Notify("Spectate", "Spectating stopped"); }
         else { cameraAttempted = false; Runtime::Notify("Spectate", "3D spectating enabled. Camera indicator is visible in-world."); }
     }
     void SpawnItem(const std::string& item) {
@@ -229,11 +229,12 @@ namespace BloodedVR::Spectate {
     }
     void Tick() {
         if (!Online::Connected()) { ClearCamera(); HideGhosts(); return; }
-        if (!Online::SpectateWatching()) { ClearCamera(); HideGhosts(); return; }
-        if (Online::SpectateSharing()) UpdateCamera();
-        else ClearCamera();
         const double now = Runtime::Now();
-        if (now >= nextFrame) { nextFrame = now + 0.12; if (Online::SpectateSharing()) SendLocalFrame(); }
+        if (Online::SpectateSharing()) {
+            UpdateCamera();
+            if (now >= nextFrame) { nextFrame = now + 0.12; SendLocalFrame(); }
+        } else ClearCamera();
+        if (!Online::SpectateWatching()) { HideGhosts(); return; }
         std::set<std::uint32_t> seen;
         for (const std::string& frame : Online::SpectateFrames()) {
             const json parsed = json::parse(frame, nullptr, false);

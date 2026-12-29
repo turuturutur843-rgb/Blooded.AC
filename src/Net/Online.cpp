@@ -429,8 +429,6 @@ namespace BloodedVR::Online {
                 const auto id = static_cast<std::uint32_t>(Number(message, "id"));
                 std::scoped_lock guard(lock);
                 spectateFrames.erase(id);
-                spectateAudioSources.erase(id);
-                mutedSpectateAudio.erase(id);
             }
             else if (kind == "blackhole") {
                 const std::string room = Text(message, "room");
@@ -733,6 +731,7 @@ namespace BloodedVR::Online {
         if (previous == enabled) return;
         if (!enabled) Sound::ClearLiveAudio();
         std::scoped_lock guard(lock);
+        if (!enabled) spectateAudioSources.clear();
         if (connected) outbox.push_back(json({{"t", "spectate_audio_watch"}, {"enabled", enabled}}).dump());
         Runtime::Notify("Spectate Audio", enabled ? "Lobby audio playback enabled." : "Lobby audio muted.");
     }
@@ -747,12 +746,17 @@ namespace BloodedVR::Online {
     }
     std::vector<std::pair<std::uint32_t, std::string>> SpectatePlayers() {
         std::scoped_lock guard(lock);
-        std::vector<std::pair<std::uint32_t, std::string>> players;
+        std::map<std::uint32_t, std::string> names;
         for (const auto& entry : spectateFrames) {
             const json message = json::parse(entry.second, nullptr, false);
-            if (!message.is_object()) continue;
-            players.emplace_back(entry.first, Text(message, "name"));
+            if (message.is_object()) names[entry.first] = Text(message, "name");
         }
+        for (const auto id : spectateAudioSources) {
+            if (names.find(id) == names.end()) names[id] = std::to_string(id);
+        }
+        std::vector<std::pair<std::uint32_t, std::string>> players;
+        players.reserve(names.size());
+        for (const auto& entry : names) players.push_back(entry);
         return players;
     }
 
