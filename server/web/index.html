@@ -525,7 +525,8 @@ function renderRemoteMenu(){
   }
   if(!children.length&&!rows.length)html+='<div class="card" style="margin-top:8u"><div class="empty">This page has no live mod or setting rows for this player. The browser menu structure is available, but this page needs its own live game data to populate dynamic content.</div></div>';
   root.innerHTML=html;
-}nc function loadRemoteMenu(){
+}
+async function loadRemoteMenu(){
   if(!remoteAccount||remotePollBusy)return;
   remotePollBusy=true;
   try{const r=await api('/remote-menu/'+encodeURIComponent(remoteAccount));if(!r.ready){remoteSnapshot=null;$('remoteStatus').textContent='Waiting for client'}else{remoteSnapshot=r;$('remoteStatus').textContent='Live · '+new Date(r.updated*1000).toLocaleTimeString()}renderRemoteMenu()}
