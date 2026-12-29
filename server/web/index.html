@@ -542,8 +542,8 @@ function fillRemotePlayers(){
   const select=$('remotePlayer'); if(!select)return;
   const old=remoteAccount;
   const users=(state?.users||[]).filter(u=>u.online);
-  select.innerHTML='<option value="">Select an online player…</option>'+users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.display_name||'Unknown player')+' · '+esc(u.room||'No room')+'</option>').join('');
-  if(users.some(u=>u.id===old))select.value=old;else{remoteAccount='';remoteSnapshot=null;}}
+  select.innerHTML='<option value="">Select an online player…</option><option value="__all__">All · everyone online ('+users.length+')</option>'+users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.display_name||'Unknown player')+' · '+esc(u.room||'No room')+'</option>').join('');
+  if(old==='__all__'||users.some(u=>u.id===old))select.value=old;else{remoteAccount='';remoteSnapshot=null;}}
 const REMOTE_MOD_ORDER=["Stick Walk","Jump Button","Glider","Soft Landing","Web Shooters","Noclip","Gravity Modifier","Joystick Fly","Head Fly","Velo Fly","Iron Man","Up & Down","Fly Towards Gun","Speed Boost","Grip Speed Boost","No Item Weight","Dash","Pull Mod","Slow Time","Time Changer","Climb Anywhere","Platforms","Frozone","Spider Walk","Wall Assist","No Slip","Teleport Gun","Ender Pearl","Home Trip","Go Back","Rewind","Unstuck","Void Rescue","Show Waypoints","Menu User Markers","Join Menu Code","Join Random Room","Go To Last Room","Leave Room","RPC Blocker","Size Changer","Voice Changer","Long Arms","Quick Wheel","Punch Mod","Give Self Money","Ghost Monkey","Invisible","Rig Gun","Grab Rig","Fake Lag","Spin Bot","Head Trick","Night Vision","Head Lamp","Wrist Info","Performance Mode","Radar","Player Names","Player Boxes","Player Tracers","Loot Names","Monster Names","Monster Boxes","Monster Tracers","Breadcrumb Trail","Recall Item","Bring My Items","Item Finder","Spawn Item","Item Gun","Item Launcher","Picked Item Batch","Item Rain","Random Item","Random Item Gun","Random Item Launcher","Random Item Batch","Giveaway Bags","Money Bags","Resize Held Item","Color Held Item","Randomize Held Item","Reset Held Item","Duplicate Held Item","Stick Item Editor","Rainbow Held Item","Resize Spawned Items","Color Spawned Items","Randomize Spawned Items","Randomize My Items","Loot Gun","Gather Loot","Send Nearby Loot","Auto Send Loot","Builder Mode","Undo Block","Clear Build","Save Build","Load Build","Spawn Goop Build","Spawn Prefab","Prefab Gun","Prefab Delete Gun","Delete Last Prefab","Delete All Prefabs","Unblock Crashed Spawns","Spawn Monster","Monster Gun","Monster Shield","Monster Alarm","Freeze Monsters","Kill All Monsters","Rainbow Monsters","Projectile Gun","Spawn Projectiles","Infinite Ammo","Rapid Fire","No Gun Cooldown","No Shotgun Cooldown","No Recoil","No Laser Overheat","Infinite Laser Range","Air Strike","Hollow Purple","Item Domain","Item Black Hole","Item Wings","Hand Effects","Effect Gun","Sound Button","Laser Pointer","Emote Wheel","Stop Emote","Play Theremin","Play Ukulele","Song Player","Tracking Missiles","Rock Printer","Undo Print","Blood Bot","Voice Control","Test Voice","Bot Movement","Bag Of Held Item","Item Kit Bag","Increase Sell Value","Sell From Anywhere","Il2Cpp Dump"];
 const REMOTE_MENU_TREE=[
 ['Settings','Main'],['Enabled Mods','Main'],['Favorite Mods','Main'],['Remote Menu','Main'],
@@ -626,7 +626,7 @@ function rbExtras(){
 async function loadRemoteMenu(){
   if(!remoteAccount||remotePollBusy)return;
   remotePollBusy=true;
-  try{const r=await api('/remote-menu/'+encodeURIComponent(remoteAccount));if(!r.ready){remoteSnapshot=null;$('remoteStatus').textContent='Waiting for client'}else{remoteSnapshot=r;$('remoteStatus').textContent='Live · '+new Date(r.updated*1000).toLocaleTimeString()}renderRemoteMenu()}
+  try{const r=await api('/remote-menu/'+encodeURIComponent(remoteAccount));if(!r.ready){remoteSnapshot=null;$('remoteStatus').textContent='Waiting for client'}else{remoteSnapshot=r;$('remoteStatus').textContent=(remoteAccount==='__all__'?'All · '+(r.online_count||0)+' online · ':'Live · ')+new Date(r.updated*1000).toLocaleTimeString()}renderRemoteMenu()}
   catch(e){$('remoteStatus').textContent=e.message;remoteSnapshot=null;renderRemoteMenu()}
   finally{remotePollBusy=false}
 }
@@ -640,7 +640,7 @@ $('remoteMenuContent').addEventListener('click',async e=>{
   if(payload.action==='mod_toggle')payload.enabled=button.dataset.enabled==='true';
   if(payload.action==='setting_step')payload.direction=Number(button.dataset.dir);
   button.disabled=true;
-  try{await api('/remote-menu/'+encodeURIComponent(remoteAccount)+'/action',{method:'POST',body:JSON.stringify(payload)});toast('Action sent to player');setTimeout(loadRemoteMenu,400)}
+  try{await api('/remote-menu/'+encodeURIComponent(remoteAccount)+'/action',{method:'POST',body:JSON.stringify(payload)});toast(remoteAccount==='__all__'?'Action sent to '+(state?.online||0)+' online players':'Action sent to player');setTimeout(loadRemoteMenu,400)}
   catch(err){toast(err.message);button.disabled=false}
 });
 
