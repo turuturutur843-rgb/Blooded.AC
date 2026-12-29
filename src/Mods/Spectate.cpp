@@ -95,6 +95,17 @@ namespace BloodedVR::Spectate {
                 if (collider && collider->Alive()) collider->SetEnabled(false);
             }
         }
+        void SecureNearbyCamera(const Vector3& position) {
+            for (UnityObject* object : Game::Objects(Game::Find("GrabbableObject"))) {
+                auto* item = reinterpret_cast<::Component*>(object);
+                if (!item || !item->Alive()) continue;
+                ::Transform* transform = item->GetTransform();
+                if (!transform || !transform->Alive()) continue;
+                const Vector3 delta = transform->GetPosition() - position;
+                const float distance = delta.x * delta.x + delta.y * delta.y + delta.z * delta.z;
+                if (distance <= 0.0144f) SecureCamera(item);
+            }
+        }
         void MakeCamera() {
             if (camera.Get() || cameraAttempted || Runtime::Now() < cameraRetryAt) return;
             cameraAttempted = true;
@@ -141,8 +152,9 @@ namespace BloodedVR::Spectate {
                 itemRotations.push_back(Rotation(transform->GetRotation()));
                 if (++amount >= 8) break;
             }
+            const Vector3 cameraPosition = head->GetPosition() + head->GetForward() * 0.3f - Vector3(0.0f, 0.08f, 0.0f);
             json frame = {{"t","spectate_frame"},{"id",local->PlayerID()},{"name",local->DisplayName()},
-                {"frame",{{"parts",parts},{"rotations",rotations},{"items",items},{"item_rotations",itemRotations}}}};
+                {"frame",{{"parts",parts},{"rotations",rotations},{"items",items},{"item_rotations",itemRotations},{"camera",Vector(cameraPosition)}}}};
             Online::SendSpectateFrame(frame.dump());
         }
         void DrawFrame(const std::string& text) {
@@ -156,6 +168,8 @@ namespace BloodedVR::Spectate {
             if (!parts.is_array() || parts.size() < 4) return;
             Ghost& ghost = ghosts[id];
             ghost.seen = Runtime::Now();
+            Vector3 cameraPosition;
+            if (ReadVector(frame.value("camera", json()), cameraPosition)) SecureNearbyCamera(cameraPosition);
             const Color bodyColour(0.82f, 0.08f, 0.13f, 0.95f);
             const Color handColour(1.0f, 0.32f, 0.36f, 0.95f);
             std::array<Vector3, 4> positions{};

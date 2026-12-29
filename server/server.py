@@ -709,7 +709,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     item_rotations = frame.get("item_rotations", [])
                     def valid_rotation(rotation):
                         return isinstance(rotation, list) and len(rotation) == 4 and all(isinstance(v, (int, float)) and math.isfinite(v) and abs(v) <= 1.01 for v in rotation)
+                    camera = frame.get("camera")
                     if not all(valid_point(point) for point in parts) or not all(valid_point(point) for point in items):
+                        continue
+                    if camera is not None and not valid_point(camera):
                         continue
                     if rotations and (not isinstance(rotations, list) or len(rotations) != 4 or not all(valid_rotation(q) for q in rotations)):
                         continue
