@@ -568,7 +568,6 @@ namespace BloodedVR::ItemMods {
             roomItemTasks.clear();
             const Vector3 centre = InFront(1.2f);
             int index = 0;
-            static BNM::Method<void> request = BNM::Class("Fusion", "NetworkObject").GetMethod("RequestStateAuthority", 0);
             for (UnityObject* object : Objects(ObjectType())) {
                 auto* item = reinterpret_cast<::Component*>(object);
                 if (!item || !item->Alive()) continue;
@@ -594,7 +593,6 @@ namespace BloodedVR::ItemMods {
             const double now = Runtime::Now();
             if (roomItemTasks.empty() || now < nextRoomItemTask) return;
             nextRoomItemTask = now + 0.35;
-            static BNM::Method<void> request = BNM::Class("Fusion", "NetworkObject").GetMethod("RequestStateAuthority", 0);
             for (auto task = roomItemTasks.begin(); task != roomItemTasks.end();) {
                 ::Component* item = task->item.Get();
                 if (!item || !item->Alive()) {
