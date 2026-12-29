@@ -12,6 +12,12 @@ namespace BloodedVR::Online {
     using Saved = std::function<void(bool worked, const std::string& codeOrProblem)>;
     using Found = std::function<void(bool worked, const std::string& nameOrProblem, const std::string& data)>;
 
+    struct RemoteRequest {
+        std::uint32_t id = 0;
+        std::string name;
+        std::string token;
+    };
+
     struct BlackHoleState {
         float x = 0.0f;
         float y = 0.0f;
@@ -37,6 +43,18 @@ namespace BloodedVR::Online {
     int RoomCount();
     void SetBlackHole(bool active, float x, float y, float z, float size, int phase);
     std::map<std::uint32_t, BlackHoleState> BlackHoles();
+    void RequestRemote(std::uint32_t id);
+    void RespondRemote(const std::string& token, bool accept);
+    void RevokeRemote();
+    void RemoteSetMod(const std::string& name, bool enabled);
+    void RemotePressMod(const std::string& name);
+    void RemoteToggleSetting(const std::string& key);
+    void RemoteStepSetting(const std::string& key, int direction);
+    std::vector<RemoteRequest> RemoteRequests();
+    bool RemoteActive();
+    bool RemoteController();
+    bool RemotePending();
+    std::string RemotePeer();
     void SaveBuild(const std::string& name, const std::string& data, Saved done);
     void FindBuild(const std::string& code, Found done);
     void DeleteBuild(const std::string& code);
