@@ -288,7 +288,8 @@ namespace BloodedVR::Online {
                 bool matched = false;
                 {
                     std::scoped_lock guard(lock);
-                    matched = remoteActive && token == remoteToken;
+                    matched = (remoteActive || remotePending) && token == remoteToken;
+                    std::erase_if(remoteRequests, [&](const RemoteRequest& request) { return request.token == token; });
                     if (matched) {
                         remoteActive = false;
                         remoteController = false;
