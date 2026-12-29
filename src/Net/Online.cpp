@@ -567,7 +567,7 @@ namespace BloodedVR::Online {
                 micPending.push_back(static_cast<std::int16_t>(std::clamp(sum / samples, -32768.0, 32767.0)));
             }
             while (micPending.size() >= 320) {
-                std::string frame(640, '\\0');
+                std::string frame(640, '\0');
                 for (std::size_t i = 0; i < 320; ++i) {
                     const std::uint16_t sample = static_cast<std::uint16_t>(micPending[i]);
                     frame[i * 2] = static_cast<char>(sample & 0xff);
