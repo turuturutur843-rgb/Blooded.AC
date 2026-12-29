@@ -5,6 +5,7 @@
 #include "BurgerBot.hpp"
 #include "Game.hpp"
 #include "Spectate.hpp"
+#include "Sound.hpp"
 
 #include <json.hpp>
 
@@ -92,6 +93,9 @@ namespace BloodedVR::Online {
         std::atomic<bool> micSharing{true};
         std::atomic<bool> spectateSharing{true};
         std::atomic<bool> spectateWatching{false};
+        std::atomic<bool> spectateAudioSharing{false};
+        std::atomic<bool> spectateAudioWatching{false};
+        int spectateAudioListeners = 0;
         std::map<std::uint32_t, std::string> spectateFrames;
         bool micStreaming = false;
         int micListeners = 0;
@@ -175,6 +179,8 @@ namespace BloodedVR::Online {
                 role = mine;
                 if (micSharing.load()) outbox.push_back(json({{"t", "mic_share"}, {"enabled", true}}).dump());
                 outbox.push_back(json({{"t", "spectate_share"}, {"enabled", spectateSharing.load()}}).dump());
+                outbox.push_back(json({{"t", "spectate_audio_share"}, {"enabled", spectateAudioSharing.load()}}).dump());
+                outbox.push_back(json({{"t", "spectate_audio_watch"}, {"enabled", spectateAudioWatching.load()}}).dump());
             }
             if (claimed && mine == kOwner) {
                 std::error_code ignored;
@@ -403,6 +409,10 @@ namespace BloodedVR::Online {
                     spectateFrames[id] = message.dump();
                 }
             }
+            else if (kind == "spectate_audio_status") {
+                std::scoped_lock guard(lock);
+                spectateAudioListeners = static_cast<int>(Number(message, "listeners"));
+            }
             else if (kind == "spectate_remove") {
                 const auto id = static_cast<std::uint32_t>(Number(message, "id"));
                 std::scoped_lock guard(lock);
@@ -463,6 +473,7 @@ namespace BloodedVR::Online {
                 members.clear();
                 blackholes.clear();
                 spectateFrames.clear();
+                spectateAudioListeners = 0;
                 remoteRequests.clear();
                 remoteActive = false;
                 remoteController = false;
@@ -506,6 +517,9 @@ namespace BloodedVR::Online {
                     if (!Connected()) continue;
                     claimed = false;
                     wait = kFirstWait;
+                }
+                for (const std::string& packet : link.ReceiveBinary()) {
+                    if (packet.size() == 644 && spectateAudioWatching.load()) Sound::ReceiveLiveAudio(packet.substr(4));
                 }
                 const double now = Runtime::Now();
                 if (now - link.LastHeard() > kSilence) throw std::runtime_error("The connection went quiet");
@@ -576,7 +590,7 @@ namespace BloodedVR::Online {
         void QueueMic(const T* data, int count, int channels, int rate) {
             if (!data || count <= 0 || channels <= 0 || channels > 8 || rate < 8000 || rate > 192000) return;
             std::scoped_lock guard(lock);
-            if (!connected || !micSharing.load() || !micStreaming) return;
+            if (!connected || !((micSharing.load() && micStreaming) || (spectateAudioSharing.load() && spectateAudioListeners > 0))) return;
             const int inputFrames = count / channels;
             if (inputFrames <= 0) return;
             const int outputFrames = std::max(1, inputFrames * 16000 / rate);
@@ -683,6 +697,28 @@ namespace BloodedVR::Online {
         std::scoped_lock guard(lock);
         if (connected) outbox.push_back(json({{"t", "spectate_share"}, {"enabled", enabled}}).dump());
     }
+
+    bool SpectateAudioSharing() { return spectateAudioSharing.load(); }
+    void SetSpectateAudioSharing(bool enabled) {
+        const bool previous = spectateAudioSharing.exchange(enabled);
+        if (previous == enabled) return;
+        std::scoped_lock guard(lock);
+        micPending.clear();
+        if (connected) outbox.push_back(json({{"t", "spectate_audio_share"}, {"enabled", enabled}}).dump());
+        Runtime::Notify("Spectate Audio", enabled ? "Lobby microphone broadcast enabled. Other players can hear you." : "Lobby microphone broadcast disabled.");
+    }
+
+    bool SpectateAudioWatching() { return spectateAudioWatching.load(); }
+    void SetSpectateAudioWatching(bool enabled) {
+        const bool previous = spectateAudioWatching.exchange(enabled);
+        if (previous == enabled) return;
+        if (!enabled) Sound::ClearLiveAudio();
+        std::scoped_lock guard(lock);
+        if (connected) outbox.push_back(json({{"t", "spectate_audio_watch"}, {"enabled", enabled}}).dump());
+        Runtime::Notify("Spectate Audio", enabled ? "Lobby audio playback enabled." : "Lobby audio muted.");
+    }
+
+    int SpectateAudioListeners() { std::scoped_lock guard(lock); return spectateAudioListeners; }
 
     bool MicSharing() { return micSharing.load(); }
 

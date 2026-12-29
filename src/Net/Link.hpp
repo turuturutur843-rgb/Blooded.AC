@@ -18,11 +18,13 @@ namespace BloodedVR::Net {
         void SendBinary(const std::string& data);
         void Ping();
         std::vector<std::string> Receive();
+        std::vector<std::string> ReceiveBinary();
         double LastHeard() const { return heard; }
 
     private:
         void Write(unsigned char code, const std::string& data);
         bool Take(std::vector<std::string>& messages);
+        std::vector<std::string> binaryMessages;
 
         Socket socket;
         std::string inbox;

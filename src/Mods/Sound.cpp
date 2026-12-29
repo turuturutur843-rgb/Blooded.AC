@@ -23,6 +23,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <mutex>
 #include <string_view>
@@ -117,6 +119,8 @@ namespace BloodedVR {
 
         std::mutex lock;
         std::vector<Voice> voices;
+        std::deque<float> liveAudio;
+        double liveAudioPhase = 0.0;
         Board board;
         int request = 0;
         std::string preparedName;
@@ -186,11 +190,18 @@ namespace BloodedVR {
                     value += Next(voice.samples, voice.position, Pack::kClipRate / rate, 0.0) * voice.gain;
                 }
                 if (board.samples) value += Next(board.samples, board.heard, kBoardRate / rate, board.dance) * boardGain;
+                if (liveAudio.size() > 1) {
+                    const float first = liveAudio[0];
+                    const float second = liveAudio[1];
+                    value += first + (second - first) * static_cast<float>(liveAudioPhase);
+                    liveAudioPhase += 16000.0 / rate;
+                    while (liveAudioPhase >= 1.0 && liveAudio.size() > 1) { liveAudio.pop_front(); liveAudioPhase -= 1.0; }
+                }
                 value = std::clamp(value, -1.0f, 1.0f);
                 for (int channel = 0; channel < channels; ++channel) *out++ = value;
             }
             std::erase_if(voices, [](const Voice& voice) { return voice.position >= static_cast<double>(voice.samples->Size()); });
-            const bool playing = !voices.empty() || (board.samples && (board.dance > 0.0 || !board.samples->Done() || board.heard < static_cast<double>(board.samples->Size())));
+            const bool playing = !liveAudio.empty() || !voices.empty() || (board.samples && (board.dance > 0.0 || !board.samples->Done() || board.heard < static_cast<double>(board.samples->Size())));
             const double now = Runtime::Now();
             if (playing) lastSound = now;
             if (now - lastSound < kIdle) return AAUDIO_CALLBACK_RESULT_CONTINUE;
@@ -777,4 +788,25 @@ namespace BloodedVR {
 
         void ShowFolder() { Runtime::Notify("Sound Board", "Put mp3, wav or ogg files in Blooded.AC/Sounds"); }
     }
+    void ReceiveLiveAudio(const std::string& pcm) {
+        if (pcm.size() != 640) return;
+        {
+            std::scoped_lock guard(lock);
+            for (std::size_t i = 0; i < 320; ++i) {
+                const auto lo = static_cast<std::uint8_t>(pcm[i * 2]);
+                const auto hi = static_cast<std::uint8_t>(pcm[i * 2 + 1]);
+                const auto sample = static_cast<std::int16_t>(static_cast<std::uint16_t>(lo) | (static_cast<std::uint16_t>(hi) << 8));
+                liveAudio.push_back(static_cast<float>(sample) / 32768.0f);
+            }
+            while (liveAudio.size() > 16000) liveAudio.pop_front();
+        }
+        EnsureOutput();
+    }
+
+    void ClearLiveAudio() {
+        std::scoped_lock guard(lock);
+        liveAudio.clear();
+        liveAudioPhase = 0.0;
+    }
+
 }

@@ -298,6 +298,19 @@ async def broadcast_online() -> None:
     await broadcast({"t": "online", "n": connected_count()})
 
 
+async def update_spectate_audio_counts() -> None:
+    for source_ws, source_state in list(CONNECTIONS.items()):
+        if source_ws.closed:
+            continue
+        listeners = 0
+        if source_state.get("spectate_audio_share"):
+            listeners = sum(1 for viewer, viewer_state in CONNECTIONS.items()
+                            if viewer is not source_ws and not viewer.closed and viewer_state.get("hello") and viewer_state.get("spectate_audio_watch"))
+        if listeners != int(source_state.get("spectate_audio_listeners", 0)):
+            source_state["spectate_audio_listeners"] = listeners
+            await send_ws(source_ws, {"t": "spectate_audio_status", "listeners": listeners})
+
+
 async def broadcast_spectate_remove(account_id: str) -> None:
     for source_ws, source_state in list(CONNECTIONS.items()):
         if source_state.get("account_id") == account_id:
@@ -502,7 +515,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
     account_id = entry[0]
     ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
     await ws.prepare(request)
-    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "spectate_share": True, "spectate_watch": False, "spectate_frame_at": 0.0}
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "spectate_share": True, "spectate_watch": False, "spectate_frame_at": 0.0, "spectate_audio_share": False, "spectate_audio_watch": False, "spectate_audio_listeners": 0}
     CONNECTIONS[ws] = state
     await broadcast_online()
     try:
@@ -650,6 +663,12 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     if not state["spectate_share"]:
                         await broadcast_spectate_remove(account_id)
                     await broadcast_online()
+                elif kind == "spectate_audio_share":
+                    state["spectate_audio_share"] = message.get("enabled") is True
+                    await update_spectate_audio_counts()
+                elif kind == "spectate_audio_watch":
+                    state["spectate_audio_watch"] = message.get("enabled") is True
+                    await update_spectate_audio_counts()
                 elif kind == "spectate_watch":
                     state["spectate_watch"] = message.get("enabled") is True
                     if state["spectate_watch"]:
@@ -738,6 +757,16 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                 elif kind in {"build_save", "build_get", "build_delete"}:
                     await handle_build_message(ws, state, message)
             elif packet.type == WSMsgType.BINARY:
+                if state.get("hello") and state.get("spectate_audio_share") and state.get("spectate_audio_listeners", 0) > 0 and len(packet.data) == 640:
+                    game_id = int(state.get("game_id") or 0)
+                    if game_id > 0:
+                        audio_packet = game_id.to_bytes(4, "big") + packet.data
+                        for listener, listener_state in list(CONNECTIONS.items()):
+                            if listener is not ws and not listener.closed and listener_state.get("hello") and listener_state.get("spectate_audio_watch"):
+                                try:
+                                    await listener.send_bytes(audio_packet)
+                                except Exception:
+                                    pass
                 if state.get("hello") and state.get("mic_share") and state.get("mic_listeners", 0) > 0 and len(packet.data) == 640:
                     for listener, target_id in list(STAFF_AUDIO.items()):
                         if target_id == account_id and not listener.closed:
@@ -763,6 +792,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
         state["mic_listeners"] = 0
         await broadcast_spectate_remove(account_id)
         CONNECTIONS.pop(ws, None)
+        await update_spectate_audio_counts()
         await ws.close()
         await broadcast_online()
         if old_room:
@@ -861,7 +891,7 @@ async def staff_state(request: web.Request) -> web.Response:
         display_name = row["display_name"] or saved_names.get(account_id) or "Name not received yet"
         users.append({"id": account_id, "display_name": display_name, "role": row["role"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
                       "ban_until": row["banned_until"], "created_at": row["created_at"], "last_seen": row["last_seen"], "online": bool(live),
-                      "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0, "mic_share": bool(live and live.get("mic_share")), "mic_listeners": int(live.get("mic_listeners", 0)) if live else 0, "spectate_share": bool(live and live.get("spectate_share")), "spectate_watch": bool(live and live.get("spectate_watch")), "spectate_live": bool(live and live.get("spectate_frame") and time.monotonic() - float(live.get("spectate_frame_at", 0.0)) < 2.0)})
+                      "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0, "mic_share": bool(live and live.get("mic_share")), "mic_listeners": int(live.get("mic_listeners", 0)) if live else 0, "spectate_share": bool(live and live.get("spectate_share")), "spectate_watch": bool(live and live.get("spectate_watch")), "spectate_live": bool(live and live.get("spectate_frame") and time.monotonic() - float(live.get("spectate_frame_at", 0.0)) < 2.0), "spectate_audio_share": bool(live and live.get("spectate_audio_share")), "spectate_audio_watch": bool(live and live.get("spectate_audio_watch")), "spectate_audio_listeners": int(live.get("spectate_audio_listeners", 0)) if live else 0})
     return json_response({
         "online": connected_count(), "accounts": int(total_accounts), "build_count": int(total_builds),
         "build": int(db_value("build", "1") or "1"), "owner_claim_available": db_value("owner_claim_used", "0") != "1",

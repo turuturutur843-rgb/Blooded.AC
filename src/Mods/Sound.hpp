@@ -9,6 +9,8 @@ namespace BloodedVR::Sound {
     void MenuClosed();
     void Pressed();
     void InstallHooks();
+    void ReceiveLiveAudio(const std::string& pcm);
+    void ClearLiveAudio();
 }
 
 namespace BloodedVR::SoundBoard {

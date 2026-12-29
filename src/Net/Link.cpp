@@ -162,10 +162,17 @@ namespace BloodedVR::Net {
             return false;
         }
         if (code == kPing) Write(kPong, data);
+        if (code == kBinary) { if (last) binaryMessages.push_back(data); return true; }
         if (code > kText) return true;
         partial += data;
         if (last) messages.push_back(std::exchange(partial, {}));
         return true;
+    }
+
+    std::vector<std::string> Link::ReceiveBinary() {
+        std::vector<std::string> messages;
+        messages.swap(binaryMessages);
+        return messages;
     }
 
     std::vector<std::string> Link::Receive() {
