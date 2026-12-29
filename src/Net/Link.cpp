@@ -14,6 +14,7 @@ namespace BloodedVR::Net {
         constexpr std::size_t kLargest = 8 << 20;
         constexpr const char* kKey = "SGFtYnVyYnVyTWVudUtleQ==";
         constexpr unsigned char kText = 1;
+        constexpr unsigned char kBinary = 2;
         constexpr unsigned char kClose = 8;
         constexpr unsigned char kPing = 9;
         constexpr unsigned char kPong = 10;
@@ -138,6 +139,7 @@ namespace BloodedVR::Net {
     }
 
     void Link::Send(const std::string& text) { Write(kText, text); }
+    void Link::SendBinary(const std::string& data) { Write(kBinary, data); }
 
     void Link::Ping() { Write(kPing, ""); }
 
