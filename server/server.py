@@ -813,7 +813,7 @@ async def staff_remote_action(request: web.Request) -> web.Response:
     name = str(body.get("name") or "")[:128]
     if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step"}:
         return json_response(ok=False, status=400, error="unsupported menu action")
-    if action != "page_press" and not name:
+    if not name:
         return json_response(ok=False, status=400, error="menu item name is required")
     payload = {"t": "staff_remote_action", "action": action, "name": name}
     if action == "mod_toggle":
