@@ -489,8 +489,8 @@ namespace BloodedVR::Online {
                 Runtime::Post([count, error] {
                     if (!error.empty()) Runtime::Notify("Teleport All To Mom Boss", error);
                     else Runtime::Notify("Teleport All To Mom Boss",
-                        "Broadcast sent to " + std::to_string(count) +
-                        (count == 1 ? " connected Blooded.AC client in this room" : " connected Blooded.AC clients in this room"));
+                        "Broadcast reached " + std::to_string(count) +
+                        (count == 1 ? " connected Blooded.AC client in this room (opt-outs are respected)" : " connected Blooded.AC clients in this room (opt-outs are respected)"));
                 });
             }
             else if (kind == "blackhole") {
