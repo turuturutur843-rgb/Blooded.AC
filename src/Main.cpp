@@ -15,7 +15,6 @@
 #include "MenuUsers.hpp"
 #include "MenuState.hpp"
 #include "Mods.hpp"
-#include "MomBoss.hpp"
 #include "CarMode.hpp"
 #include "Concert.hpp"
 #include "EndlessGuns.hpp"
@@ -232,7 +231,6 @@ namespace {
         if (newFrame) {
             TickHandMenu();
             Mods::UpdatePlayers();
-            MomBoss::Tick();
             NameList::Tick();
             Dumper::Tick();
         }

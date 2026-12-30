@@ -2,14 +2,12 @@
 #include "Categories.hpp"
 #include "Core.hpp"
 #include "Game.hpp"
-#include "Mods.hpp"
+#include "Online.hpp"
 #include "Prefabs.hpp"
 
 #include <array>
 #include <initializer_list>
-#include <memory>
 #include <string>
-#include <vector>
 
 namespace BloodedVR::MomBoss {
     using namespace Game;
@@ -294,223 +292,42 @@ namespace BloodedVR::MomBoss {
                     ? "Mom Boss teleported to you" : "Could not move Mom Boss");
         }
 
-        struct TeleportAttempt {
-            std::unique_ptr<Ref<NetPlayer>> player;
-            Vector3 destination;
-            double deadline = 0.0;
-            double verifyAt = 0.0;
-            bool requestedAuthority = false;
-            bool issued = false;
-        };
-
-        std::vector<TeleportAttempt> teleportAttempts;
-        int teleportBatchTotal = 0;
-        int teleportBatchMoved = 0;
-        int teleportBatchDenied = 0;
-        int teleportBatchFailed = 0;
-
-        BNM::Class NetworkObjectType() {
-            static BNM::Class type("Fusion", "NetworkObject");
-            return type;
-        }
-
-        Il2CppObject* NetworkObjectFor(NetPlayer* target) {
-            static BNM::Method<Il2CppObject*> getObject =
-                    BNM::Class("Fusion", "SimulationBehaviour").GetMethod("get_Object", 0);
-            if (!target || !target->Alive() || !getObject.IsValid()) return nullptr;
-            try {
-                return getObject[target]();
-            } catch (...) {
-                return nullptr;
-            }
-        }
-
-        bool HasStateAuthority(Il2CppObject* object) {
-            static BNM::Method<bool> method = NetworkObjectType().GetMethod("get_HasStateAuthority", 0);
-            if (!object || !method.IsValid()) return false;
-            try {
-                return method[object]();
-            } catch (...) {
-                return false;
-            }
-        }
-
-        bool CanRequestStateAuthority(Il2CppObject* object) {
-            static BNM::Field<int> flags = NetworkObjectType().GetField("Flags");
-            if (!object || !flags.IsValid()) return false;
-            try {
-                constexpr int kAllowStateAuthorityOverride = 1 << 19;
-                return (flags[static_cast<void*>(object)].Get() & kAllowStateAuthorityOverride) != 0;
-            } catch (...) {
-                return false;
-            }
-        }
-
-        bool RequestStateAuthority(Il2CppObject* object) {
-            static BNM::Method<bool> method = NetworkObjectType().GetMethod("RequestStateAuthority", 0);
-            if (!object || !method.IsValid()) return false;
-            try {
-                return method[object]();
-            } catch (...) {
-                return false;
-            }
-        }
-
-        void ReleaseRequestedAuthority(Il2CppObject* object) {
-            static BNM::Method<bool> method = NetworkObjectType().GetMethod("ReleaseStateAuthority", 0);
-            if (!object || !method.IsValid()) return;
-            try {
-                method[object]();
-            } catch (...) {}
-        }
-
-        bool SendPlayerTeleport(NetPlayer* target, Vector3 destination) {
-            static BNM::Method<void> method = NetPlayer::Type().GetMethod("RPC_Teleport", {"position"});
-            if (!target || !target->Alive() || !method.IsValid()) return false;
-            try {
-                method[target](destination);
-                return true;
-            } catch (...) {
-                return false;
-            }
-        }
-
-        bool PlayerAtPosition(NetPlayer* target, Vector3 destination) {
-            if (!target || !target->Alive()) return false;
-            for (const char* part : {"body", "avatarRoot", "head"}) {
-                ::Transform* transform = target->Part(part);
-                if (transform && transform->Alive() &&
-                    Vector3::Distance(transform->GetPosition(), destination) <= 4.0f) return true;
-            }
-            return false;
-        }
-
         void TeleportAllToMomBoss() {
-            if (!teleportAttempts.empty()) {
-                Runtime::Notify("Teleport All To Mom Boss", "A previous teleport batch is still being checked");
-                return;
-            }
-
             ::Component* boss = Controller();
             if (!boss) {
                 Runtime::Notify("Teleport All To Mom Boss", "Mom Boss not found - spawn her first");
                 return;
             }
+
             ::Transform* transform = boss->GetTransform();
             if (!transform || !transform->Alive()) {
                 Runtime::Notify("Teleport All To Mom Boss", "Mom Boss transform not found");
                 return;
             }
 
-            static BNM::Method<Il2CppObject*> getObject =
-                    BNM::Class("Fusion", "SimulationBehaviour").GetMethod("get_Object", 0);
-            static BNM::Method<void> teleport = NetPlayer::Type().GetMethod("RPC_Teleport", {"position"});
-            static BNM::Method<bool> requestAuthority = NetworkObjectType().GetMethod("RequestStateAuthority", 0);
-            if (!getObject.IsValid() || !teleport.IsValid() || !requestAuthority.IsValid()) {
-                Runtime::Notify("Teleport All To Mom Boss", "Fusion authority or player teleport API is unavailable");
+            if (!Online::Connected()) {
+                Runtime::Notify("Teleport All To Mom Boss", "Connect to the Online server first");
                 return;
             }
 
             const Vector3 destination = transform->GetPosition();
-            const double now = Runtime::Now();
-            teleportBatchTotal = 0;
-            teleportBatchMoved = 0;
-            teleportBatchDenied = 0;
-            teleportBatchFailed = 0;
-
-            for (NetPlayer* other : Mods::OtherPlayers()) {
-                if (!other || !other->Alive() || other->IsMine()) continue;
-                ++teleportBatchTotal;
-
-                Il2CppObject* networkObject = NetworkObjectFor(other);
-                if (!networkObject) {
-                    ++teleportBatchFailed;
-                    continue;
-                }
-
-                bool requested = false;
-                if (!HasStateAuthority(networkObject)) {
-                    if (!CanRequestStateAuthority(networkObject) || !RequestStateAuthority(networkObject)) {
-                        ++teleportBatchDenied;
-                        continue;
-                    }
-                    requested = true;
-                }
-
-                auto handle = std::make_unique<Ref<NetPlayer>>();
-                handle->Set(other);
-                teleportAttempts.push_back({std::move(handle), destination, now + 5.0, 0.0, requested, false});
-            }
-
-            if (teleportAttempts.empty()) {
-                if (teleportBatchTotal == 0) {
-                    Runtime::Notify("Teleport All To Mom Boss", "No other players found");
-                } else {
-                    Runtime::Notify("Teleport All To Mom Boss",
-                        "0 teleported: state authority was denied for all " +
-                        std::to_string(teleportBatchDenied) + " player objects");
-                }
+            if (!Online::RequestRoomTeleport(destination.x, destination.y, destination.z)) {
+                Runtime::Notify("Teleport All To Mom Boss", "Teleport broadcast is cooling down or your room is unavailable");
                 return;
             }
 
-            Runtime::Notify("Teleport All To Mom Boss",
-                "Checking network authority for " + std::to_string(teleportAttempts.size()) + " players");
+            Runtime::Notify("Teleport All To Mom Boss", "Room broadcast queued - eligible clients will teleport themselves");
         }
     }
 
-    void Tick() {
-        if (teleportAttempts.empty()) return;
+    bool ApplyRoomTeleport(float x, float y, float z, const std::string& sender) {
+        const Vector3 destination(x, y, z);
+        if (!player || !player->Alive() || !NetPlayer::Local()) return false;
 
-        const double now = Runtime::Now();
-        for (auto it = teleportAttempts.begin(); it != teleportAttempts.end();) {
-            NetPlayer* target = it->player ? it->player->Get() : nullptr;
-            if (!target || !target->Alive()) {
-                ++teleportBatchFailed;
-                it = teleportAttempts.erase(it);
-                continue;
-            }
-
-            Il2CppObject* networkObject = NetworkObjectFor(target);
-            if (!networkObject) {
-                ++teleportBatchFailed;
-                it = teleportAttempts.erase(it);
-                continue;
-            }
-
-            if (!it->issued) {
-                if (HasStateAuthority(networkObject)) {
-                    if (SendPlayerTeleport(target, it->destination)) {
-                        it->issued = true;
-                        it->verifyAt = now + 1.5;
-                    } else {
-                        ++teleportBatchFailed;
-                        if (it->requestedAuthority) ReleaseRequestedAuthority(networkObject);
-                        it = teleportAttempts.erase(it);
-                        continue;
-                    }
-                } else if (now >= it->deadline) {
-                    ++teleportBatchDenied;
-                    it = teleportAttempts.erase(it);
-                    continue;
-                }
-            } else if (now >= it->verifyAt) {
-                if (PlayerAtPosition(target, it->destination)) ++teleportBatchMoved;
-                else ++teleportBatchFailed;
-                if (it->requestedAuthority) ReleaseRequestedAuthority(networkObject);
-                it = teleportAttempts.erase(it);
-                continue;
-            }
-
-            ++it;
-        }
-
-        if (teleportAttempts.empty()) {
-            std::string status = std::to_string(teleportBatchMoved) + "/" +
-                    std::to_string(teleportBatchTotal) + " players verified at Mom Boss";
-            if (teleportBatchDenied) status += "; " + std::to_string(teleportBatchDenied) + " authority requests denied/timed out";
-            if (teleportBatchFailed) status += "; " + std::to_string(teleportBatchFailed) + " did not move to the target";
-            Runtime::Notify("Teleport All To Mom Boss", status);
-        }
+        player->Teleport(destination);
+        Runtime::Notify("Room Teleport",
+            sender.empty() ? "Teleported to Mom Boss" : "Teleported to Mom Boss at the request of " + sender);
+        return true;
     }
 
     void Register() {
@@ -550,13 +367,7 @@ namespace BloodedVR::MomBoss {
                 .supported = [] { return HasBossMethod({"SetDeathGameState", "SetFatalHitGameState"}); };
         AddButton(category, "Mom Boss to Me", "Teleports Mom Boss to your current position", BossToMe)
                 .supported = [] { return ControllerType().IsValid() && NetPlayer::Type().IsValid(); };
-        AddButton(category, "Teleport All To Mom Boss", "Requests Fusion state authority, then teleports and verifies each player at Mom Boss", TeleportAllToMomBoss)
-                .supported = [] {
-                    return ControllerType().IsValid() &&
-                           NetPlayer::Type().GetMethod("RPC_Teleport", {"position"}).IsValid() &&
-                           BNM::Class("Fusion", "SimulationBehaviour").GetMethod("get_Object", 0).IsValid() &&
-                           NetworkObjectType().GetMethod("get_HasStateAuthority", 0).IsValid() &&
-                           NetworkObjectType().GetMethod("RequestStateAuthority", 0).IsValid();
-                };
+        AddButton(category, "Teleport All To Mom Boss", "Asks every connected Blooded.AC client in this room to teleport its own player to Mom Boss", TeleportAllToMomBoss)
+                .supported = [] { return ControllerType().IsValid(); };
     }
 }
