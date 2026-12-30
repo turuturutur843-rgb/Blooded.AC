@@ -6,10 +6,16 @@
 #include <filesystem>
 #include <functional>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace BloodedVR::Net {
+    struct Refused : std::runtime_error {
+        explicit Refused(const std::string& line);
+        int code = 0;
+    };
+
     struct Expected {
         std::size_t size = 0;
         std::string sha256;
@@ -18,6 +24,7 @@ namespace BloodedVR::Net {
     void Download(const Address& address, const std::string& path, const std::filesystem::path& file,
                   const Expected& expected, const std::function<bool(std::size_t done)>& progress);
     std::string Get(const Address& address, const std::string& path);
+    void Save(const Address& address, const std::string& path, const std::filesystem::path& file, std::size_t most);
     std::string Post(const Address& address, const std::string& path, const std::string& body);
     std::string Post(const Address& address, const std::string& path, const std::string& body, const std::string& headers);
 
