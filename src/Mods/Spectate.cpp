@@ -347,7 +347,7 @@ namespace BloodedVR::Spectate {
             ::Transform* head = local ? local->Part("headFollower") : nullptr;
             if (!head || !head->Alive()) { cameraAttempted = false; cameraRetryAt = Runtime::Now() + 1.0; return; }
             const Vector3 position = head->GetPosition() + head->GetForward() * 0.3f;
-            auto* item = reinterpret_cast<::Component*>(Game::SpawnItem("item_disposable_camera", position, head->GetRotation()));
+            auto* item = reinterpret_cast<::Component*>(Game::SpawnItem("item_flashlight", position, head->GetRotation()));
             if (!item || !item->Alive()) { cameraAttempted = false; cameraRetryAt = Runtime::Now() + 1.0; return; }
             camera.Set(item);
             SecureCamera(item);
@@ -792,13 +792,13 @@ namespace BloodedVR::Spectate {
         NetPlayer* local = NetPlayer::Local();
         ::Transform* head = local ? local->Part("headFollower") : nullptr;
         if (!head || !head->Alive()) { Runtime::Notify("Spectate", "Join a room before spawning an item"); return; }
-        const bool cameraItem = item == "item_disposable_camera";
-        if (cameraItem && !Online::SpectateSharing()) { Runtime::Notify("Spectate", "Enable 3D sharing before spawning the Spectate camera"); return; }
-        if (cameraItem) ClearCamera();
+        const bool flashlightItem = item == "item_flashlight";
+        if (flashlightItem && !Online::SpectateSharing()) { Runtime::Notify("Spectate", "Enable 3D sharing before spawning the Spectate flashlight"); return; }
+        if (flashlightItem) ClearCamera();
         const Vector3 position = head->GetPosition() + head->GetForward() * 1.2f;
         auto* spawned = reinterpret_cast<::Component*>(Game::SpawnItem(item, position, head->GetRotation()));
         if (!spawned || !spawned->Alive()) { Runtime::Notify("Spectate", "Could not spawn " + item); return; }
-        if (cameraItem) { camera.Set(spawned); cameraAttempted = true; SecureCamera(spawned); }
+        if (flashlightItem) { camera.Set(spawned); cameraAttempted = true; SecureCamera(spawned); }
     }
 
     void Tick() {
