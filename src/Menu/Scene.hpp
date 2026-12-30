@@ -47,6 +47,7 @@ namespace BloodedVR::Scene {
         Vector3 Place(Vector3 position) const { return Turn(turn, position) * size; }
     };
 
+    bool Linear();
     Pose HandPose(bool left);
     Pose BodyPose();
     void Vibrate(bool left, float strength, float seconds);

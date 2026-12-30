@@ -42,7 +42,7 @@ namespace BloodedVR::Scene {
             return array;
         }
 
-        bool Linear() {
+        bool ColourSpaceLinear() {
             static const bool linear = [] {
                 const auto get = reinterpret_cast<int (*)()>(BNM::GetExternMethod("UnityEngine.QualitySettings::get_activeColorSpace"));
                 return !get || get() == 1;
@@ -51,7 +51,7 @@ namespace BloodedVR::Scene {
         }
 
         Color Vertex(float r, float g, float b, float a) {
-            return Linear() ? Color(Pack::ToLinear(r), Pack::ToLinear(g), Pack::ToLinear(b), a) : Color(r, g, b, a);
+            return ColourSpaceLinear() ? Color(Pack::ToLinear(r), Pack::ToLinear(g), Pack::ToLinear(b), a) : Color(r, g, b, a);
         }
 
         ::GameObject* CreateObject(const std::string& name) {
@@ -304,6 +304,8 @@ namespace BloodedVR::Scene {
             pin.Set(nullptr);
         }
     }
+
+    bool Linear() { return ColourSpaceLinear(); }
 
     Pose HandPose(bool left) {
         Pose pose = Read(HandTransform(left));

@@ -135,6 +135,7 @@ TICKETS: dict[str, tuple[str, float]] = {}
 CONNECTIONS: dict[web.WebSocketResponse, dict] = {}
 REMOTE_REQUESTS: dict[str, tuple[web.WebSocketResponse, web.WebSocketResponse, float]] = {}
 REMOTE_SESSIONS: dict[str, tuple[web.WebSocketResponse, web.WebSocketResponse]] = {}
+ACTIVE_SHOWS: dict[str, dict] = {}
 STAFF_REMOTE_STATE: dict[str, dict] = {}
 STAFF_AUDIO: dict[web.WebSocketResponse, str] = {}
 LOGIN_ATTEMPTS: dict[str, list[float]] = {}
@@ -341,6 +342,30 @@ async def send_room(room: str) -> None:
             await ws.send_str(text)
         except Exception:
             pass
+
+
+async def send_show(room: str, target: web.WebSocketResponse | None = None) -> None:
+    if not room:
+        return
+    show = ACTIVE_SHOWS.get(room)
+    message = {"t": "show", "room": room}
+    if show:
+        message.update({
+            "show": show["show"],
+            "id": show["id"],
+            "by": show["by"],
+            "at": max(0, int((time.monotonic() - show["started"]) * 1000)),
+            "x": show["x"],
+            "y": show["y"],
+            "z": show["z"],
+            "yaw": show["yaw"],
+        })
+    if target is not None:
+        await send_ws(target, message)
+        return
+    for ws, state in list(CONNECTIONS.items()):
+        if not ws.closed and state.get("hello") and state.get("room") == room:
+            await send_ws(ws, message)
 
 
 async def send_blackhole(room: str, state: dict, active: bool | None = None) -> None:
@@ -559,6 +584,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     if state["room"]:
                         await send_room(state["room"])
                         await send_blackholes(state["room"])
+                        await send_show(state["room"], ws)
                     continue
                 if not state["hello"]:
                     await ws.close(code=1008, message=b"hello required")
@@ -679,10 +705,55 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         if state.get("blackhole"):
                             state["blackhole"] = None
                             await send_blackhole(old_room, state, False)
+                        old_show = ACTIVE_SHOWS.get(old_room)
+                        if old_show and old_show.get("owner_account") == account_id:
+                            ACTIVE_SHOWS.pop(old_room, None)
+                            await send_show(old_room)
                         await send_room(old_room)
                     if state["room"]:
                         await send_room(state["room"])
                         await send_blackholes(state["room"])
+                        await send_show(state["room"])
+                elif kind == "show_play":
+                    room = state.get("room", "")
+                    game_id = int(state.get("game_id") or 0)
+                    if int(state.get("role") or 0) != ROLE_OWNER or not room or game_id <= 0:
+                        await result(ws, int(message.get("seq") or 0), error="Only the owner can start this event")
+                        continue
+                    show_name = str(message.get("show") or "")[:32]
+                    if show_name != "titanic":
+                        await result(ws, int(message.get("seq") or 0), error="Unknown event")
+                        continue
+                    try:
+                        x, y, z, yaw = [float(message.get(key)) for key in ("x", "y", "z", "yaw")]
+                    except (TypeError, ValueError, OverflowError):
+                        await result(ws, int(message.get("seq") or 0), error="The event position is invalid")
+                        continue
+                    if not all(math.isfinite(value) for value in (x, y, z, yaw)) or any(abs(value) > 100000 for value in (x, y, z)):
+                        await result(ws, int(message.get("seq") or 0), error="The event position is invalid")
+                        continue
+                    ACTIVE_SHOWS[room] = {
+                        "show": show_name,
+                        "id": secrets.randbelow(0x7FFFFFFE) + 1,
+                        "by": game_id,
+                        "owner_account": account_id,
+                        "started": time.monotonic(),
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "yaw": yaw,
+                    }
+                    await result(ws, int(message.get("seq") or 0), data={"started": True})
+                    await send_show(room)
+                elif kind == "show_stop":
+                    room = state.get("room", "")
+                    show = ACTIVE_SHOWS.get(room)
+                    if show and show.get("owner_account") != account_id and int(state.get("role") or 0) != ROLE_OWNER:
+                        await result(ws, int(message.get("seq") or 0), error="Only the event owner can stop this event")
+                        continue
+                    ACTIVE_SHOWS.pop(room, None)
+                    await result(ws, int(message.get("seq") or 0), data={"stopped": True})
+                    await send_show(room)
                 elif kind == "blackhole":
                     room = state.get("room", "")
                     if not room or int(state.get("game_id") or 0) <= 0:
@@ -730,10 +801,15 @@ async def websocket(request: web.Request) -> web.StreamResponse:
         state["mic_share"] = False
         state["mic_listeners"] = 0
         CONNECTIONS.pop(ws, None)
+        active = ACTIVE_SHOWS.get(old_room)
+        if active and active.get("owner_account") == account_id:
+            ACTIVE_SHOWS.pop(old_room, None)
         await ws.close()
         await broadcast_online()
         if old_room:
             await send_room(old_room)
+            if active and active.get("owner_account") == account_id:
+                await send_show(old_room)
     return ws
 
 
