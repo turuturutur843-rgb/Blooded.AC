@@ -38,6 +38,7 @@ namespace BloodedVR::Online {
         #define BLOODED_SERVER_SECURE 1
         #endif
         constexpr Net::Address kServer{BLOODED_SERVER_HOST, BLOODED_SERVER_PORT, BLOODED_SERVER_SECURE != 0};
+        constexpr Net::Address kEventServer{"astro-online.astro-online.workers.dev", 443, true};
         constexpr const char* kVersion = "1.0.0";
         constexpr double kFirstWait = 5.0;
         constexpr double kLongestWait = 300.0;
@@ -76,6 +77,7 @@ namespace BloodedVR::Online {
         std::string displayName;
         std::string announcedDisplayName;
         Place wanted;
+        std::optional<Show> live;
         std::map<std::uint32_t, int> members;
         std::map<std::uint32_t, RoleInfo> memberRoleInfos;
         std::map<std::uint32_t, BlackHoleState> blackholes;
@@ -103,6 +105,10 @@ namespace BloodedVR::Online {
 
         std::int64_t Number(const json& from, const char* key) {
             return from.is_object() && from.contains(key) && from[key].is_number_integer() ? from[key].get<std::int64_t>() : 0;
+        }
+
+        float Real(const json& from, const char* key) {
+            return from.is_object() && from.contains(key) && from[key].is_number() ? from[key].get<float>() : 0.0f;
         }
 
         json Part(const json& from, const char* key) { return from.is_object() && from.contains(key) ? from[key] : json(); }
@@ -217,6 +223,19 @@ namespace BloodedVR::Online {
             Runtime::Notify("Online", std::to_string(online) + (online == 1 ? " menu user online" : " menu users online") + (mine == kOwner ? ", you are the owner" : ""));
         }
 
+        void TakeShow(const json& message) {
+            std::optional<Show> next;
+            if (const std::string name = Text(message, "show"); !name.empty()) {
+                next = Show{name, static_cast<int>(Number(message, "id")), static_cast<std::uint32_t>(Number(message, "by")), false,
+                            Runtime::Now() - static_cast<double>(Number(message, "at")) / 1000.0,
+                            Real(message, "x"), Real(message, "y"), Real(message, "z"), Real(message, "yaw")};
+            }
+            std::scoped_lock guard(lock);
+            if (Text(message, "room") != wanted.room) return;
+            if (live && next && live->id == next->id) next->start = std::min(next->start, live->start);
+            live = std::move(next);
+        }
+
         void ShowRoom(const json& message) {
             const std::string room = Text(message, "room");
             std::uint32_t mine = 0;
@@ -305,6 +324,7 @@ namespace BloodedVR::Online {
             const std::string kind = Text(message, "t");
             if (kind == "welcome") Welcome(message, claimed);
             else if (kind == "room") ShowRoom(message);
+            else if (kind == "show") TakeShow(message);
             else if (kind == "remote_request") {
                 RemoteRequest request;
                 request.id = static_cast<std::uint32_t>(Number(message, "from"));
@@ -697,6 +717,7 @@ namespace BloodedVR::Online {
         }
         const Place next = id == 0 || room.empty() ? Place{} : Place{room, id};
         if (!(wanted == next)) blackholes.clear();
+        if (wanted.room != next.room) live.reset();
         wanted = next;
     }
 
@@ -874,5 +895,31 @@ namespace BloodedVR::Online {
 
     void DeleteBuild(const std::string& code) {
         Ask({{"t", "build_delete"}, {"code", code}}, [](const json&) {});
+    }
+
+    std::optional<Show> CurrentShow() {
+        std::scoped_lock guard(lock);
+        std::optional<Show> show = live;
+        if (show) show->mine = show->by == wanted.id;
+        return show;
+    }
+
+    void PlayShow(const std::string& name, float x, float y, float z, float yaw, Told done) {
+        Ask({{"t", "show_play"}, {"show", name}, {"x", x}, {"y", y}, {"z", z}, {"yaw", yaw}},
+            [done = std::move(done)](const json& answer) { done(Worked(answer), Worked(answer) ? "" : Problem(answer)); });
+    }
+
+    void StopShow(Told done) {
+        Ask({{"t", "show_stop"}},
+            [done = std::move(done)](const json& answer) { done(Worked(answer), Worked(answer) ? "" : Problem(answer)); });
+    }
+
+    std::string EventText(const std::string& show, const std::string& file) {
+        return Net::Get(kEventServer, "/ac/api/event/" + show + "/" + file);
+    }
+
+    void EventFile(const std::string& show, const std::string& file, const std::filesystem::path& target,
+                   const Net::Expected& expected, const std::function<bool(std::size_t)>& progress) {
+        Net::Download(kEventServer, "/ac/api/event/" + show + "/" + file, target, expected, progress);
     }
 }
