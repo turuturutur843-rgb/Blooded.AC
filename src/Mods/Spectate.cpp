@@ -384,7 +384,7 @@ namespace BloodedVR::Spectate {
                 for (std::size_t b = 0; b < bones->GetSize() && result.size() < kMaxBones; ++b) {
                     ::Transform* bone = bones->GetData()[b];
                     const std::string path = PathFromRoot(bone, sourceRoot);
-                    if (path.empty() || !paths.insert(path).second) continue;
+                    if (path.empty() || path.size() > 240 || !paths.insert(path).second) continue;
                     result.push_back(bone);
                 }
             }
@@ -564,11 +564,14 @@ namespace BloodedVR::Spectate {
         void SendLocalFrame() {
             NetPlayer* local = NetPlayer::Local();
             if (!local) return;
+            ::Transform* root = local->GetTransform();
+            if (!root || !root->Alive()) return;
             ::Transform* head = local->Part("headFollower");
             ::Transform* left = local->Part("leftHandFollower");
             ::Transform* right = local->Part("rightHandFollower");
-            ::Transform* root = local->GetTransform();
-            if (!head || !left || !right || !root) return;
+            if (!head || !head->Alive()) head = root;
+            if (!left || !left->Alive()) left = head;
+            if (!right || !right->Alive()) right = head;
 
             json parts = json::array({Vector(root->GetPosition()), Vector(head->GetPosition()), Vector(left->GetPosition()), Vector(right->GetPosition())});
             json rotations = json::array({Rotation(root->GetRotation()), Rotation(head->GetRotation()), Rotation(left->GetRotation()), Rotation(right->GetRotation())});
@@ -605,7 +608,33 @@ namespace BloodedVR::Spectate {
             };
             if (captureEnvironment && !cachedEnvironment.empty()) frame["environment"] = cachedEnvironment;
             json packet = {{"t", "spectate_frame"}, {"id", local->PlayerID()}, {"name", local->DisplayName()}, {"frame", std::move(frame)}};
-            Online::SendSpectateFrame(packet.dump(-1, ' ', false, json::error_handler_t::replace));
+            std::string payload = packet.dump(-1, ' ', false, json::error_handler_t::replace);
+            json& data = packet["frame"];
+            auto shrinkArray = [&](const char* key) {
+                while (payload.size() > 22000 && data.contains(key) && data[key].is_array() && !data[key].empty()) {
+                    data[key].erase(data[key].size() - 1);
+                    payload = packet.dump(-1, ' ', false, json::error_handler_t::replace);
+                }
+            };
+            shrinkArray("environment");
+            shrinkArray("bones");
+            while (payload.size() > 22000 && data.contains("items") && data["items"].is_array() && !data["items"].empty()) {
+                data["items"].erase(data["items"].size() - 1);
+                for (const char* key : {"item_ids", "item_rotations"}) {
+                    if (data.contains(key) && data[key].is_array() && !data[key].empty())
+                        data[key].erase(data[key].size() - 1);
+                }
+                payload = packet.dump(-1, ' ', false, json::error_handler_t::replace);
+            }
+            if (payload.size() > 24000) {
+                data.erase("environment");
+                data.erase("bones");
+                data.erase("items");
+                data.erase("item_ids");
+                data.erase("item_rotations");
+                payload = packet.dump(-1, ' ', false, json::error_handler_t::replace);
+            }
+            Online::SendSpectateFrame(payload);
         }
 
         void RemoveItemVisual(Ghost& ghost, std::size_t index) {
