@@ -50,18 +50,17 @@ namespace BloodedVR {
             for (const auto& file : old) std::filesystem::remove(file, ignored);
         }
 
-        const nlohmann::json* SoundBody(const nlohmann::json& info) {
-            if (!info.is_object()) return nullptr;
-            if (info.contains("data") && info["data"].is_object()) return &info["data"];
-            return &info;
-        }
-
-        bool SoundInfo(const nlohmann::json& info, std::string& name, Net::Expected& expected) {
-            const nlohmann::json* body = SoundBody(info);
-            if (!body) return false;
+        bool SoundInfo(const nlohmann::json& info, bool flat, std::string& name, Net::Expected& expected) {
+            if (!info.is_object()) return false;
+            const nlohmann::json* body = &info;
+            if (body->contains("data") && (*body)["data"].is_object()) body = &(*body)["data"];
             const nlohmann::json* sound = body;
-            if (body->contains("sound") && (*body)["sound"].is_object()) sound = &(*body)["sound"];
-            if (!sound->contains("file") || !sound->contains("size") || !sound->contains("sha256")) return false;
+            if (body->contains("sound") && (*body)["sound"].is_object()) {
+                sound = &(*body)["sound"];
+            } else if (!flat) {
+                return false;
+            }
+            if (!sound->is_object() || !sound->contains("file") || !sound->contains("size") || !sound->contains("sha256")) return false;
             name = FileName(*sound, "file");
             expected = {sound->at("size").get<std::size_t>(), sound->at("sha256").get<std::string>()};
             return true;
@@ -86,10 +85,10 @@ namespace BloodedVR {
         if (expected.size > kLargest) throw std::runtime_error("The event is too big");
         std::string soundName;
         Net::Expected soundExpected;
-        bool sound = SoundInfo(info, soundName, soundExpected);
+        bool sound = SoundInfo(info, false, soundName, soundExpected);
         if (!sound) {
             try {
-                sound = SoundInfo(nlohmann::json::parse(Online::EventText(show, "sound.json")), soundName, soundExpected);
+                sound = SoundInfo(nlohmann::json::parse(Online::EventText(show, "sound.json")), true, soundName, soundExpected);
             } catch (...) {
             }
         }
