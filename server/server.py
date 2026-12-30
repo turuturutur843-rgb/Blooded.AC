@@ -705,6 +705,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         if state.get("blackhole"):
                             state["blackhole"] = None
                             await send_blackhole(old_room, state, False)
+                        old_show = ACTIVE_SHOWS.get(old_room)
+                        if old_show and old_show.get("owner_account") == account_id:
+                            ACTIVE_SHOWS.pop(old_room, None)
+                            await send_show(old_room)
                         await send_room(old_room)
                     if state["room"]:
                         await send_room(state["room"])
