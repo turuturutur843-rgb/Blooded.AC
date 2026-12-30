@@ -801,6 +801,21 @@ function readRoleIcon(file){
   reader.readAsDataURL(file);
  });
 }
+async function rasterizeRoleIcon(file){
+ const source=await readRoleIcon(file);
+ const image=new Image();
+ image.src=source;
+ await image.decode();
+ const width=image.naturalWidth||128,height=image.naturalHeight||128;
+ const scale=Math.min(128/width,128/height,1);
+ const canvas=document.createElement('canvas');
+ canvas.width=Math.max(1,Math.round(width*scale));
+ canvas.height=Math.max(1,Math.round(height*scale));
+ const context=canvas.getContext('2d');
+ if(!context)throw new Error('Could not prepare the badge image');
+ context.drawImage(image,0,0,canvas.width,canvas.height);
+ return canvas.toDataURL('image/png');
+}
 $('roleIcon').addEventListener('change',async()=>{
  const file=$('roleIcon').files[0];
  $('roleError').textContent='';
@@ -822,7 +837,7 @@ $('roleForm').addEventListener('submit',async e=>{
  if(file.size>140000){$('roleError').textContent='Choose an image smaller than 140 KB.';return}
  $('roleSubmit').disabled=true;
  try{
-  const icon_data=await readRoleIcon(file);
+  const icon_data=await rasterizeRoleIcon(file);
   await api('/roles',{method:'POST',body:JSON.stringify({name,icon_data})});
   $('roleName').value='';$('roleIcon').value='';$('roleIconPreview').src='';$('roleIconPreview').classList.add('hidden');$('roleFileStatus').textContent='PNG, JPG, WebP or SVG · 140 KB max';
   toast('Custom role created');await refresh();

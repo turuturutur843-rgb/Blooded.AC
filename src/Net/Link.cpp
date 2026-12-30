@@ -73,6 +73,30 @@ namespace BloodedVR::Net {
         }
     }
 
+    std::string Get(const Address& address, const std::string& path) {
+        Socket socket(address);
+        socket.Write(Start("GET", address, path) + "Connection: close\r\n\r\n");
+        Answer answer{socket};
+        const std::string head = answer.Until("\r\n\r\n");
+        const std::size_t first = head.find(' ');
+        const int status = first == std::string::npos ? 0 : std::atoi(head.c_str() + first + 1);
+        std::string whole;
+        if (const auto size = Header(head, "content-length")) {
+            whole = answer.Bytes(std::strtoull(size->c_str(), nullptr, 10));
+        } else if (Header(head, "transfer-encoding").value_or("").find("chunked") == std::string::npos) {
+            while (answer.open) answer.More();
+            whole = std::move(answer.data);
+        } else {
+            while (const std::size_t size = std::strtoull(answer.Until("\r\n").c_str(), nullptr, 16)) {
+                whole += answer.Bytes(size);
+                answer.Until("\r\n");
+                if (whole.size() > kLargest) throw std::runtime_error("The server sent too much");
+            }
+        }
+        if (status < 200 || status >= 300) throw std::runtime_error("HTTP " + std::to_string(status) + ": " + whole.substr(0, 240));
+        return whole;
+    }
+
     std::string Post(const Address& address, const std::string& path, const std::string& body) {
         Socket socket(address);
         socket.Write(Start("POST", address, path) + "Content-Type: application/json\r\nConnection: close\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body);

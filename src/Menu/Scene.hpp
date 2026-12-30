@@ -83,6 +83,7 @@ namespace BloodedVR::Scene {
         bool Alive() const;
         void SetLocal(Vector3 position, Quaternion rotation, Vector3 scale);
         void SetActive(bool active);
+        void SetImage(const std::string& bytes);
         void Draw(const Canvas::Mesh& mesh);
 
         struct Body;

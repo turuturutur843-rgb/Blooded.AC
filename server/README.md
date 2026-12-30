@@ -143,7 +143,7 @@ Keep the firewall closed for port `8787` from the public internet; only the reve
 - Review and remove shared Goop builds.
 - Review recent staff/server actions.
 
-Custom role names appear above assigned players in-game for clients running a build that supports custom roles. Built-in Owner and Admin badges take priority. Badge images are shown in the staff role manager.
+Custom role images and names appear above assigned players in-game for clients running a build that supports custom roles. PNG, JPG, WebP and SVG uploads are normalized to a small PNG for the game client. Built-in Owner and Admin badges take priority. The staff role manager also previews every badge.
 
 The current game client does not send platform display names to the server, so accounts are shown by their generated account IDs and optional room/player identifiers.
 
