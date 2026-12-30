@@ -64,6 +64,7 @@ namespace BloodedVR::Online {
         bool connected = false;
         int count = 0;
         int role = 0;
+        CustomRole myCustomRole;
         int newest = 0;
         bool banned = false;
         bool permanentBan = false;
@@ -75,6 +76,7 @@ namespace BloodedVR::Online {
         std::string announcedDisplayName;
         Place wanted;
         std::map<std::uint32_t, int> members;
+        std::map<std::uint32_t, CustomRole> memberCustomRoles;
         std::map<std::uint32_t, BlackHoleState> blackholes;
         std::vector<RemoteRequest> remoteRequests;
         bool remoteActive = false;
@@ -161,12 +163,17 @@ namespace BloodedVR::Online {
             static bool greeted = false;
             const int online = static_cast<int>(Number(message, "online"));
             const int mine = static_cast<int>(Number(Part(message, "me"), "role"));
+            const json custom = Part(Part(message, "me"), "custom_role");
+            CustomRole tag;
+            tag.id = static_cast<int>(Number(custom, "id"));
+            tag.name = Text(custom, "name");
             {
                 std::scoped_lock guard(lock);
                 connected = true;
                 status = "Online";
                 count = online;
                 role = mine;
+                myCustomRole = std::move(tag);
                 if (micSharing.load()) outbox.push_back(json({{"t", "mic_share"}, {"enabled", true}}).dump());
             }
             if (claimed && mine == kOwner) {
@@ -183,13 +190,36 @@ namespace BloodedVR::Online {
         }
 
         void ShowRoom(const json& message) {
+            const std::string room = Text(message, "room");
+            std::uint32_t mine = 0;
+            {
+                std::scoped_lock guard(lock);
+                if (room != wanted.room) return;
+                mine = wanted.id;
+            }
             std::map<std::uint32_t, int> next;
+            std::map<std::uint32_t, CustomRole> tags;
+            CustomRole self;
             for (const json& user : Part(message, "users")) {
                 const auto id = static_cast<std::uint32_t>(Number(user, "id"));
                 next[id] = std::max(next[id], static_cast<int>(Number(user, "role")));
+                const json custom = Part(user, "custom_role");
+                CustomRole tag;
+                tag.id = static_cast<int>(Number(custom, "id"));
+                tag.name = Text(custom, "name");
+                if (tag.id > 0 && !tag.name.empty()) {
+                    if (id == mine) self = std::move(tag);
+                    else tags[id] = std::move(tag);
+                } else if (id == mine) {
+                    self = {};
+                }
             }
             std::scoped_lock guard(lock);
-            if (Text(message, "room") == wanted.room) members = std::move(next);
+            if (room == wanted.room) {
+                members = std::move(next);
+                memberCustomRoles = std::move(tags);
+                myCustomRole = std::move(self);
+            }
         }
 
         void Finish(const json& message) {
@@ -435,6 +465,8 @@ namespace BloodedVR::Online {
                 status = reason;
                 count = 0;
                 members.clear();
+                memberCustomRoles.clear();
+                myCustomRole = {};
                 blackholes.clear();
                 remoteRequests.clear();
                 remoteActive = false;
@@ -507,6 +539,8 @@ namespace BloodedVR::Online {
                     if (!(wanted == told)) {
                         told = wanted;
                         members.clear();
+                        memberCustomRoles.clear();
+                        myCustomRole = {};
                         messages.push_front(json({{"t", "room"}, {"room", told.room}, {"id", told.id}}).dump());
                     }
                 }
@@ -693,6 +727,16 @@ namespace BloodedVR::Online {
     std::map<std::uint32_t, int> Room() {
         std::scoped_lock guard(lock);
         return members;
+    }
+
+    std::map<std::uint32_t, CustomRole> RoomCustomRoles() {
+        std::scoped_lock guard(lock);
+        return memberCustomRoles;
+    }
+
+    CustomRole MyCustomRole() {
+        std::scoped_lock guard(lock);
+        return myCustomRole;
     }
 
     int RoomCount() {
