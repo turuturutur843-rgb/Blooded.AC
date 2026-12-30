@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,8 @@ namespace BloodedVR::Sound {
 }
 
 namespace BloodedVR::SoundBoard {
+    const std::filesystem::path& Folder();
+    std::vector<std::string> Files(const std::filesystem::path& folder);
     std::vector<std::string> Names();
     bool Playing(const std::string& name);
     bool Started(const std::string& name);
@@ -19,6 +22,8 @@ namespace BloodedVR::SoundBoard {
     void Play(const std::string& name, double dance);
     void PlayAt(const std::string& name, double start);
     void Wake();
+    bool Awake();
+    std::vector<float> Read(const std::filesystem::path& file, double seconds);
     double Lead();
     double DanceSpeed();
     int DanceRestarts();
