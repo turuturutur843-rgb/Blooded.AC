@@ -157,6 +157,25 @@ namespace BloodedVR::Scene {
             return texture;
         }
 
+
+        Il2CppObject* CreateImageTexture(const std::string& bytes) {
+            static const BNM::Class textureType = Unity("Texture2D");
+            static const BNM::MethodBase constructor = textureType.GetMethod(".ctor", {"width", "height"});
+            static const BNM::Class byteType("System", "Byte");
+            static const BNM::Method<bool> loadImage = Unity("ImageConversion").GetMethod("LoadImage", 3);
+            static const BNM::MethodBase wrap = Unity("Texture").GetMethod("set_wrapMode", 1);
+            static const BNM::MethodBase filter = Unity("Texture").GetMethod("set_filterMode", 1);
+            Il2CppObject* texture = textureType.CreateNewInstance();
+            if (!Call(constructor, texture, 2, 2)) Missing("image texture constructor");
+            auto* data = byteType.NewArray<std::uint8_t>(bytes.size());
+            if (!data || bytes.empty()) Missing("image data");
+            std::memcpy(data->GetData(), bytes.data(), bytes.size());
+            if (!loadImage.IsValid() || !loadImage[nullptr](texture, data, false)) Missing("image decoder");
+            Call(wrap, texture, kClamp);
+            Call(filter, texture, kTrilinear);
+            return texture;
+        }
+
         BNM_INT_PTR Native(void* object) { return reinterpret_cast<BNM::UnityEngine::Object*>(object)->m_CachedPtr; }
 
         bool SetChannel(Il2CppObject* mesh, int channel, int size, void* values, int count) {
@@ -417,6 +436,7 @@ namespace BloodedVR::Scene {
         Ref<::Transform> transform;
         Pin mesh;
         Pin material;
+        Pin texture;
         Pin positions;
         Pin uvs;
         Pin colours;
@@ -463,6 +483,7 @@ namespace BloodedVR::Scene {
         body->object.Destroy();
         Remove(body->mesh);
         Remove(body->material);
+        Remove(body->texture);
     }
 
     bool Surface::Alive() const {
@@ -488,6 +509,14 @@ namespace BloodedVR::Scene {
         if (body->active == active) return;
         body->active = active;
         body->object.Get()->SetActive(active);
+    }
+
+    void Surface::SetImage(const std::string& bytes) {
+        if (bytes.empty()) return;
+        Il2CppObject* texture = CreateImageTexture(bytes);
+        body->texture.Set(texture);
+        SetTexture(static_cast<::Material*>(body->material.Get()), texture);
+        body->drawn = false;
     }
 
     void Surface::Draw(const Canvas::Mesh& mesh) {
