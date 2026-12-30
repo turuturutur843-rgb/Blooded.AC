@@ -318,11 +318,8 @@ async def broadcast_online() -> None:
 
 async def send_room(room: str) -> None:
     users: dict[int, dict] = {}
-    account_roles = {}
     with connect_db() as db:
-        rows = db.execute("SELECT a.id AS account_id,r.id AS role_id,r.name AS role_name FROM accounts a LEFT JOIN custom_roles r ON r.id=a.custom_role_id").fetchall()
-        account_roles = {row["account_id"]: {"id": int(row["role_id"]), "name": row["role_name"]}
-                         for row in rows if row["role_id"] is not None}
+        role_names = {int(row["id"]): row["name"] for row in db.execute("SELECT id,name FROM roles").fetchall()}
     for ws, state in list(CONNECTIONS.items()):
         if ws.closed or not state.get("account_id") or state.get("room") != room:
             continue
@@ -331,9 +328,9 @@ async def send_room(room: str) -> None:
             continue
         role = int(state.get("role") or 0)
         user = {"id": game_id, "role": role}
-        custom_role = account_roles.get(state.get("account_id"))
-        if custom_role:
-            user["custom_role"] = custom_role
+        role_name = role_names.get(role)
+        if role_name:
+            user["role_info"] = {"id": role, "name": role_name}
         users[game_id] = user
     payload = {"t": "room", "room": room, "users": list(users.values())}
     text = json.dumps(payload, separators=(",", ":"))
@@ -550,10 +547,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     state["display_name"] = display_name
                     state["watch"] = bool(message.get("watch", True))
                     with connect_db() as db:
-                        custom_role = db.execute("SELECT r.id,r.name FROM accounts a JOIN custom_roles r ON r.id=a.custom_role_id WHERE a.id=?", (account_id,)).fetchone()
+                        role_info = db.execute("SELECT id,name FROM roles WHERE id=?", (state["role"],)).fetchone()
                     welcome = {"t": "welcome", "online": connected_count(), "me": {"role": state["role"]}}
-                    if custom_role:
-                        welcome["me"]["custom_role"] = {"id": int(custom_role["id"]), "name": custom_role["name"]}
+                    if role_info:
+                        welcome["me"]["role_info"] = {"id": int(role_info["id"]), "name": role_info["name"]}
                     await ws.send_str(json.dumps(welcome, separators=(",", ":")))
                     await ws.send_str(json.dumps({"t": "ban_status", **current_ban(account_id)}, separators=(",", ":")))
                     build = int(db_value("build", "1") or "1")
