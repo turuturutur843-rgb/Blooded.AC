@@ -184,7 +184,8 @@ namespace BloodedVR {
     }
 
     void Stage::Place(Vector3 next, float yaw) {
-        static const int id = Id("_BloodedVRStage");
+        static const int shown = Id("_SillyStage");
+        static const int legacy = Id("_BloodedVRStage");
         if (placed && next == centre && yaw == turn) return;
         placed = true;
         centre = next;
@@ -192,7 +193,9 @@ namespace BloodedVR {
         ::Transform* place = nodes[0];
         place->SetPosition(centre);
         place->SetRotation(Scene::Euler(0.0f, yaw, 0.0f));
-        SetGlobal(id, {std::sin(yaw * kRadians), std::cos(yaw * kRadians), 0.0f, 0.0f});
+        const Vector4 value{std::sin(yaw * kRadians), std::cos(yaw * kRadians), 0.0f, 0.0f};
+        SetGlobal(shown, value);
+        SetGlobal(legacy, value);
     }
 
     void Stage::Float(int index, std::optional<Vector3> place) {
@@ -212,7 +215,7 @@ namespace BloodedVR {
     }
 
     void Stage::Light(float time, bool visible, float flash) {
-        static const int shown = Id("_SillyShow4");
+        static const int shown = Id("_SillyShow");
         static const int legacy = Id("_BloodedVRShow");
         const Vector4 value{time, visible ? 1.0f : 0.0f, Scene::Linear() ? 1.0f : 0.0f, flash};
         SetGlobal(shown, value);
