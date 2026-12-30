@@ -65,12 +65,6 @@ namespace BloodedVR::MomBoss {
             }
         }
 
-        ::Component* SpawnHandObject() {
-            ::Transform* hand = player ? player->RightHand() : nullptr;
-            if (!hand || !hand->Alive()) return nullptr;
-            return reinterpret_cast<::Component*>(hand);
-        }
-
         Vector3 HandPosition(float distance) {
             ::Transform* hand = player ? player->RightHand() : nullptr;
             if (!hand || !hand->Alive()) return player && player->Head() ? player->Head()->GetPosition() : Vector3();
@@ -310,9 +304,9 @@ namespace BloodedVR::MomBoss {
                 return;
             }
 
-            static BNM::Method<void> teleport = NetPlayer::Type().GetMethod("RPC_Teleport", {"position"});
-            if (!teleport.IsValid()) teleport = NetPlayer::Type().GetMethod("RPC_Teleport", 1);
-            if (!teleport.IsValid()) {
+            BNM::Method<void> teleport = NetPlayer::Type().GetMethod("RPC_Teleport", {"position"});
+            BNM::Method<void> teleportByCount = NetPlayer::Type().GetMethod("RPC_Teleport", 1);
+            if (!teleport.IsValid() && !teleportByCount.IsValid()) {
                 Runtime::Notify("Teleport All To Mom Boss", "Player teleport method is unavailable");
                 return;
             }
@@ -322,7 +316,8 @@ namespace BloodedVR::MomBoss {
             for (NetPlayer* other : Mods::OtherPlayers()) {
                 if (!other || !other->Alive() || other->IsMine()) continue;
                 try {
-                    teleport[other](target);
+                    if (teleport.IsValid()) teleport[other](target);
+                    else teleportByCount[other](target);
                     ++moved;
                 } catch (...) {}
             }
