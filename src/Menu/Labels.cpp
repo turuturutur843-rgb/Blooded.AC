@@ -159,7 +159,7 @@ namespace BloodedVR::Labels {
             ::Transform* head = Game::player->Head();
             const Vector3 eyes = head->GetPosition();
             const Quaternion facing = Scene::Look(head->GetForward());
-            for (auto& [key, image] : imageBoards) image->surface.SetActive(false);
+            for (auto& [key, image] : imageBoards) if (image->Alive()) image->surface.SetActive(false);
             for (const WantedImage& item : wantedImages) {
                 auto found = imageBoards.find(item.key);
                 if (found == imageBoards.end()) {
