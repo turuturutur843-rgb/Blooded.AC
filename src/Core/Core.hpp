@@ -139,6 +139,7 @@ namespace BloodedVR {
         extern Setting& boardVolume;
         extern Setting& boardMic;
         extern Setting& boardHear;
+        extern Setting& buttonSound;
         extern Setting& customColours;
         extern Setting& mainRed;
         extern Setting& mainGreen;

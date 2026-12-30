@@ -500,7 +500,7 @@ namespace BloodedVR::Mods {
             const double now = Runtime::Now();
             if (!input.Pressed(&Buttons::x) || now < nextSound) return;
             nextSound = now + 1.0;
-            PlaySound(143, player->LeftHand()->GetPosition());
+            PlaySound(Options::buttonSound.Int(), player->LeftHand()->GetPosition());
         }
 
         void RainbowMonsters() {

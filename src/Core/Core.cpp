@@ -61,6 +61,8 @@ namespace BloodedVR {
             return names;
         }
 
+        std::vector<std::string> SfxNames() { return Data::sfx; }
+
         std::mutex taskLock;
         std::vector<std::function<void()>> tasks;
         std::mutex toastLock;
@@ -162,6 +164,7 @@ namespace BloodedVR {
         Setting& boardVolume = Decimal("Sound", "board_volume", "Sound Board Volume", 0.7f, 0.05f, 2, 0.05f);
         Setting& boardMic = Toggle("Sound", "board_mic", "Play Through Mic", true);
         Setting& boardHear = Toggle("Sound", "board_hear", "Hear Sounds Yourself", true);
+        Setting& buttonSound = Choice("Sound", "button_sound", "Sound Button Sound", 143, SfxNames());
 
         Setting& notifications = Toggle("Notification", "notifications", "Show Notifications", true);
         Setting& notificationTime = Decimal("Notification", "notification_time", "Notification Time", 3, 1, 10, 0.5f);

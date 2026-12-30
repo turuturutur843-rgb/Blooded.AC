@@ -48,6 +48,8 @@ namespace BloodedVR::Monsters {
         std::string Name(const std::string& controller) {
             constexpr std::string_view suffix = "Controller";
             if (controller == "GiantController") return "GiantThrower";
+            if (controller == "GiantController_GraveyardBoss") return "GraveyardBoss";
+            if (controller == "HeartMobController") return "Heart";
             return controller.ends_with(suffix) ? controller.substr(0, controller.size() - suffix.size()) : controller;
         }
 
