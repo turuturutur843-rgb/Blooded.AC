@@ -38,7 +38,6 @@ namespace BloodedVR::Online {
         #define BLOODED_SERVER_SECURE 1
         #endif
         constexpr Net::Address kServer{BLOODED_SERVER_HOST, BLOODED_SERVER_PORT, BLOODED_SERVER_SECURE != 0};
-        constexpr Net::Address kEventServer{"astro-online.astro-online.workers.dev", 443, true};
         constexpr const char* kVersion = "1.0.0";
         constexpr double kFirstWait = 5.0;
         constexpr double kLongestWait = 300.0;
@@ -229,9 +228,9 @@ namespace BloodedVR::Online {
                 next = Show{name, static_cast<int>(Number(message, "id")), static_cast<std::uint32_t>(Number(message, "by")), false,
                             Runtime::Now() - static_cast<double>(Number(message, "at")) / 1000.0,
                             Real(message, "x"), Real(message, "y"), Real(message, "z"), Real(message, "yaw")};
+                next->mine = message.value("mine", false);
             }
             std::scoped_lock guard(lock);
-            if (Text(message, "room") != wanted.room) return;
             if (live && next && live->id == next->id) next->start = std::min(next->start, live->start);
             live = std::move(next);
         }
@@ -717,7 +716,6 @@ namespace BloodedVR::Online {
         }
         const Place next = id == 0 || room.empty() ? Place{} : Place{room, id};
         if (!(wanted == next)) blackholes.clear();
-        if (wanted.room != next.room) live.reset();
         wanted = next;
     }
 
@@ -899,9 +897,7 @@ namespace BloodedVR::Online {
 
     std::optional<Show> CurrentShow() {
         std::scoped_lock guard(lock);
-        std::optional<Show> show = live;
-        if (show) show->mine = show->by == wanted.id;
-        return show;
+        return live;
     }
 
     void PlayShow(const std::string& name, float x, float y, float z, float yaw, Told done) {
@@ -915,11 +911,11 @@ namespace BloodedVR::Online {
     }
 
     std::string EventText(const std::string& show, const std::string& file) {
-        return Net::Get(kEventServer, "/ac/api/event/" + show + "/" + file);
+        return Net::Get(kServer, "/ac/api/event/" + show + "/" + file);
     }
 
     void EventFile(const std::string& show, const std::string& file, const std::filesystem::path& target,
                    const Net::Expected& expected, const std::function<bool(std::size_t)>& progress) {
-        Net::Download(kEventServer, "/ac/api/event/" + show + "/" + file, target, expected, progress);
+        Net::Download(kServer, "/ac/api/event/" + show + "/" + file, target, expected, progress);
     }
 }

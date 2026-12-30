@@ -352,6 +352,7 @@ td.empty { text-align: center; }
 
         <nav class="strip" aria-label="Staff pages">
             <button class="tab active" data-tab="overview" aria-label="Overview"><svg class="i"><use href="#i-dots"/></svg><em>Overview</em></button>
+            <button class="tab" data-tab="events" aria-label="Global Events"><svg class="i"><use href="#i-globe"/></svg><em>Events</em></button>
             <button class="tab" data-tab="players" aria-label="Players"><svg class="i"><use href="#i-person"/></svg><em>Players</em></button>
             <button class="tab" data-tab="roles" aria-label="Roles"><svg class="i"><use href="#i-person"/></svg><em>Roles</em></button>
             <button class="tab" data-tab="remote" aria-label="Remote Menu"><svg class="i"><use href="#i-person"/></svg><em>Remote Menu</em></button>
@@ -367,6 +368,22 @@ td.empty { text-align: center; }
             <section class="page" data-page="overview">
                 <div class="head"><div><h2>Overview</h2><p>How the server is doing</p></div></div>
                 <div class="grid"><div class="stat"><strong id="online">0</strong><span>Online connections</span></div><div class="stat"><strong id="accounts">0</strong><span>Registered accounts</span></div><div class="stat"><strong id="buildCount">0</strong><span>Shared builds</span></div><div class="stat"><strong id="buildNumber">1</strong><span>Current release build</span></div></div>
+            </section>
+
+            <section class="page hidden" data-page="events">
+                <div class="head"><div><h2>Global Events</h2><p>One shared event state for every connected Blooded.AC client, across all rooms</p></div></div>
+                <div class="layout2">
+                    <div class="card">
+                        <div class="cardhead"><h2>Active event</h2><span class="pill" id="eventStatus">Checking</span></div>
+                        <h3 id="eventTitle" style="margin:0 0 6u;font-size:12u">No active event</h3>
+                        <p id="eventDetail" class="muted" style="margin:0 0 10u">Waiting for the server status.</p>
+                        <div class="actions"><button id="stopEvent" class="danger" type="button" disabled>Stop event for everyone</button><span class="statusline" id="eventAudience">—</span></div>
+                    </div>
+                    <div class="card">
+                        <div class="cardhead"><h2>How it works</h2></div>
+                        <p class="muted" style="margin:0">The Owner starts an event from the in-game menu. Blooded.AC broadcasts it to every connected mod user, not just players in the Owner's room. Players joining later receive the current event automatically. Staff can stop it here for everyone.</p>
+                    </div>
+                </div>
             </section>
 
             <section class="page hidden" data-page="players">
@@ -520,7 +537,22 @@ function renderRoles(){
 }
 function renderBuilds(){const items=state?.builds||[];$('builds').innerHTML=items.length?items.map(b=>`<div class="buildrow"><div><strong>${esc(b.name)}</strong><small>${esc(b.owner_name||'Unknown player')} <span class="code">· ${esc(b.owner_id)}</span></small><small class="code">${esc(b.code)}</small></div><button class="danger" data-action="delete-build" data-code="${esc(b.code)}">Delete</button></div>`).join(''):'<div class="empty">No shared builds yet</div>'}
 function renderAudit(){const items=state?.audit||[];$('audit').innerHTML=items.length?items.map(a=>`<tr><td>${esc(a.created_at)}</td><td>${esc(a.actor_name||a.actor)}${a.actor_name&&a.actor_name!==a.actor?`<small class="code">${esc(a.actor)}</small>`:''}</td><td>${esc(a.action)}</td><td>${esc(a.target_name||a.target)}${a.target_name&&a.target_name!==a.target?`<small class="code">${esc(a.target)}</small>`:''}</td><td>${esc(a.detail)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">No activity yet</td></tr>'}
-async function refresh(){state=await api('/state');$('online').textContent=state.online;$('accounts').textContent=state.accounts;$('buildCount').textContent=state.build_count;$('buildNumber').textContent=state.build;$('buildInput').value=state.build;$('connection').textContent='Live · '+state.online;$('ownerStatus').textContent=state.owner_claim_available?'Available':'Claimed';$('ownerKey').value=state.owner_claim_available?state.owner_claim_key:'Owner key already claimed';$('copyOwner').disabled=!state.owner_claim_available; if(state.owner_claim_available){$('ownerNotice').textContent='First-start setup: save the one-time owner claim key shown on the Server page. It grants the first claiming account Owner role.';$('ownerNotice').classList.remove('hidden')}else{$('ownerNotice').classList.add('hidden')}renderUsers();renderRoles();renderBuilds();renderAudit();fillRemotePlayers();if(remoteAccount)loadRemoteMenu()}
+function renderEvent(){
+  const event=state?.event||{}, active=Boolean(event.active);
+  $('eventStatus').textContent=active?'Running':'Idle';
+  $('eventStatus').className='pill'+(active?' online':'');
+  $('eventTitle').textContent=active?(event.title||event.name||'Active event'):'No active event';
+  $('eventDetail').textContent=active?'Started by '+(event.owner||'Unknown player')+' · Running for '+(event.elapsed_seconds||0)+' seconds':'Start an event from the in-game menu. It will be shown here for every connected client.';
+  $('eventAudience').textContent=(event.online_count??state?.online??0)+' connected clients';
+  $('stopEvent').disabled=!active;
+}
+$('stopEvent').addEventListener('click',async()=>{
+  if(!state?.event?.active||!confirm('Stop the active event for every connected Blooded.AC user?'))return;
+  $('stopEvent').disabled=true;
+  try{await api('/events/stop',{method:'POST',body:'{}'});toast('Global event stopped');await refresh()}
+  catch(error){toast(error.message);$('stopEvent').disabled=false}
+});
+async function refresh(){state=await api('/state');$('online').textContent=state.online;$('accounts').textContent=state.accounts;$('buildCount').textContent=state.build_count;$('buildNumber').textContent=state.build;$('buildInput').value=state.build;$('connection').textContent='Live · '+state.online;$('ownerStatus').textContent=state.owner_claim_available?'Available':'Claimed';$('ownerKey').value=state.owner_claim_available?state.owner_claim_key:'Owner key already claimed';$('copyOwner').disabled=!state.owner_claim_available; if(state.owner_claim_available){$('ownerNotice').textContent='First-start setup: save the one-time owner claim key shown on the Server page. It grants the first claiming account Owner role.';$('ownerNotice').classList.remove('hidden')}else{$('ownerNotice').classList.add('hidden')}renderUsers();renderRoles();renderBuilds();renderAudit();renderEvent();fillRemotePlayers();if(remoteAccount)loadRemoteMenu()}
 function pullPlayers(){
   const q=$('pullSearch').value.trim().toLowerCase();
   const users=(state?.users||[]).filter(u=>u.online&&!u.banned);
@@ -878,7 +910,7 @@ $('roleForm').addEventListener('submit',async e=>{
 });
 
 /* ---------- menu-style page tabs ---------- */
-const TABS = ['overview', 'players', 'roles', 'remote', 'builds', 'activity', 'server'];
+const TABS = ['overview', 'events', 'players', 'roles', 'remote', 'builds', 'activity', 'server'];
 function showTab(name){
   if(!TABS.includes(name)) name='overview';
   for(const tab of document.querySelectorAll('[data-tab]')) tab.classList.toggle('active',tab.dataset.tab===name);

@@ -32,7 +32,6 @@ namespace BloodedVR::Concert {
         constexpr const char* kTag = "Blooded.AC";
         constexpr double kVoiceDelay = 0.2;
         constexpr double kTooLate = 165.0;
-        constexpr double kOwnerGone = 10.0;
         constexpr double kWarmUp = 0.7;
         constexpr float kStride = 8.0f;
         constexpr float kOnIce = 1.4f;
@@ -53,7 +52,6 @@ namespace BloodedVR::Concert {
             std::string song;
             double began = Runtime::Now();
             double frame = began;
-            double ownerSeen = began;
             double warm = 0.0;
             bool told = false;
             bool looked = false;
@@ -158,12 +156,6 @@ namespace BloodedVR::Concert {
             if (!live || live->id == finished || live->name != kShow || !Options::watchEvents.On()) return;
             if (Runtime::Now() - live->start > kTooLate) finished = live->id;
             else Start(*live);
-        }
-
-        void WatchOwner(Running& run) {
-            const double time = Runtime::Now();
-            if (run.show.mine || !Online::Connected() || Online::Room().contains(run.show.by)) run.ownerSeen = time;
-            else if (time - run.ownerSeen > kOwnerGone) End(run, "The owner left, so the concert is over");
         }
 
         void Prepare(Running& run) {
@@ -306,7 +298,6 @@ namespace BloodedVR::Concert {
             Listen();
             if (!now) return;
             Running& run = *now;
-            WatchOwner(run);
             if (Over(run)) return Forget();
             if (!run.ending) Prepare(run);
             if (!run.stage) return;
@@ -369,7 +360,7 @@ namespace BloodedVR::Concert {
     }
 
     void Register() {
-        toggle = &Registry::AddToggle(Category::kRoom, kTitle, "Starts the Titanic concert for every menu user in this room, turn it off to stop it", Watch, Ask, Stop);
+        toggle = &Registry::AddToggle(Category::kRoom, kTitle, "Starts the Titanic concert globally for connected Blooded.AC users in every room", Watch, Ask, Stop);
         toggle->supported = Stage::Supported;
         toggle->shown = [] { return Online::Role() == Online::kOwner; };
         toggle->remembered = false;
