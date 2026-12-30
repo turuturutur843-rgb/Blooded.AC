@@ -1169,6 +1169,12 @@ async def staff_spectate(request: web.Request) -> web.Response:
             packet_sessions, key=lambda value: float(value.get("spectate_frame_received_at", 0.0)), reverse=True
         ) if state.get("spectate_frame_last_reject")
     ), "")
+    remote = STAFF_REMOTE_STATE.get(target_id) if target_id != "__all__" else None
+    remote_state = remote.get("state", {}) if isinstance(remote, dict) else {}
+    remote_online = remote_state.get("online", {}) if isinstance(remote_state, dict) else {}
+    sender = remote_online.get("spectate_sender", {}) if isinstance(remote_online, dict) else {}
+    if not isinstance(sender, dict):
+        sender = {}
     if not matching:
         reason = "offline"
         message = "No connected Blooded.AC game client matches this selection."
@@ -1180,7 +1186,20 @@ async def staff_spectate(request: web.Request) -> web.Response:
         message = "The player is connected, but has not joined an Animal Company lobby."
     elif not packet_sessions:
         reason = "no_packets"
-        message = "The game client is not sending Spectate frame packets. Restart Blooded.AC in the headset; if it persists, the installed plugin needs an update."
+        attempts = int(sender.get("attempts", 0) or 0)
+        queued = int(sender.get("queued", 0) or 0)
+        too_large = int(sender.get("too_large", 0) or 0)
+        disconnected = int(sender.get("disconnected", 0) or 0)
+        if attempts <= 0:
+            message = "No Spectate frames have been attempted by this game client. Install the latest Blooded.AC plugin build and rejoin the lobby."
+        elif too_large:
+            message = f"The game client attempted {attempts} frames, but {too_large} exceeded the size limit. Install the latest plugin build."
+        elif queued > 0:
+            message = f"The game client queued {queued} Spectate frames, but none reached the server. Check the game connection."
+        elif disconnected:
+            message = f"The game client tried to send {attempts} frames while its online connection was disconnected."
+        else:
+            message = "The game client reported Spectate activity, but the server has not received a frame yet. Rejoin the lobby."
     elif not with_frames:
         reason = "rejected_frames"
         message = "The server received Spectate packets but rejected every frame: " + (latest_reject or "unknown validation error")
@@ -1202,6 +1221,7 @@ async def staff_spectate(request: web.Request) -> web.Response:
         "fresh_sessions": len(fresh),
         "rejected_reason": latest_reject,
         "packet_counts": [int(state.get("spectate_frame_packets", 0)) for state in packet_sessions],
+        "sender": sender,
     }
     return json_response({"players": list(players.values()), "diagnostic": diagnostic})
 
