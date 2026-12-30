@@ -1,4 +1,5 @@
 #include "Mods.hpp"
+#include "Online.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
 #include "Data.hpp"
@@ -579,6 +580,11 @@ namespace BloodedVR::Mods {
 
     void Register() {
         using namespace Registry;
+        Mod& acceptRoomTeleports = AddToggle(Category::kOnline, "Accept Room Teleports",
+            "Lets Blooded.AC users in your current room ask you to teleport to Mom Boss",
+            [] {}, [] { Online::SetRoomTeleportsEnabled(true); },
+            [] { Online::SetRoomTeleportsEnabled(false); });
+        acceptRoomTeleports.enabled = true;
         AddToggle(Category::kFlying, "Joystick Fly", "Left stick moves, right stick goes up and down", JoystickFly);
         AddToggle(Category::kFlying, "Velo Fly", "Hold A to accelerate where your right hand points", VeloFly);
         AddToggle(Category::kFlying, "Head Fly", "Hold X to fly where you look", HeadFly, {}, {}, {"Dash", "Sound Button"});
