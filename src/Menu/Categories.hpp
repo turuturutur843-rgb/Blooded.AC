@@ -115,7 +115,7 @@ namespace BloodedVR::Category {
             "Spawn Item", "Item Gun", "Item Launcher", "Picked Item Batch", "Item Rain",
             "Random Item", "Random Item Gun", "Random Item Launcher", "Random Item Batch",
             "Giveaway Bags", "Money Bags",
-            "Resize Held Item", "Color Held Item", "Randomize Held Item", "Reset Held Item", "Duplicate Held Item",
+            "Resize Held Item", "Resize Held Item (Loop)", "Color Held Item", "Color Held Item (Loop)", "Randomize Held Item", "Reset Held Item", "Duplicate Held Item",
             "Stick Item Editor", "Rainbow Held Item",
             "Resize Spawned Items", "Color Spawned Items", "Randomize Spawned Items", "Randomize My Items",
             "Loot Gun", "Gather Loot", "Send Nearby Loot", "Auto Send Loot",
