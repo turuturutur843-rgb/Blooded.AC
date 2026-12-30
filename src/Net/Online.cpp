@@ -96,6 +96,11 @@ namespace BloodedVR::Online {
         std::atomic<bool> spectateWatching{true};
         std::atomic<bool> spectateAudioSharing{true};
         std::atomic<bool> spectateAudioWatching{true};
+        std::atomic<std::uint64_t> spectateFrameAttempts{0};
+        std::atomic<std::uint64_t> spectateFramesQueued{0};
+        std::atomic<std::uint64_t> spectateFramesTooLarge{0};
+        std::atomic<std::uint64_t> spectateFramesDisconnected{0};
+        std::atomic<std::uint64_t> spectateFrameLastBytes{0};
         int spectateAudioListeners = 0;
         std::set<std::uint32_t> spectateAudioSources;
         std::set<std::uint32_t> mutedSpectateAudio;
@@ -236,7 +241,10 @@ namespace BloodedVR::Online {
                     {"mic_access", MicSharing()}, {"mic_listeners", MicListeners()},
                     {"spectate_sharing", SpectateSharing()}, {"spectate_watching", SpectateWatching()},
                     {"spectate_audio_share", SpectateAudioSharing()}, {"spectate_audio_watch", SpectateAudioWatching()},
-                    {"spectate_audio_listeners", SpectateAudioListeners()}, {"role", Role()}}}};
+                    {"spectate_audio_listeners", SpectateAudioListeners()},
+                    {"spectate_sender", {{"attempts", spectateFrameAttempts.load()}, {"queued", spectateFramesQueued.load()},
+                        {"too_large", spectateFramesTooLarge.load()}, {"disconnected", spectateFramesDisconnected.load()},
+                        {"last_bytes", spectateFrameLastBytes.load()}}}, {"role", Role()}}}};
             for (const auto& entry : Registry::Mods()) {
                 const Mod& mod = *entry;
                 state["mods"].push_back({{"name", mod.name}, {"category", mod.category},
@@ -695,9 +703,20 @@ namespace BloodedVR::Online {
     }
 
     void SendSpectateFrame(const std::string& frame) {
-        if (!spectateSharing.load() || frame.empty() || frame.size() > 24000) return;
+        spectateFrameAttempts.fetch_add(1);
+        spectateFrameLastBytes.store(frame.size());
+        if (!spectateSharing.load() || frame.empty()) return;
+        if (frame.size() > 24000) {
+            spectateFramesTooLarge.fetch_add(1);
+            return;
+        }
         std::scoped_lock guard(lock);
-        if (connected) outbox.push_back(frame);
+        if (connected) {
+            outbox.push_back(frame);
+            spectateFramesQueued.fetch_add(1);
+        } else {
+            spectateFramesDisconnected.fetch_add(1);
+        }
     }
 
     std::vector<std::string> SpectateFrames() {
