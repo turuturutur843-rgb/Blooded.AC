@@ -491,6 +491,10 @@ namespace BloodedVR::Scene {
         static_cast<void>(layer);
     }
 
+    Surface::Surface(Holder& parent, bool throughWalls, int layer) : Surface(parent, throughWalls) {
+        static_cast<void>(layer);
+    }
+
     Surface::Surface(Holder& parent, bool throughWalls) : body(std::make_unique<Body>()) {
         try {
             static const BNM::MethodBase setNumber = Unity("Material").GetMethod("SetFloat", {"name", "value"});
