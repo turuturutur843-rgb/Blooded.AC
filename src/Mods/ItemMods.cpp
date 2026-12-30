@@ -935,6 +935,10 @@ namespace BloodedVR::ItemMods {
         AddButton(Category::kEditItems, "Color Held Item", "Gives the item in your hand the color from Item Settings", [] {
             ForHeld("Color Held Item", [](::Component* item) { Apply(item, {PickedPaint(), {}}); });
         }).supported = CanEditHeld;
+        AddToggle(Category::kEditItems, "Color Held Item (Loop)", "While holding an item, right grip increases its current hue by 1 and left grip decreases it by 1", ColorHeldItemLoop,
+                  {}, [] { nextHeldColour = 0.0; }).supported = [] {
+            return CanEditHeld() && HasMethod("GrabbableObject", "get_colorHue", 0) && HasMethod("GrabbableObject", "get_colorSaturation", 0);
+        };
         AddButton(Category::kEditItems, "Resize Held Item", "Gives the item in your hand the size from Item Settings", [] {
             ForHeld("Resize Held Item", [](::Component* item) { Apply(item, {{}, PickedSize()}); });
         }).supported = CanEditHeld;
