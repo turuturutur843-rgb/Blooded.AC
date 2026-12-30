@@ -731,6 +731,8 @@ async function pollSpectateViewer(){
       sharing_disabled:['Sharing Off','Spectate Sharing is disabled for this player.'],
       not_in_room:['Join Lobby','The player must join an Animal Company lobby first.'],
       waiting_for_frames:['No Frames','The player is in a lobby, but their game client has not sent 3D data yet. Update or restart Blooded.AC on that headset.'],
+      no_packets:['No Packets','The game client is not sending Spectate frame packets. Restart Blooded.AC in the headset; if it persists, the installed plugin needs an update.'],
+      rejected_frames:['Bad Frame','The server is receiving Spectate packets but is rejecting the frame data.'],
       stale_frames:['Feed Stalled','The last 3D frame is stale. Check the player’s game connection.']
     };
     if(count){
