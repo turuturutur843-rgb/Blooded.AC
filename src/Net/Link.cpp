@@ -14,7 +14,7 @@
 namespace BloodedVR::Net {
     namespace {
         constexpr double kAnswerWait = 15.0;
-        constexpr std::size_t kLargest = 8 << 20;
+        constexpr std::size_t kLargest = 16 << 20;
         constexpr const char* kKey = "SGFtYnVyYnVyTWVudUtleQ==";
         constexpr unsigned char kText = 1;
         constexpr unsigned char kBinary = 2;
@@ -76,6 +76,9 @@ namespace BloodedVR::Net {
         }
     }
 
+    Refused::Refused(const std::string& line)
+            : std::runtime_error("The server refused: " + line), code(line.size() > 9 ? std::atoi(line.c_str() + 9) : 0) {}
+
     std::string Get(const Address& address, const std::string& path) {
         Socket socket(address);
         socket.Write(Start("GET", address, path) + "Connection: close\r\n\r\n");
@@ -96,8 +99,18 @@ namespace BloodedVR::Net {
                 if (whole.size() > kLargest) throw std::runtime_error("The server sent too much");
             }
         }
-        if (status < 200 || status >= 300) throw std::runtime_error("HTTP " + std::to_string(status) + ": " + whole.substr(0, 240));
+        if (status < 200 || status >= 300) throw Refused(head.substr(0, head.find("\r\n")));
         return whole;
+    }
+
+    void Save(const Address& address, const std::string& path, const std::filesystem::path& file, std::size_t most) {
+        const std::string bytes = Get(address, path);
+        if (bytes.size() > most) throw std::runtime_error("The server sent too much");
+        std::ofstream stream(file, std::ios::binary | std::ios::trunc);
+        if (!stream) throw std::runtime_error("Could not create the downloaded sound file");
+        stream.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        stream.close();
+        if (!stream) throw std::runtime_error("Could not save the downloaded sound file");
     }
 
     std::string Post(const Address& address, const std::string& path, const std::string& body) {
