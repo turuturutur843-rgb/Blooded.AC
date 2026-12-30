@@ -304,24 +304,29 @@ namespace BloodedVR::MomBoss {
                 return;
             }
 
-            BNM::Method<void> teleport = NetPlayer::Type().GetMethod("RPC_Teleport", {"position"});
-            BNM::Method<void> teleportByCount = NetPlayer::Type().GetMethod("RPC_Teleport", 1);
-            if (!teleport.IsValid() && !teleportByCount.IsValid()) {
-                Runtime::Notify("Teleport All To Mom Boss", "Player teleport method is unavailable");
+            static BNM::Method<void> teleport = NetPlayer::Type().GetMethod("Teleport", {"position"});
+            if (!teleport.IsValid()) {
+                Runtime::Notify("Teleport All To Mom Boss", "NetPlayer.Teleport(Vector3) is unavailable");
                 return;
             }
 
             const Vector3 target = transform->GetPosition();
-            int moved = 0;
+            int requested = 0;
+            int failed = 0;
             for (NetPlayer* other : Mods::OtherPlayers()) {
                 if (!other || !other->Alive() || other->IsMine()) continue;
                 try {
-                    if (teleport.IsValid()) teleport[other](target);
-                    else teleportByCount[other](target);
-                    ++moved;
-                } catch (...) {}
+                    teleport[other](target);
+                    ++requested;
+                } catch (...) {
+                    ++failed;
+                }
             }
-            Runtime::Notify("Teleport All To Mom Boss", "Teleported " + std::to_string(moved) + " players");
+
+            std::string status = std::to_string(requested) + " teleport requests sent";
+            if (failed) status += ", " + std::to_string(failed) + " calls failed";
+            if (requested) status += " (movement is not confirmed by the call)";
+            Runtime::Notify("Teleport All To Mom Boss", status);
         }
     }
 
@@ -363,6 +368,6 @@ namespace BloodedVR::MomBoss {
         AddButton(category, "Mom Boss to Me", "Teleports Mom Boss to your current position", BossToMe)
                 .supported = [] { return ControllerType().IsValid() && NetPlayer::Type().IsValid(); };
         AddButton(category, "Teleport All To Mom Boss", "Teleports every other player to the Mom Boss position", TeleportAllToMomBoss)
-                .supported = [] { return ControllerType().IsValid() && NetPlayer::Type().GetMethod("RPC_Teleport", 1).IsValid(); };
+                .supported = [] { return ControllerType().IsValid() && NetPlayer::Type().GetMethod("Teleport", {"position"}).IsValid(); };
     }
 }
