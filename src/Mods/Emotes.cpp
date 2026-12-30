@@ -3,6 +3,7 @@
 #include "Categories.hpp"
 #include "Core.hpp"
 #include "EmoteWheel.hpp"
+#include "EmoteSounds.hpp"
 #include "Game.hpp"
 #include "Pack.hpp"
 #include "Pose.hpp"
@@ -24,6 +25,8 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace BloodedVR::Emotes {
     using namespace Game;
@@ -120,6 +123,15 @@ namespace BloodedVR::Emotes {
             return book;
         }
 
+        std::vector<std::string> Names() {
+            std::vector<std::string> names;
+            for (const Pack::EmotePage& page : Book().pages) {
+                for (const Pack::EmoteEntry& emote : page.emotes) names.push_back(emote.name);
+            }
+            return names;
+        }
+
+
         Quaternion Inverse(const Quaternion& q) { return {-q.x, -q.y, -q.z, q.w}; }
 
         float Heading(const Quaternion& rotation) {
@@ -169,8 +181,7 @@ namespace BloodedVR::Emotes {
         }
 
         std::string FindSound(const std::string& emote) {
-            for (const std::string& file : SoundBoard::Names()) if (Plain(file.substr(0, file.rfind('.'))) == Plain(emote)) return file;
-            return {};
+            return EmoteSounds::Find(emote);
         }
 
         void Follow(float& from, float live, bool hold) {
@@ -670,9 +681,13 @@ namespace BloodedVR::Emotes {
     }
 
     void Register() {
+        static bool collected = false;
+        if (!std::exchange(collected, true)) EmoteSounds::Collect(Names);
+        EmoteSounds::Refresh();
         const auto supported = [] { return XrHook::IsInstalled(); };
         wheelMod = &Registry::AddToggle(Category::kEmotes, "Emote Wheel", "Hold right B, point at an emote and let go", [] {}, WarnAboutButton, Stop);
         wheelMod->supported = supported;
         Registry::AddButton(Category::kEmotes, "Stop Emote", "Ends the emote you are doing", Stop).supported = supported;
+        Registry::AddButton(Category::kEmotes, "Emote Sounds", "Shows how many emotes have matching sounds and where to add your own", [] { EmoteSounds::ShowFolder(Names); });
     }
 }
