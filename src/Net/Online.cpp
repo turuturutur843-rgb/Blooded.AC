@@ -18,6 +18,7 @@
 #include <fstream>
 #include <mutex>
 #include <random>
+#include <set>
 #include <stdexcept>
 #include <thread>
 #include <type_traits>
@@ -93,6 +94,8 @@ namespace BloodedVR::Online {
         int micListeners = 0;
         std::map<int, Answer> waiting;
         int nextQuestion = 0;
+        std::map<int, std::string> roleIcons;
+        std::set<int> roleIconsLoading;
 
         std::string Text(const json& from, const char* key) {
             return from.is_object() && from.contains(key) && from[key].is_string() ? from[key].get<std::string>() : "";
@@ -103,6 +106,30 @@ namespace BloodedVR::Online {
         }
 
         json Part(const json& from, const char* key) { return from.is_object() && from.contains(key) ? from[key] : json(); }
+
+
+        void RequestRoleIcons(const std::map<std::uint32_t, CustomRole>& users, const CustomRole& self) {
+            std::set<int> wanted;
+            for (const auto& [player, tag] : users) if (tag.id > 0) wanted.insert(tag.id);
+            if (self.id > 0) wanted.insert(self.id);
+            for (int id : wanted) {
+                {
+                    std::scoped_lock guard(lock);
+                    if (roleIcons.contains(id) || !roleIconsLoading.insert(id).second) continue;
+                }
+                std::thread([id] {
+                    std::string bytes;
+                    try {
+                        bytes = Net::Get(kServer, "/ac/api/roles/" + std::to_string(id) + "/icon");
+                        if (bytes.size() > 150000) bytes.clear();
+                    } catch (...) {
+                    }
+                    std::scoped_lock guard(lock);
+                    roleIconsLoading.erase(id);
+                    if (!bytes.empty()) roleIcons[id] = std::move(bytes);
+                }).detach();
+            }
+        }
 
         bool Worked(const json& answer) { return answer.is_object() && answer.contains("ok") && answer["ok"] == true; }
 
@@ -214,12 +241,17 @@ namespace BloodedVR::Online {
                     self = {};
                 }
             }
-            std::scoped_lock guard(lock);
-            if (room == wanted.room) {
-                members = std::move(next);
-                memberCustomRoles = std::move(tags);
-                myCustomRole = std::move(self);
+            {
+                std::scoped_lock guard(lock);
+                if (room == wanted.room) {
+                    members = std::move(next);
+                    memberCustomRoles = tags;
+                    myCustomRole = self;
+                } else {
+                    return;
+                }
             }
+            RequestRoleIcons(tags, self);
         }
 
         void Finish(const json& message) {
@@ -737,6 +769,12 @@ namespace BloodedVR::Online {
     CustomRole MyCustomRole() {
         std::scoped_lock guard(lock);
         return myCustomRole;
+    }
+
+    std::string RoleIcon(int id) {
+        std::scoped_lock guard(lock);
+        const auto found = roleIcons.find(id);
+        return found == roleIcons.end() ? std::string{} : found->second;
     }
 
     int RoomCount() {
