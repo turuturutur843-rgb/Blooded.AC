@@ -299,6 +299,24 @@ namespace BloodedVR::Weapons {
     }
 
     ::Component* HeldItem(bool left) { return Held(left); }
+    ::Component* Part(::Component* item, const char* type) { return As(item, type); }
+
+    int LoadedBullets(::Component* revolver) {
+        static BNM::Method<BNM::Types::byte> get = Find("Revolver").GetMethod("get_ammoLoaded", 0);
+        if (!revolver || !revolver->Alive() || !get.IsValid()) return 0;
+        return Ammo<0>::original ? Ammo<0>::original(revolver, get.GetInfo()) : get[revolver]();
+    }
+
+    int FullCylinder(::Component* revolver) {
+        static BNM::Method<BNM::Types::byte> get = Find("Revolver").GetMethod("get_maxLoadedAmmo", 0);
+        return revolver && get.IsValid() ? get[revolver]() : 63;
+    }
+
+    bool HasFlare(::Component* gun) {
+        static BNM::Method<bool> get = Find("FlareGun").GetMethod("get_hasAmmo", 0);
+        if (!gun || !gun->Alive() || !get.IsValid()) return false;
+        return LoadedFlag<0>::original ? LoadedFlag<0>::original(gun, get.GetInfo()) : get[gun]();
+    }
 
     bool CanSeeHeldItems() {
         return HasMethod("NetPlayer", "GetHandInteractor", 1) && HasMethod("HandInteractor", "get_itemAnchor", 0)
