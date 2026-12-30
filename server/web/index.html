@@ -210,6 +210,13 @@ td.empty { text-align: center; }
  .role-file{padding:9px;height:auto;min-height:38px}
  .role-form-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
  .role-form-actions button{flex:none}
+ .role-live-preview{margin-top:12px;padding:10px;border-radius:10px;background:color-mix(in srgb,var(--card-off) 72%,black);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent)}
+ .role-live-preview-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+ .role-live-preview-stage{min-height:132px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:14px 10px;border-radius:8px;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--accent) 14%,transparent),rgba(0,0,0,.24) 72%)}
+ .role-live-preview-image{width:48px;height:48px;object-fit:contain;filter:drop-shadow(0 3px 8px rgba(0,0,0,.45))}
+ .role-live-preview-placeholder{width:48px;height:48px;display:grid;place-items:center;border:1px dashed color-mix(in srgb,var(--text) 35%,transparent);border-radius:11px;color:var(--dim);font-size:20px}
+ .role-live-preview-name{max-width:100%;overflow-wrap:anywhere;text-align:center;font-size:12px;font-weight:600;letter-spacing:.02em;color:#d9c7ff;text-shadow:0 2px 5px rgba(0,0,0,.8)}
+ .role-live-preview-note{display:block;margin-top:8px;font-size:10px;color:var(--dim);text-align:center}
  .role-choice{min-width:115px;max-width:145px}
  @media(max-width:600px){.layout2{grid-template-columns:1fr}.page>.head{flex-wrap:wrap}}
 
@@ -375,7 +382,12 @@ td.empty { text-align: center; }
                         <form id="roleForm">
                             <div class="field"><label for="roleName">Role name</label><input id="roleName" maxlength="24" required placeholder="e.g. VIP, Developer, Artist"></div>
                             <div class="field"><label for="roleIcon">Tag picture or SVG</label><input class="role-file" id="roleIcon" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" required></div>
-                            <div class="role-form-actions"><div class="role-preview role-preview-large"><img id="roleIconPreview" alt="Role icon preview" class="hidden"></div><button id="roleSubmit" type="submit">Create role</button><span class="statusline" id="roleFileStatus">PNG, JPG, WebP or SVG · 140 KB max</span></div>
+                            <div class="role-form-actions"><button id="roleSubmit" type="submit">Create role</button><span class="statusline" id="roleFileStatus">PNG, JPG, WebP or SVG · 140 KB max</span></div>
+                            <div class="role-live-preview">
+                                <div class="role-live-preview-title"><span>In-game preview</span><span>Above player</span></div>
+                                <div class="role-live-preview-stage"><div id="roleBadgePlaceholder" class="role-live-preview-placeholder">✦</div><img id="roleBadgeImage" class="role-live-preview-image hidden" alt="Badge artwork"><strong id="roleBadgeName" class="role-live-preview-name">Role name</strong></div>
+                                <span class="role-live-preview-note">The image and name are shown together above the assigned player.</span>
+                            </div>
                             <div class="error" id="roleError" role="alert"></div>
                         </form>
                     </div>
@@ -816,17 +828,27 @@ async function rasterizeRoleIcon(file){
  context.drawImage(image,0,0,canvas.width,canvas.height);
  return canvas.toDataURL('image/png');
 }
+function updateRoleBadgeName(){
+ const name=$('roleName').value.trim();
+ $('roleBadgeName').textContent=name||'Role name';
+}
+$('roleName').addEventListener('input',updateRoleBadgeName);
 $('roleIcon').addEventListener('change',async()=>{
  const file=$('roleIcon').files[0];
  $('roleError').textContent='';
- $('roleIconPreview').classList.add('hidden');
+ $('roleBadgeImage').classList.add('hidden');
+ $('roleBadgePlaceholder').classList.remove('hidden');
  if(!file){$('roleFileStatus').textContent='PNG, JPG, WebP or SVG · 140 KB max';return}
  if(file.size>140000){$('roleFileStatus').textContent='File is too large';$('roleError').textContent='Choose an image smaller than 140 KB.';return}
  if(!['image/png','image/jpeg','image/webp','image/svg+xml'].includes(file.type)&&!file.name.toLowerCase().endsWith('.svg')){
   $('roleFileStatus').textContent='Unsupported file';$('roleError').textContent='Choose a PNG, JPG, WebP or SVG image.';return;
  }
- try{$('roleIconPreview').src=await readRoleIcon(file);$('roleIconPreview').classList.remove('hidden');$('roleFileStatus').textContent=file.name}
- catch(error){$('roleError').textContent=error.message}
+ try{
+  $('roleBadgeImage').src=await readRoleIcon(file);
+  $('roleBadgeImage').classList.remove('hidden');
+  $('roleBadgePlaceholder').classList.add('hidden');
+  $('roleFileStatus').textContent=file.name;
+ }catch(error){$('roleError').textContent=error.message}
 });
 $('roleForm').addEventListener('submit',async e=>{
  e.preventDefault();
@@ -839,7 +861,7 @@ $('roleForm').addEventListener('submit',async e=>{
  try{
   const icon_data=await rasterizeRoleIcon(file);
   await api('/roles',{method:'POST',body:JSON.stringify({name,icon_data})});
-  $('roleName').value='';$('roleIcon').value='';$('roleIconPreview').src='';$('roleIconPreview').classList.add('hidden');$('roleFileStatus').textContent='PNG, JPG, WebP or SVG · 140 KB max';
+  $('roleName').value='';$('roleIcon').value='';$('roleBadgeImage').src='';$('roleBadgeImage').classList.add('hidden');$('roleBadgePlaceholder').classList.remove('hidden');updateRoleBadgeName();$('roleFileStatus').textContent='PNG, JPG, WebP or SVG · 140 KB max';
   toast('Custom role created');await refresh();
  }catch(error){$('roleError').textContent=error.message}
  finally{$('roleSubmit').disabled=false}
