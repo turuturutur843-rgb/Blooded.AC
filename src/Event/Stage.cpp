@@ -212,7 +212,10 @@ namespace BloodedVR {
     }
 
     void Stage::Light(float time, bool visible, float flash) {
-        static const int id = Id("_BloodedVRShow");
-        SetGlobal(id, {time, visible ? 1.0f : 0.0f, Scene::Linear() ? 1.0f : 0.0f, flash});
+        static const int shown = Id("_SillyShow4");
+        static const int legacy = Id("_BloodedVRShow");
+        const Vector4 value{time, visible ? 1.0f : 0.0f, Scene::Linear() ? 1.0f : 0.0f, flash};
+        SetGlobal(shown, value);
+        SetGlobal(legacy, value);
     }
 }
