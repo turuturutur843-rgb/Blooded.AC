@@ -2,11 +2,21 @@
 
 #include "Socket.hpp"
 
+#include <cstddef>
+#include <filesystem>
+#include <functional>
 #include <random>
 #include <string>
 #include <vector>
 
 namespace BloodedVR::Net {
+    struct Expected {
+        std::size_t size = 0;
+        std::string sha256;
+    };
+
+    void Download(const Address& address, const std::string& path, const std::filesystem::path& file,
+                  const Expected& expected, const std::function<bool(std::size_t done)>& progress);
     std::string Get(const Address& address, const std::string& path);
     std::string Post(const Address& address, const std::string& path, const std::string& body);
     std::string Post(const Address& address, const std::string& path, const std::string& body, const std::string& headers);
