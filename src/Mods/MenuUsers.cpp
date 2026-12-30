@@ -64,8 +64,8 @@ namespace BloodedVR::MenuUsers {
                 User& user = users.emplace_back();
                 user.player.Set(other);
                 user.role = found->second;
-                const auto custom = roleInfos.find(id);
-                if (custom != roleInfos.end()) user.roleInfo = custom->second;
+                const auto foundRoleInfo = roleInfos.find(id);
+                if (foundRoleInfo != roleInfos.end()) user.roleInfo = foundRoleInfo->second;
                 Greet(id, other->DisplayName(), user.role);
             }
             if (roles.size() != lastHere || users.size() != lastSeen) {
