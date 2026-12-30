@@ -1377,7 +1377,7 @@ async def security_headers(request: web.Request, handler):
 
 
 def make_app() -> web.Application:
-    app = web.Application(client_max_size=MAX_WS_BYTES, middlewares=[security_headers])
+    app = web.Application(client_max_size=256 * 1024, middlewares=[security_headers])
     app.router.add_get("/", lambda _: web.HTTPFound("/staff/"))
     app.router.add_get("/healthz", health)
     app.router.add_post("/ac/api/register", register)
