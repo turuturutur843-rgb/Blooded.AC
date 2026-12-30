@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
@@ -9,6 +10,7 @@ import re
 import secrets
 import sqlite3
 import time
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -159,8 +161,16 @@ def initialize_db() -> None:
                 banned_at TEXT NOT NULL DEFAULT '',
                 banned_until TEXT NOT NULL DEFAULT '',
                 display_name TEXT NOT NULL DEFAULT '',
+                custom_role_id INTEGER,
                 created_at TEXT NOT NULL,
                 last_seen TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS custom_roles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                icon_data TEXT NOT NULL DEFAULT '',
+                icon_type TEXT NOT NULL DEFAULT 'image',
+                created_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS builds (
                 code TEXT PRIMARY KEY,
@@ -187,6 +197,8 @@ def initialize_db() -> None:
             db.execute("ALTER TABLE accounts ADD COLUMN banned_until TEXT NOT NULL DEFAULT ''")
         if "display_name" not in columns:
             db.execute("ALTER TABLE accounts ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
+        if "custom_role_id" not in columns:
+            db.execute("ALTER TABLE accounts ADD COLUMN custom_role_id INTEGER")
         db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('build','1')")
         db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('owner_claim_used','0')")
 
@@ -300,6 +312,11 @@ async def broadcast_online() -> None:
 
 async def send_room(room: str) -> None:
     users: dict[int, dict] = {}
+    account_roles = {}
+    with connect_db() as db:
+        rows = db.execute("SELECT a.id AS account_id,r.id AS role_id,r.name AS role_name FROM accounts a LEFT JOIN custom_roles r ON r.id=a.custom_role_id").fetchall()
+        account_roles = {row["account_id"]: {"id": int(row["role_id"]), "name": row["role_name"]}
+                         for row in rows if row["role_id"] is not None}
     for ws, state in list(CONNECTIONS.items()):
         if ws.closed or not state.get("account_id") or state.get("room") != room:
             continue
@@ -307,7 +324,11 @@ async def send_room(room: str) -> None:
         if game_id <= 0:
             continue
         role = int(state.get("role") or 0)
-        users[game_id] = {"id": game_id, "role": role}
+        user = {"id": game_id, "role": role}
+        custom_role = account_roles.get(state.get("account_id"))
+        if custom_role:
+            user["custom_role"] = custom_role
+        users[game_id] = user
     payload = {"t": "room", "room": room, "users": list(users.values())}
     text = json.dumps(payload, separators=(",", ":"))
     for ws, state in list(CONNECTIONS.items()):
@@ -522,7 +543,12 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     state["hello"] = True
                     state["display_name"] = display_name
                     state["watch"] = bool(message.get("watch", True))
-                    await ws.send_str(json.dumps({"t": "welcome", "online": connected_count(), "me": {"role": state["role"]}}, separators=(",", ":")))
+                    with connect_db() as db:
+                        custom_role = db.execute("SELECT r.id,r.name FROM accounts a JOIN custom_roles r ON r.id=a.custom_role_id WHERE a.id=?", (account_id,)).fetchone()
+                    welcome = {"t": "welcome", "online": connected_count(), "me": {"role": state["role"]}}
+                    if custom_role:
+                        welcome["me"]["custom_role"] = {"id": int(custom_role["id"]), "name": custom_role["name"]}
+                    await ws.send_str(json.dumps(welcome, separators=(",", ":")))
                     await ws.send_str(json.dumps({"t": "ban_status", **current_ban(account_id)}, separators=(",", ":")))
                     build = int(db_value("build", "1") or "1")
                     await ws.send_str(json.dumps({"t": "build", "n": build}, separators=(",", ":")))
@@ -782,12 +808,13 @@ async def staff_state(request: web.Request) -> web.Response:
     if not session:
         return json_response(ok=False, status=401, error="login required")
     with connect_db() as db:
-        account_rows = db.execute("SELECT id,display_name,role,banned_reason,banned_until,created_at,last_seen FROM accounts ORDER BY created_at DESC LIMIT 500").fetchall()
+        account_rows = db.execute("SELECT id,display_name,role,custom_role_id,banned_reason,banned_until,created_at,last_seen FROM accounts ORDER BY created_at DESC LIMIT 500").fetchall()
         build_rows = db.execute("SELECT code,name,owner_id,created_at FROM builds ORDER BY created_at DESC LIMIT 200").fetchall()
         audit_rows = db.execute("SELECT created_at,actor,action,target,detail FROM audit ORDER BY id DESC LIMIT 30").fetchall()
         total_accounts = db.execute("SELECT COUNT(*) AS n FROM accounts").fetchone()["n"]
         total_builds = db.execute("SELECT COUNT(*) AS n FROM builds").fetchone()["n"]
         name_rows = db.execute("SELECT id,display_name FROM accounts").fetchall()
+        custom_role_rows = db.execute("SELECT id,name,icon_data,icon_type,created_at FROM custom_roles ORDER BY name COLLATE NOCASE").fetchall()
     online_by_account = {state.get("account_id"): state for ws, state in CONNECTIONS.items() if not ws.closed and state.get("account_id")}
     users = []
     saved_names = load_display_name_store()
@@ -797,7 +824,7 @@ async def staff_state(request: web.Request) -> web.Response:
         account_id = row["id"]
         live = online_by_account.get(account_id)
         display_name = row["display_name"] or saved_names.get(account_id) or "Name not received yet"
-        users.append({"id": account_id, "display_name": display_name, "role": row["role"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
+        users.append({"id": account_id, "display_name": display_name, "role": row["role"], "custom_role_id": row["custom_role_id"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
                       "ban_until": row["banned_until"], "created_at": row["created_at"], "last_seen": row["last_seen"], "online": bool(live),
                       "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0, "mic_share": bool(live and live.get("mic_share")), "mic_listeners": int(live.get("mic_listeners", 0)) if live else 0})
     return json_response({
@@ -805,6 +832,7 @@ async def staff_state(request: web.Request) -> web.Response:
         "build": int(db_value("build", "1") or "1"), "owner_claim_available": db_value("owner_claim_used", "0") != "1",
         "owner_claim_key": CONFIG["owner_claim_key"] if db_value("owner_claim_used", "0") != "1" else "",
         "users": users,
+        "custom_roles": [dict(row) for row in custom_role_rows],
         "builds": [{**dict(row), "owner_name": display_names.get(row["owner_id"], "Unknown player")} for row in build_rows],
         "audit": [{**dict(row), "actor_name": display_names.get(row["actor"], row["actor"]), "target_name": display_names.get(row["target"], row["target"])} for row in audit_rows],
     })
@@ -1109,6 +1137,163 @@ async def pull_into_room(request: web.Request) -> web.Response:
 
 
 
+ROLE_ICON_LIMIT = 192_000
+ROLE_SVG_LIMIT = 32_000
+ROLE_LIMIT = 32
+SVG_TAGS = {"svg", "g", "path", "circle", "rect", "ellipse", "line", "polyline", "polygon"}
+SVG_ATTRIBUTES = {
+    "xmlns", "viewBox", "width", "height", "x", "y", "cx", "cy", "r", "rx", "ry",
+    "d", "points", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
+    "fill-rule", "clip-rule", "transform", "opacity", "fill-opacity", "stroke-opacity",
+    "stroke-dasharray", "stroke-dashoffset", "stroke-miterlimit",
+}
+
+
+def safe_role_name(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    return "".join(ch for ch in value.strip()[:24] if ch.isprintable()).strip()
+
+
+def clean_role_svg(source: str) -> str:
+    if not source or len(source.encode("utf-8")) > ROLE_SVG_LIMIT:
+        raise ValueError("SVG must be smaller than 32 KB")
+    try:
+        root = ET.fromstring(source)
+    except ET.ParseError as error:
+        raise ValueError("The SVG file is invalid") from error
+
+    def clean(node):
+        tag = node.tag.rsplit("}", 1)[-1]
+        if tag not in SVG_TAGS:
+            raise ValueError("SVG contains an unsupported element")
+        node.tag = tag
+        for attribute in list(node.attrib):
+            key = attribute.rsplit("}", 1)[-1]
+            value = node.attrib[attribute]
+            if key not in SVG_ATTRIBUTES or "url(" in value.lower() or "javascript:" in value.lower():
+                del node.attrib[attribute]
+            elif key == "xmlns":
+                node.attrib[key] = "http://www.w3.org/2000/svg"
+        for child in list(node):
+            clean(child)
+
+    if root.tag.rsplit("}", 1)[-1] != "svg":
+        raise ValueError("Choose an SVG image")
+    clean(root)
+    root.attrib.setdefault("viewBox", "0 0 64 64")
+    root.attrib.setdefault("xmlns", "http://www.w3.org/2000/svg")
+    return ET.tostring(root, encoding="unicode")
+
+
+def safe_role_icon(value: object) -> tuple[str, str]:
+    if not isinstance(value, str) or not value.startswith("data:") or len(value) > ROLE_ICON_LIMIT:
+        raise ValueError("Choose a PNG, JPG, WebP or SVG image smaller than 140 KB")
+    try:
+        header, encoded = value.split(",", 1)
+        raw = base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError):
+        raise ValueError("The selected image could not be read")
+    if header == "data:image/svg+xml;base64":
+        svg = clean_role_svg(raw.decode("utf-8"))
+        encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+        return "data:image/svg+xml;base64," + encoded, "svg"
+    signatures = {
+        "data:image/png;base64": (b"\x89PNG\r\n\x1a\n", "image/png"),
+        "data:image/jpeg;base64": (b"\xff\xd8\xff", "image/jpeg"),
+        "data:image/webp;base64": (b"RIFF", "image/webp"),
+    }
+    entry = signatures.get(header)
+    if not entry or not raw.startswith(entry[0]) or len(raw) > 140_000:
+        raise ValueError("Choose a PNG, JPG or WebP image smaller than 140 KB")
+    if entry[1] == "image/webp" and raw[8:12] != b"WEBP":
+        raise ValueError("The WebP image is invalid")
+    return f"data:{entry[1]};base64," + base64.b64encode(raw).decode("ascii"), "image"
+
+
+async def create_custom_role(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return json_response(ok=False, status=400, error="invalid request")
+    if not isinstance(body, dict):
+        return json_response(ok=False, status=400, error="invalid request")
+    name = safe_role_name(body.get("name"))
+    if not name:
+        return json_response(ok=False, status=400, error="Enter a role name")
+    try:
+        icon_data, icon_type = safe_role_icon(body.get("icon_data"))
+    except (ValueError, UnicodeDecodeError) as error:
+        return json_response(ok=False, status=400, error=str(error))
+    with connect_db() as db:
+        count = int(db.execute("SELECT COUNT(*) AS n FROM custom_roles").fetchone()["n"])
+        if count >= ROLE_LIMIT:
+            return json_response(ok=False, status=409, error=f"You can create up to {ROLE_LIMIT} custom roles")
+        try:
+            cursor = db.execute("INSERT INTO custom_roles(name,icon_data,icon_type,created_at) VALUES(?,?,?,?)",
+                                (name, icon_data, icon_type, utc_now()))
+        except sqlite3.IntegrityError:
+            return json_response(ok=False, status=409, error="A role with that name already exists")
+        role_id = int(cursor.lastrowid)
+    audit(session["username"], "custom_role_created", str(role_id), name)
+    return json_response({"id": role_id, "name": name, "icon_data": icon_data, "icon_type": icon_type})
+
+
+async def delete_custom_role(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    try:
+        role_id = int(request.match_info["role_id"])
+    except (TypeError, ValueError):
+        return json_response(ok=False, status=400, error="Invalid role")
+    with connect_db() as db:
+        row = db.execute("SELECT name FROM custom_roles WHERE id=?", (role_id,)).fetchone()
+        if not row:
+            return json_response(ok=False, status=404, error="Role not found")
+        db.execute("UPDATE accounts SET custom_role_id=NULL WHERE custom_role_id=?", (role_id,))
+        db.execute("DELETE FROM custom_roles WHERE id=?", (role_id,))
+    audit(session["username"], "custom_role_deleted", str(role_id), row["name"])
+    for room in {state.get("room") for ws, state in list(CONNECTIONS.items()) if not ws.closed and state.get("room")}:
+        await send_room(room)
+    return json_response({"deleted": True, "id": role_id})
+
+
+async def assign_custom_role(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    check_csrf(request, session)
+    account_id = request.match_info["account_id"]
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return json_response(ok=False, status=400, error="invalid request")
+    if not isinstance(body, dict):
+        return json_response(ok=False, status=400, error="invalid request")
+    role_value = body.get("role_id")
+    role_id = None
+    if role_value not in (None, "", 0, "0"):
+        try:
+            role_id = int(role_value)
+        except (TypeError, ValueError):
+            return json_response(ok=False, status=400, error="Invalid role")
+        with connect_db() as db:
+            if not db.execute("SELECT 1 FROM custom_roles WHERE id=?", (role_id,)).fetchone():
+                return json_response(ok=False, status=404, error="Role not found")
+    with connect_db() as db:
+        account = db.execute("SELECT id FROM accounts WHERE id=?", (account_id,)).fetchone()
+        if not account:
+            return json_response(ok=False, status=404, error="Account not found")
+        db.execute("UPDATE accounts SET custom_role_id=? WHERE id=?", (role_id, account_id))
+    detail = "Removed custom role" if role_id is None else f"Assigned custom role {role_id}"
+    audit(session["username"], "custom_role_assigned", account_id, detail)
+    for room in {state.get("room") for ws, state in list(CONNECTIONS.items())
+                 if not ws.closed and state.get("account_id") == account_id and state.get("room")}:
+        await send_room(room)
+    return json_response({"id": account_id, "role_id": role_id})
+
+
+
 async def unban_user(request: web.Request) -> web.Response:
     session = staff_session(request)
     check_csrf(request, session)
@@ -1207,6 +1392,9 @@ def make_app() -> web.Application:
     app.router.add_get("/staff/api/remote-menu/{account_id}", staff_remote_menu)
     app.router.add_post("/staff/api/remote-menu/{account_id}/action", staff_remote_action)
     app.router.add_post("/staff/api/users/{account_id}/role", set_role)
+    app.router.add_post("/staff/api/roles", create_custom_role)
+    app.router.add_delete("/staff/api/roles/{role_id}", delete_custom_role)
+    app.router.add_post("/staff/api/users/{account_id}/custom-role", assign_custom_role)
     app.router.add_post("/staff/api/users/{account_id}/ban", ban_user)
     app.router.add_post("/staff/api/users/{account_id}/unban", unban_user)
     app.router.add_post("/staff/api/pull-room", pull_into_room)
