@@ -173,7 +173,7 @@ namespace BloodedVR::MenuUsers {
         if (Online::Role() == Online::kOwner || Online::Role() == Online::kAdmin) DrawMine();
         else if (player && player->Head()) {
             const Online::CustomRole custom = Online::MyCustomRole();
-            const std::uintptr_t key = static_cast<std::uintptr_t>((static_cast<std::uint64_t>(custom.id) << 32) | mine);
+            const std::uintptr_t key = static_cast<std::uintptr_t>((static_cast<std::uint64_t>(custom.id) << 32) | MyId());
             DrawCustom(key, player->Head()->GetPosition(), custom, 0.52f);
         }
     }
