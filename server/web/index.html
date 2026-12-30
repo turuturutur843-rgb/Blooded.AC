@@ -739,12 +739,12 @@ async function pollSpectateViewer(){
       $('spectateViewerInfo').textContent=spectateViewerPlayers.map(p=>p.name||'Player').join(', ')+' · '+(diagnostic.fresh_sessions||count)+' fresh game feed(s)';
     }else{
       const state=states[diagnostic.reason]||['Waiting','Waiting for an opted-in player to send a 3D frame…'];
-      spectateViewerMessage=diagnostic.message||state[1];
+      spectateViewerMessage=state[0];
       $('spectateViewerStatus').textContent=state[0];
       $('spectateViewerInfo').textContent=diagnostic.message||state[1];
     }
   }catch(error){
-    spectateViewerMessage=error.message;
+    spectateViewerMessage='Feed unavailable';
     $('spectateViewerStatus').textContent='Offline';
     $('spectateViewerInfo').textContent=error.message;
     spectateViewerPlayers=[];
