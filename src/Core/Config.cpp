@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <map>
 
 namespace BloodedVR::Config {
     namespace {
@@ -18,6 +19,7 @@ namespace BloodedVR::Config {
         constexpr const char* kBotName = "Blood Bot";
         std::string menuName = kMenuName;
         std::string botName = kBotName;
+        std::map<std::string, std::string> notes;
 
         std::string Trimmed(const std::string& name, const char* fallback) {
             const std::string text = name.substr(0, 32);
@@ -89,13 +91,31 @@ namespace BloodedVR::Config {
         MarkDirty();
     }
 
+    std::string Note(const std::string& key) {
+        std::scoped_lock guard(nameLock);
+        const auto found = notes.find(key);
+        return found == notes.end() ? "" : found->second;
+    }
+
+    void SetNote(const std::string& key, const std::string& text) {
+        {
+            std::scoped_lock guard(nameLock);
+            notes[key] = text;
+        }
+        MarkDirty();
+    }
+
     void Save(int preset) {
         nlohmann::json root;
         root["menu_name"] = MenuName();
         root["bot_name"] = BotName();
+        {
+            std::scoped_lock guard(nameLock);
+            root["notes"] = notes;
+        }
         for (const auto& setting : Registry::Settings()) root["settings"][setting->key] = setting->value.load();
         for (const auto& mod : Registry::Mods()) {
-            root["mods"][mod->name] = {{"enabled", mod->enabled.load()}, {"favourite", mod->favourite.load()}};
+            root["mods"][mod->name] = {{"enabled", mod->remembered && mod->enabled.load()}, {"favourite", mod->favourite.load()}};
         }
         std::error_code error;
         std::filesystem::create_directories(Folder(), error);
@@ -134,6 +154,11 @@ namespace BloodedVR::Config {
             SetMenuName(name == kOldName || name == kLegacyName ? kMenuName : name);
         }
         if (root.contains("bot_name") && root["bot_name"].is_string()) { const std::string name = root["bot_name"].get<std::string>(); SetBotName(name == "Burger Bot" ? kBotName : name); }
+        if (root.contains("notes") && root["notes"].is_object()) {
+            for (const auto& [key, value] : root["notes"].items()) {
+                if (value.is_string()) SetNote(key, value.get<std::string>());
+            }
+        }
         if (root.contains("settings") && root["settings"].is_object()) {
             const auto& values = root["settings"];
             for (const auto& setting : Registry::Settings()) {
