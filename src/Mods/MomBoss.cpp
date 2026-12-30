@@ -316,7 +316,7 @@ namespace BloodedVR::MomBoss {
                 return;
             }
 
-            Runtime::Notify("Teleport All To Mom Boss", "Room broadcast queued - connected clients will teleport themselves");
+            Runtime::Notify("Teleport All To Mom Boss", "Room broadcast queued - eligible clients will teleport themselves");
         }
     }
 
