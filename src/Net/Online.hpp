@@ -76,6 +76,8 @@ namespace BloodedVR::Online {
     std::string RoleIcon(int id);
     int RoomCount();
     void SetBlackHole(bool active, float x, float y, float z, float size, int phase);
+    void SetRoomTeleportsEnabled(bool enabled);
+    bool RequestRoomTeleport(float x, float y, float z);
     std::map<std::uint32_t, BlackHoleState> BlackHoles();
     void RequestRemote(std::uint32_t id);
     void RespondRemote(const std::string& token, bool accept);
