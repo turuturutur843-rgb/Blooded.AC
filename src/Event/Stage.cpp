@@ -91,7 +91,7 @@ namespace BloodedVR {
             if (!bundle.Get() && opening.Get()) bundle.Set(Opened()[opening.Get()]());
             Close(bundle.Get());
         } catch (...) {
-            Runtime::Notify("Titanic Concert", "The scenery could not be cleared, restart the game");
+            Runtime::Notify("Blooded.AC", "The event scenery could not be cleared, restart the game");
         }
     }
 

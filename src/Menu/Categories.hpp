@@ -120,7 +120,7 @@ namespace BloodedVR::Category {
             "Pull Mod", "Slow Time", "Time Changer", "Climb Anywhere", "Platforms", "Frozone",
             "Spider Walk", "Wall Assist", "No Slip", "Car Mode", "Teleport Gun", "Ender Pearl",
             "Home Trip", "Go Back", "Rewind", "Unstuck", "Void Rescue", "Show Waypoints",
-            "Menu User Markers", "Join Menu Code", "Join Random Room", "Go To Last Room", "Leave Room", "Accept Room Teleports", "Titanic Concert",
+            "Menu User Markers", "Join Menu Code", "Join Random Room", "Go To Last Room", "Leave Room", "Accept Room Teleports", "Titanic Concert", "New Year 2027",
             "RPC Blocker", "Size Changer", "Voice Changer", "Long Arms", "Clean Mic", "Quick Wheel",
             "Punch Mod", "Give Self Money", "Ghost Monkey", "Invisible", "Rig Gun", "Grab Rig",
             "Fake Lag", "Spin Bot", "Head Trick", "Night Vision", "Head Lamp", "Wrist Info",

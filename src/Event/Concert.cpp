@@ -27,11 +27,21 @@ namespace BloodedVR::Concert {
     using namespace Game;
 
     namespace {
-        constexpr const char* kTitle = "Titanic Concert";
-        constexpr const char* kShow = "titanic";
+        struct ShowDef {
+            const char* title;
+            const char* name;
+            double tooLate;
+            const char* about;
+        };
+
+        constexpr ShowDef kShows[] = {
+            {"Titanic Concert", "titanic", 165.0, "Starts the Titanic concert globally for connected Blooded.AC users in every room, with the sound downloaded automatically"},
+            {"New Year 2027", "newyear", 122.0, "Starts the New Year 2027 event globally for connected Blooded.AC users in every room: a 2026 recap with a countdown, fireworks and music, downloaded automatically"},
+        };
+        constexpr std::size_t kShowCount = sizeof(kShows) / sizeof(kShows[0]);
+
         constexpr const char* kTag = "Blooded.AC";
         constexpr double kVoiceDelay = 0.2;
-        constexpr double kTooLate = 165.0;
         constexpr double kWarmUp = 0.7;
         constexpr float kStride = 8.0f;
         constexpr float kOnIce = 1.4f;
@@ -44,6 +54,8 @@ namespace BloodedVR::Concert {
 
         struct Running {
             Online::Show show;
+            const ShowDef* def = nullptr;
+            Mod* toggle = nullptr;
             Fetch fetch;
             Fetch::Files files;
             std::unique_ptr<Stage> stage;
@@ -68,15 +80,22 @@ namespace BloodedVR::Concert {
             Pace look;
             std::array<Rider, Stage::kFloes> riders;
 
-            explicit Running(const Online::Show& show) : show(show), fetch(show.name) {}
+            Running(const Online::Show& show, const ShowDef* def, Mod* toggle) : show(show), def(def), toggle(toggle), fetch(show.name) {}
         };
 
         std::unique_ptr<Running> now;
-        Mod* toggle = nullptr;
+        std::array<Mod*, kShowCount> toggles{};
         int finished = 0;
         double pressed = 0.0;
         double framed = 0.0;
         void (*oldFrame)(void*, void*) = nullptr;
+
+        std::size_t IndexOf(const std::string& name) {
+            for (std::size_t i = 0; i < kShowCount; ++i) {
+                if (name == kShows[i].name) return i;
+            }
+            return kShowCount;
+        }
 
         double Time(const Running& run) { return Runtime::Now() - run.show.start - (run.show.mine ? 0.0 : kVoiceDelay); }
 
@@ -95,7 +114,10 @@ namespace BloodedVR::Concert {
             return found == names.end() ? "" : *found;
         }
 
-        void TurnOff() { Runtime::Post([] { Runtime::SetEnabled(*toggle, false, false); }); }
+        void TurnOff(Mod* toggle) {
+            if (!toggle) return;
+            Runtime::Post([toggle] { Runtime::SetEnabled(*toggle, false, false); });
+        }
 
         void StopForAll() { Online::StopShow([](bool, const std::string&) {}); }
 
@@ -103,13 +125,14 @@ namespace BloodedVR::Concert {
             if (!now) return;
             if (Options::watchEvents.On()) finished = now->show.id;
             if (now->soundStarted) SoundBoard::Stop();
-            if (now->show.mine && pressed <= now->began) TurnOff();
+            if (now->show.mine && pressed <= now->began) TurnOff(now->toggle);
             now.reset();
         }
 
         void Fail(const std::string& reason) {
-            __android_log_print(ANDROID_LOG_WARN, kTag, "concert: stopped, %s", reason.c_str());
-            Runtime::Notify(kTitle, reason);
+            __android_log_print(ANDROID_LOG_WARN, kTag, "event: stopped, %s", reason.c_str());
+            const char* title = now && now->def ? now->def->title : "Blooded.AC";
+            Runtime::Notify(title, reason);
             if (now && now->show.mine) StopForAll();
             Forget();
         }
@@ -126,32 +149,35 @@ namespace BloodedVR::Concert {
             Fail(reason);
         }
 
-        void Start(const Online::Show& show) {
-            now = std::make_unique<Running>(show);
+        void Start(const Online::Show& show, const ShowDef* def, Mod* toggle) {
+            now = std::make_unique<Running>(show, def, toggle);
             const double left = -Time(*now);
-            __android_log_print(ANDROID_LOG_INFO, kTag, "concert: %s, %.1f s to go", show.mine ? "mine" : "from the owner", left);
+            __android_log_print(ANDROID_LOG_INFO, kTag, "event: %s %s, %.1f s to go", def->name, show.mine ? "mine" : "from the owner", left);
             const std::string wait = "Starts in " + std::to_string(static_cast<int>(std::lround(left))) + " seconds";
-            Runtime::Notify(kTitle, left < 1.0 ? "Already running, you join in a moment" : wait);
+            Runtime::Notify(def->title, left < 1.0 ? "Already running, you join in a moment" : wait);
         }
 
         void End(Running& run, const std::string& reason) {
             if (run.ending) return;
             run.ending = true;
             if (run.show.mine) StopForAll();
-            if (!reason.empty()) Runtime::Notify(kTitle, reason);
+            if (!reason.empty()) Runtime::Notify(run.def->title, reason);
         }
 
         void Listen() {
             const std::optional<Online::Show> live = Online::CurrentShow();
             if (now) {
-                if (!live || live->id != now->show.id) End(*now, "The concert was stopped");
+                if (!live || live->id != now->show.id) End(*now, "The event was stopped");
                 else now->show.start = live->start;
                 if (!Options::watchEvents.On()) End(*now, "");
                 return;
             }
-            if (!live || live->id == finished || live->name != kShow || !Options::watchEvents.On()) return;
-            if (Runtime::Now() - live->start > kTooLate) finished = live->id;
-            else Start(*live);
+            if (!live || live->id == finished || !Options::watchEvents.On()) return;
+            const std::size_t index = IndexOf(live->name);
+            if (index >= kShowCount) return;
+            const ShowDef* def = &kShows[index];
+            if (Runtime::Now() - live->start > def->tooLate) finished = live->id;
+            else Start(*live, def, toggles[index]);
         }
 
         void StartSound(Running& run) {
@@ -162,12 +188,14 @@ namespace BloodedVR::Concert {
                     return;
                 case Fetch::SoundState::Ready:
                     run.soundStarted = true;
-                    SoundBoard::PlayPathAt(kTitle, file, run.show.start);
+                    SoundBoard::PlayPathAt(run.def->title, file, run.show.start);
                     return;
                 case Fetch::SoundState::None:
                     run.soundStarted = true;
-                    run.song = Song();
-                    if (!run.song.empty()) SoundBoard::PlayAt(run.song, run.show.start);
+                    if (std::string(run.def->name) == "titanic") {
+                        run.song = Song();
+                        if (!run.song.empty()) SoundBoard::PlayAt(run.song, run.show.start);
+                    }
                     return;
             }
         }
@@ -176,7 +204,7 @@ namespace BloodedVR::Concert {
             if (!run.stage) {
                 if (run.fetch.Downloading() && !run.told) {
                     run.told = true;
-                    Runtime::Notify(kTitle, "Getting the scenery, this happens only once");
+                    Runtime::Notify(run.def->title, "Getting the scenery, this happens only once");
                 }
                 if (!run.fetch.Done(run.files)) return;
                 run.stage = std::make_unique<Stage>(run.files.scenery);
@@ -187,7 +215,7 @@ namespace BloodedVR::Concert {
             run.warm = Runtime::Now() + kWarmUp;
             run.words = std::make_unique<WordBoard>(run.files.words, run.stage->Times().wordsWidth);
             run.stage->Wake();
-            __android_log_print(ANDROID_LOG_INFO, kTag, "concert: scenery ready at %.1f s", Time(run));
+            __android_log_print(ANDROID_LOG_INFO, kTag, "event: %s scenery ready at %.1f s", run.def->name, Time(run));
         }
 
         void Follow(Running& run, float seconds) {
@@ -337,33 +365,36 @@ namespace BloodedVR::Concert {
             Safely([] { ShowFrame(*now); });
         }
 
-        void Answer(bool worked, const std::string& problem) {
-            Runtime::Post([worked, problem] {
+        void Answer(Mod* toggle, bool worked, const std::string& problem) {
+            Runtime::Post([toggle, worked, problem] {
                 if (worked) return;
-                Runtime::Notify(kTitle, problem);
-                Runtime::SetEnabled(*toggle, false, false);
+                Runtime::Notify(toggle ? toggle->name : "Blooded.AC", problem);
+                if (toggle) Runtime::SetEnabled(*toggle, false, false);
             });
         }
 
-        void Ask() {
+        void Ask(std::size_t index) {
+            const ShowDef& def = kShows[index];
+            Mod* toggle = toggles[index];
             pressed = Runtime::Now();
             std::string problem;
             if (Online::Role() != Online::kOwner) problem = "Only the owner can start this";
             else if (!Options::watchEvents.On()) problem = "Turn on Watch The Owner's Events first";
 
-            if (!problem.empty()) return Answer(false, problem);
+            if (!problem.empty()) return Answer(toggle, false, problem);
             const Vector3 place = player->Head()->GetPosition();
             const Vector3 ahead = Flat(player->Head()->GetForward());
-            Online::PlayShow(kShow, place.x, place.y, place.z, std::atan2(ahead.x, ahead.z) * 57.29578f, Answer);
+            Online::PlayShow(def.name, place.x, place.y, place.z, std::atan2(ahead.x, ahead.z) * 57.29578f, [toggle](bool worked, const std::string& why) { Answer(toggle, worked, why); });
         }
 
-        void Watch() {
+        void Watch(std::size_t index) {
             constexpr double kAnswerWait = 20.0;
-            if (!now && Runtime::Now() - pressed > kAnswerWait) TurnOff();
+            if (now && now->def == &kShows[index]) return;
+            if (!now && Runtime::Now() - pressed > kAnswerWait) TurnOff(toggles[index]);
         }
 
         void Stop() {
-            if (now && now->show.mine) End(*now, "You stopped the concert");
+            if (now && now->show.mine) End(*now, "You stopped the event");
         }
     }
 
@@ -377,9 +408,13 @@ namespace BloodedVR::Concert {
     }
 
     void Register() {
-        toggle = &Registry::AddToggle(Category::kRoom, kTitle, "Starts the Titanic concert globally for connected Blooded.AC users in every room, with the sound downloaded automatically", Watch, Ask, Stop);
-        toggle->supported = Stage::Supported;
-        toggle->shown = [] { return Online::Role() == Online::kOwner; };
-        toggle->remembered = false;
+        for (std::size_t i = 0; i < kShowCount; ++i) {
+            const ShowDef& def = kShows[i];
+            Mod& mod = Registry::AddToggle(Category::kRoom, def.title, def.about, [i] { Watch(i); }, [i] { Ask(i); }, Stop);
+            mod.supported = Stage::Supported;
+            mod.shown = [] { return Online::Role() == Online::kOwner; };
+            mod.remembered = false;
+            toggles[i] = &mod;
+        }
     }
 }

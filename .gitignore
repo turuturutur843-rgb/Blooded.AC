@@ -19,3 +19,13 @@ Thumbs.db
 __pycache__/
 *.py[cod]
 /Emote-Sounds.zip
+
+# New Year show build output
+tools/newyear-show/Library/
+tools/newyear-show/Temp/
+tools/newyear-show/Logs/
+tools/newyear-show/Obj/
+tools/newyear-show/out/
+tools/newyear-show/UserSettings/
+tools/newyear-show/*.wav
+tools/newyear-show/*.log
