@@ -27,7 +27,7 @@ namespace BloodedVR::Online {
         int phase = 0;
     };
 
-    struct CustomRole {
+    struct RoleInfo {
         int id = 0;
         std::string name;
     };
@@ -51,8 +51,8 @@ namespace BloodedVR::Online {
     bool PermanentBan();
     int BanRemainingSeconds();
     std::map<std::uint32_t, int> Room();
-    std::map<std::uint32_t, CustomRole> RoomCustomRoles();
-    CustomRole MyCustomRole();
+    std::map<std::uint32_t, RoleInfo> RoomRoleInfos();
+    RoleInfo MyRoleInfo();
     std::string RoleIcon(int id);
     int RoomCount();
     void SetBlackHole(bool active, float x, float y, float z, float size, int phase);

@@ -65,7 +65,7 @@ namespace BloodedVR::Online {
         bool connected = false;
         int count = 0;
         int role = 0;
-        CustomRole myCustomRole;
+        RoleInfo myRoleInfo;
         int newest = 0;
         bool banned = false;
         bool permanentBan = false;
@@ -77,7 +77,7 @@ namespace BloodedVR::Online {
         std::string announcedDisplayName;
         Place wanted;
         std::map<std::uint32_t, int> members;
-        std::map<std::uint32_t, CustomRole> memberCustomRoles;
+        std::map<std::uint32_t, RoleInfo> memberRoleInfos;
         std::map<std::uint32_t, BlackHoleState> blackholes;
         std::vector<RemoteRequest> remoteRequests;
         bool remoteActive = false;
@@ -108,7 +108,7 @@ namespace BloodedVR::Online {
         json Part(const json& from, const char* key) { return from.is_object() && from.contains(key) ? from[key] : json(); }
 
 
-        void RequestRoleIcons(const std::map<std::uint32_t, CustomRole>& users, const CustomRole& self) {
+        void RequestRoleIcons(const std::map<std::uint32_t, RoleInfo>& users, const RoleInfo& self) {
             std::set<int> wanted;
             for (const auto& [player, tag] : users) if (tag.id > 0) wanted.insert(tag.id);
             if (self.id > 0) wanted.insert(self.id);
@@ -190,19 +190,20 @@ namespace BloodedVR::Online {
             static bool greeted = false;
             const int online = static_cast<int>(Number(message, "online"));
             const int mine = static_cast<int>(Number(Part(message, "me"), "role"));
-            const json custom = Part(Part(message, "me"), "custom_role");
-            CustomRole tag;
-            tag.id = static_cast<int>(Number(custom, "id"));
-            tag.name = Text(custom, "name");
+            const json rolePayload = Part(Part(message, "me"), "role_info");
+            RoleInfo tag;
+            tag.id = static_cast<int>(Number(rolePayload, "id"));
+            tag.name = Text(rolePayload, "name");
             {
                 std::scoped_lock guard(lock);
                 connected = true;
                 status = "Online";
                 count = online;
                 role = mine;
-                myCustomRole = std::move(tag);
+                myRoleInfo = tag;
                 if (micSharing.load()) outbox.push_back(json({{"t", "mic_share"}, {"enabled", true}}).dump());
             }
+            RequestRoleIcons({}, tag);
             if (claimed && mine == kOwner) {
                 std::error_code ignored;
                 std::filesystem::remove(OwnerFile(), ignored);
@@ -225,16 +226,17 @@ namespace BloodedVR::Online {
                 mine = wanted.id;
             }
             std::map<std::uint32_t, int> next;
-            std::map<std::uint32_t, CustomRole> tags;
-            CustomRole self;
+            std::map<std::uint32_t, RoleInfo> tags;
+            RoleInfo self;
             for (const json& user : Part(message, "users")) {
                 const auto id = static_cast<std::uint32_t>(Number(user, "id"));
-                next[id] = std::max(next[id], static_cast<int>(Number(user, "role")));
-                const json custom = Part(user, "custom_role");
-                CustomRole tag;
-                tag.id = static_cast<int>(Number(custom, "id"));
-                tag.name = Text(custom, "name");
-                if (tag.id > 0 && !tag.name.empty()) {
+                const int assignedRole = static_cast<int>(Number(user, "role"));
+                next[id] = std::max(next[id], assignedRole);
+                const json rolePayload = Part(user, "role_info");
+                RoleInfo tag;
+                tag.id = static_cast<int>(Number(rolePayload, "id"));
+                tag.name = Text(rolePayload, "name");
+                if (tag.id == assignedRole && tag.id > 0 && !tag.name.empty()) {
                     if (id == mine) self = std::move(tag);
                     else tags[id] = std::move(tag);
                 } else if (id == mine) {
@@ -245,8 +247,8 @@ namespace BloodedVR::Online {
                 std::scoped_lock guard(lock);
                 if (room == wanted.room) {
                     members = std::move(next);
-                    memberCustomRoles = tags;
-                    myCustomRole = self;
+                    memberRoleInfos = tags;
+                    myRoleInfo = self;
                 } else {
                     return;
                 }
@@ -477,8 +479,16 @@ namespace BloodedVR::Online {
                 permanentBan = banned && (message.value("permanent", banUntil.empty()));
             }
             else if (kind == "role") {
-                std::scoped_lock guard(lock);
-                role = static_cast<int>(Number(message, "role"));
+                RoleInfo info;
+                const json source = Part(message, "role_info");
+                info.id = static_cast<int>(Number(source, "id"));
+                info.name = Text(source, "name");
+                {
+                    std::scoped_lock guard(lock);
+                    role = static_cast<int>(Number(message, "role"));
+                    myRoleInfo = info;
+                }
+                RequestRoleIcons({}, info);
             } else if (kind == "announcement") {
                 const std::string title = Text(message, "title");
                 const std::string body = Text(message, "message");
@@ -497,8 +507,8 @@ namespace BloodedVR::Online {
                 status = reason;
                 count = 0;
                 members.clear();
-                memberCustomRoles.clear();
-                myCustomRole = {};
+                memberRoleInfos.clear();
+                myRoleInfo = {};
                 blackholes.clear();
                 remoteRequests.clear();
                 remoteActive = false;
@@ -571,8 +581,8 @@ namespace BloodedVR::Online {
                     if (!(wanted == told)) {
                         told = wanted;
                         members.clear();
-                        memberCustomRoles.clear();
-                        myCustomRole = {};
+                        memberRoleInfos.clear();
+                        myRoleInfo = {};
                         messages.push_front(json({{"t", "room"}, {"room", told.room}, {"id", told.id}}).dump());
                     }
                 }
@@ -761,14 +771,14 @@ namespace BloodedVR::Online {
         return members;
     }
 
-    std::map<std::uint32_t, CustomRole> RoomCustomRoles() {
+    std::map<std::uint32_t, RoleInfo> RoomRoleInfos() {
         std::scoped_lock guard(lock);
-        return memberCustomRoles;
+        return memberRoleInfos;
     }
 
-    CustomRole MyCustomRole() {
+    RoleInfo MyRoleInfo() {
         std::scoped_lock guard(lock);
-        return myCustomRole;
+        return myRoleInfo;
     }
 
     std::string RoleIcon(int id) {

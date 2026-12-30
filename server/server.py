@@ -161,12 +161,11 @@ def initialize_db() -> None:
                 banned_at TEXT NOT NULL DEFAULT '',
                 banned_until TEXT NOT NULL DEFAULT '',
                 display_name TEXT NOT NULL DEFAULT '',
-                custom_role_id INTEGER,
                 created_at TEXT NOT NULL,
                 last_seen TEXT NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS custom_roles (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+            CREATE TABLE IF NOT EXISTS roles (
+                id INTEGER PRIMARY KEY,
                 name TEXT NOT NULL COLLATE NOCASE UNIQUE,
                 icon_data TEXT NOT NULL DEFAULT '',
                 icon_type TEXT NOT NULL DEFAULT 'image',
@@ -197,8 +196,15 @@ def initialize_db() -> None:
             db.execute("ALTER TABLE accounts ADD COLUMN banned_until TEXT NOT NULL DEFAULT ''")
         if "display_name" not in columns:
             db.execute("ALTER TABLE accounts ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
-        if "custom_role_id" not in columns:
-            db.execute("ALTER TABLE accounts ADD COLUMN custom_role_id INTEGER")
+        legacy_roles = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='custom_roles'").fetchone()
+        if legacy_roles and "custom_role_id" in columns:
+            for old in db.execute("SELECT id,name,icon_data,icon_type,created_at FROM custom_roles ORDER BY id").fetchall():
+                role_id = 100 + int(old["id"])
+                db.execute("INSERT OR IGNORE INTO roles(id,name,icon_data,icon_type,created_at) VALUES(?,?,?,?,?)",
+                           (role_id, old["name"], old["icon_data"], old["icon_type"], old["created_at"]))
+            db.execute("UPDATE accounts SET role=custom_role_id+100 WHERE custom_role_id IS NOT NULL AND role NOT IN (?,?)",
+                       (ROLE_ADMIN, ROLE_OWNER))
+            db.execute("UPDATE accounts SET custom_role_id=NULL WHERE custom_role_id IS NOT NULL")
         db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('build','1')")
         db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('owner_claim_used','0')")
 
@@ -312,11 +318,8 @@ async def broadcast_online() -> None:
 
 async def send_room(room: str) -> None:
     users: dict[int, dict] = {}
-    account_roles = {}
     with connect_db() as db:
-        rows = db.execute("SELECT a.id AS account_id,r.id AS role_id,r.name AS role_name FROM accounts a LEFT JOIN custom_roles r ON r.id=a.custom_role_id").fetchall()
-        account_roles = {row["account_id"]: {"id": int(row["role_id"]), "name": row["role_name"]}
-                         for row in rows if row["role_id"] is not None}
+        role_names = {int(row["id"]): row["name"] for row in db.execute("SELECT id,name FROM roles").fetchall()}
     for ws, state in list(CONNECTIONS.items()):
         if ws.closed or not state.get("account_id") or state.get("room") != room:
             continue
@@ -325,9 +328,9 @@ async def send_room(room: str) -> None:
             continue
         role = int(state.get("role") or 0)
         user = {"id": game_id, "role": role}
-        custom_role = account_roles.get(state.get("account_id"))
-        if custom_role:
-            user["custom_role"] = custom_role
+        role_name = role_names.get(role)
+        if role_name:
+            user["role_info"] = {"id": role, "name": role_name}
         users[game_id] = user
     payload = {"t": "room", "room": room, "users": list(users.values())}
     text = json.dumps(payload, separators=(",", ":"))
@@ -462,7 +465,7 @@ async def handle_build_message(ws: web.WebSocketResponse, state: dict, message: 
             row = db.execute("SELECT owner_id FROM builds WHERE code=?", (code,)).fetchone()
             if not row:
                 return await result(ws, seq, error="Build code was not found")
-            if row["owner_id"] != account_id and role < ROLE_ADMIN:
+            if row["owner_id"] != account_id and role not in {ROLE_ADMIN, ROLE_OWNER}:
                 return await result(ws, seq, error="You cannot delete another user's build")
             db.execute("DELETE FROM builds WHERE code=?", (code,))
         audit(account_id, "build_deleted", code, "client request")
@@ -544,10 +547,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     state["display_name"] = display_name
                     state["watch"] = bool(message.get("watch", True))
                     with connect_db() as db:
-                        custom_role = db.execute("SELECT r.id,r.name FROM accounts a JOIN custom_roles r ON r.id=a.custom_role_id WHERE a.id=?", (account_id,)).fetchone()
+                        role_info = db.execute("SELECT id,name FROM roles WHERE id=?", (state["role"],)).fetchone()
                     welcome = {"t": "welcome", "online": connected_count(), "me": {"role": state["role"]}}
-                    if custom_role:
-                        welcome["me"]["custom_role"] = {"id": int(custom_role["id"]), "name": custom_role["name"]}
+                    if role_info:
+                        welcome["me"]["role_info"] = {"id": int(role_info["id"]), "name": role_info["name"]}
                     await ws.send_str(json.dumps(welcome, separators=(",", ":")))
                     await ws.send_str(json.dumps({"t": "ban_status", **current_ban(account_id)}, separators=(",", ":")))
                     build = int(db_value("build", "1") or "1")
@@ -808,13 +811,13 @@ async def staff_state(request: web.Request) -> web.Response:
     if not session:
         return json_response(ok=False, status=401, error="login required")
     with connect_db() as db:
-        account_rows = db.execute("SELECT id,display_name,role,custom_role_id,banned_reason,banned_until,created_at,last_seen FROM accounts ORDER BY created_at DESC LIMIT 500").fetchall()
+        account_rows = db.execute("SELECT id,display_name,role,banned_reason,banned_until,created_at,last_seen FROM accounts ORDER BY created_at DESC LIMIT 500").fetchall()
         build_rows = db.execute("SELECT code,name,owner_id,created_at FROM builds ORDER BY created_at DESC LIMIT 200").fetchall()
         audit_rows = db.execute("SELECT created_at,actor,action,target,detail FROM audit ORDER BY id DESC LIMIT 30").fetchall()
         total_accounts = db.execute("SELECT COUNT(*) AS n FROM accounts").fetchone()["n"]
         total_builds = db.execute("SELECT COUNT(*) AS n FROM builds").fetchone()["n"]
         name_rows = db.execute("SELECT id,display_name FROM accounts").fetchall()
-        custom_role_rows = db.execute("SELECT id,name,icon_type,created_at FROM custom_roles ORDER BY name COLLATE NOCASE").fetchall()
+        role_rows = db.execute("SELECT id,name,icon_type,created_at FROM roles ORDER BY name COLLATE NOCASE").fetchall()
     online_by_account = {state.get("account_id"): state for ws, state in CONNECTIONS.items() if not ws.closed and state.get("account_id")}
     users = []
     saved_names = load_display_name_store()
@@ -824,7 +827,7 @@ async def staff_state(request: web.Request) -> web.Response:
         account_id = row["id"]
         live = online_by_account.get(account_id)
         display_name = row["display_name"] or saved_names.get(account_id) or "Name not received yet"
-        users.append({"id": account_id, "display_name": display_name, "role": row["role"], "custom_role_id": row["custom_role_id"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
+        users.append({"id": account_id, "display_name": display_name, "role": row["role"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
                       "ban_until": row["banned_until"], "created_at": row["created_at"], "last_seen": row["last_seen"], "online": bool(live),
                       "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0, "mic_share": bool(live and live.get("mic_share")), "mic_listeners": int(live.get("mic_listeners", 0)) if live else 0})
     return json_response({
@@ -832,7 +835,7 @@ async def staff_state(request: web.Request) -> web.Response:
         "build": int(db_value("build", "1") or "1"), "owner_claim_available": db_value("owner_claim_used", "0") != "1",
         "owner_claim_key": CONFIG["owner_claim_key"] if db_value("owner_claim_used", "0") != "1" else "",
         "users": users,
-        "custom_roles": [dict(row) for row in custom_role_rows],
+        "roles": [dict(row) for row in role_rows],
         "builds": [{**dict(row), "owner_name": display_names.get(row["owner_id"], "Unknown player")} for row in build_rows],
         "audit": [{**dict(row), "actor_name": display_names.get(row["actor"], row["actor"]), "target_name": display_names.get(row["target"], row["target"])} for row in audit_rows],
     })
@@ -998,20 +1001,30 @@ async def set_role(request: web.Request) -> web.Response:
         body = await request.json()
         role = int(body.get("role"))
     except (ValueError, TypeError, AttributeError):
-        return json_response(ok=False, status=400, error="role must be 0, 3 or 4")
-    if role not in {ROLE_MENU, ROLE_ADMIN, ROLE_OWNER}:
-        return json_response(ok=False, status=400, error="role must be 0, 3 or 4")
+        return json_response(ok=False, status=400, error="Choose a valid role")
     with connect_db() as db:
+        role_info = db.execute("SELECT id,name FROM roles WHERE id=?", (role,)).fetchone()
+        if role not in {ROLE_MENU, ROLE_ADMIN, ROLE_OWNER} and not role_info:
+            return json_response(ok=False, status=404, error="Role not found")
         row = db.execute("SELECT role FROM accounts WHERE id=?", (account_id,)).fetchone()
         if not row:
             return json_response(ok=False, status=404, error="account not found")
         db.execute("UPDATE accounts SET role=? WHERE id=?", (role, account_id))
+    update = {"t": "role", "role": role}
+    if role_info:
+        update["role_info"] = {"id": int(role_info["id"]), "name": role_info["name"]}
+    rooms = set()
     for ws, state in list(CONNECTIONS.items()):
         if state.get("account_id") == account_id and not ws.closed:
             state["role"] = role
-            await ws.send_str(json.dumps({"t": "role", "role": role}, separators=(",", ":")))
+            try:
+                await ws.send_str(json.dumps(update, separators=(",", ":")))
+            except Exception:
+                pass
             if state.get("room"):
-                await send_room(state["room"])
+                rooms.add(state["room"])
+    for room in rooms:
+        await send_room(room)
     audit(session["username"], "role_changed", account_id, str(role))
     return json_response({"id": account_id, "role": role})
 
@@ -1218,7 +1231,7 @@ async def role_icon_response(request: web.Request) -> web.Response:
     except (TypeError, ValueError):
         return web.Response(status=404)
     with connect_db() as db:
-        row = db.execute("SELECT icon_data FROM custom_roles WHERE id=?", (role_id,)).fetchone()
+        row = db.execute("SELECT icon_data FROM roles WHERE id=?", (role_id,)).fetchone()
     if not row:
         return web.Response(status=404)
     try:
@@ -1237,7 +1250,7 @@ async def role_icon_response(request: web.Request) -> web.Response:
     return web.Response(body=raw, content_type=mime, headers={"Cache-Control": "public, max-age=300"})
 
 
-async def custom_role_icon(request: web.Request) -> web.Response:
+async def staff_role_icon(request: web.Request) -> web.Response:
     if not staff_session(request):
         return web.Response(status=401)
     return await role_icon_response(request)
@@ -1247,7 +1260,7 @@ async def game_role_icon(request: web.Request) -> web.Response:
     return await role_icon_response(request)
 
 
-async def create_custom_role(request: web.Request) -> web.Response:
+async def create_role(request: web.Request) -> web.Response:
     session = staff_session(request)
     check_csrf(request, session)
     try:
@@ -1259,25 +1272,28 @@ async def create_custom_role(request: web.Request) -> web.Response:
     name = safe_role_name(body.get("name"))
     if not name:
         return json_response(ok=False, status=400, error="Enter a role name")
+    if name.casefold() in {"menu", "admin", "owner"}:
+        return json_response(ok=False, status=409, error="That name is reserved for a built-in role")
     try:
         icon_data, icon_type = safe_role_icon(body.get("icon_data"))
     except (ValueError, UnicodeDecodeError) as error:
         return json_response(ok=False, status=400, error=str(error))
     with connect_db() as db:
-        count = int(db.execute("SELECT COUNT(*) AS n FROM custom_roles").fetchone()["n"])
+        db.execute("BEGIN IMMEDIATE")
+        count = int(db.execute("SELECT COUNT(*) AS n FROM roles").fetchone()["n"])
         if count >= ROLE_LIMIT:
-            return json_response(ok=False, status=409, error=f"You can create up to {ROLE_LIMIT} custom roles")
+            return json_response(ok=False, status=409, error=f"You can create up to {ROLE_LIMIT} roles")
+        role_id = int(db.execute("SELECT COALESCE(MAX(id),99)+1 AS id FROM roles").fetchone()["id"])
         try:
-            cursor = db.execute("INSERT INTO custom_roles(name,icon_data,icon_type,created_at) VALUES(?,?,?,?)",
-                                (name, icon_data, icon_type, utc_now()))
+            db.execute("INSERT INTO roles(id,name,icon_data,icon_type,created_at) VALUES(?,?,?,?,?)",
+                       (role_id, name, icon_data, icon_type, utc_now()))
         except sqlite3.IntegrityError:
             return json_response(ok=False, status=409, error="A role with that name already exists")
-        role_id = int(cursor.lastrowid)
-    audit(session["username"], "custom_role_created", str(role_id), name)
+    audit(session["username"], "role_created", str(role_id), name)
     return json_response({"id": role_id, "name": name, "icon_data": icon_data, "icon_type": icon_type})
 
 
-async def delete_custom_role(request: web.Request) -> web.Response:
+async def delete_role(request: web.Request) -> web.Response:
     session = staff_session(request)
     check_csrf(request, session)
     try:
@@ -1285,49 +1301,25 @@ async def delete_custom_role(request: web.Request) -> web.Response:
     except (TypeError, ValueError):
         return json_response(ok=False, status=400, error="Invalid role")
     with connect_db() as db:
-        row = db.execute("SELECT name FROM custom_roles WHERE id=?", (role_id,)).fetchone()
+        row = db.execute("SELECT name FROM roles WHERE id=?", (role_id,)).fetchone()
         if not row:
             return json_response(ok=False, status=404, error="Role not found")
-        db.execute("UPDATE accounts SET custom_role_id=NULL WHERE custom_role_id=?", (role_id,))
-        db.execute("DELETE FROM custom_roles WHERE id=?", (role_id,))
-    audit(session["username"], "custom_role_deleted", str(role_id), row["name"])
-    for room in {state.get("room") for ws, state in list(CONNECTIONS.items()) if not ws.closed and state.get("room")}:
+        db.execute("UPDATE accounts SET role=? WHERE role=?", (ROLE_MENU, role_id))
+        db.execute("DELETE FROM roles WHERE id=?", (role_id,))
+    rooms = set()
+    for ws, state in list(CONNECTIONS.items()):
+        if int(state.get("role") or 0) == role_id and not ws.closed:
+            state["role"] = ROLE_MENU
+            try:
+                await ws.send_str(json.dumps({"t": "role", "role": ROLE_MENU}, separators=(",", ":")))
+            except Exception:
+                pass
+        if state.get("room"):
+            rooms.add(state["room"])
+    for room in rooms:
         await send_room(room)
+    audit(session["username"], "role_deleted", str(role_id), row["name"])
     return json_response({"deleted": True, "id": role_id})
-
-
-async def assign_custom_role(request: web.Request) -> web.Response:
-    session = staff_session(request)
-    check_csrf(request, session)
-    account_id = request.match_info["account_id"]
-    try:
-        body = await request.json()
-    except (ValueError, TypeError):
-        return json_response(ok=False, status=400, error="invalid request")
-    if not isinstance(body, dict):
-        return json_response(ok=False, status=400, error="invalid request")
-    role_value = body.get("role_id")
-    role_id = None
-    if role_value not in (None, "", 0, "0"):
-        try:
-            role_id = int(role_value)
-        except (TypeError, ValueError):
-            return json_response(ok=False, status=400, error="Invalid role")
-        with connect_db() as db:
-            if not db.execute("SELECT 1 FROM custom_roles WHERE id=?", (role_id,)).fetchone():
-                return json_response(ok=False, status=404, error="Role not found")
-    with connect_db() as db:
-        account = db.execute("SELECT id FROM accounts WHERE id=?", (account_id,)).fetchone()
-        if not account:
-            return json_response(ok=False, status=404, error="Account not found")
-        db.execute("UPDATE accounts SET custom_role_id=? WHERE id=?", (role_id, account_id))
-    detail = "Removed custom role" if role_id is None else f"Assigned custom role {role_id}"
-    audit(session["username"], "custom_role_assigned", account_id, detail)
-    for room in {state.get("room") for ws, state in list(CONNECTIONS.items())
-                 if not ws.closed and state.get("account_id") == account_id and state.get("room")}:
-        await send_room(room)
-    return json_response({"id": account_id, "role_id": role_id})
-
 
 
 async def unban_user(request: web.Request) -> web.Response:
@@ -1429,10 +1421,9 @@ def make_app() -> web.Application:
     app.router.add_get("/staff/api/remote-menu/{account_id}", staff_remote_menu)
     app.router.add_post("/staff/api/remote-menu/{account_id}/action", staff_remote_action)
     app.router.add_post("/staff/api/users/{account_id}/role", set_role)
-    app.router.add_get("/staff/api/roles/{role_id}/icon", custom_role_icon)
-    app.router.add_post("/staff/api/roles", create_custom_role)
-    app.router.add_delete("/staff/api/roles/{role_id}", delete_custom_role)
-    app.router.add_post("/staff/api/users/{account_id}/custom-role", assign_custom_role)
+    app.router.add_get("/staff/api/roles/{role_id}/icon", staff_role_icon)
+    app.router.add_post("/staff/api/roles", create_role)
+    app.router.add_delete("/staff/api/roles/{role_id}", delete_role)
     app.router.add_post("/staff/api/users/{account_id}/ban", ban_user)
     app.router.add_post("/staff/api/users/{account_id}/unban", unban_user)
     app.router.add_post("/staff/api/pull-room", pull_into_room)
