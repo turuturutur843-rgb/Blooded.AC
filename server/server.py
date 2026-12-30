@@ -695,92 +695,120 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     await update_spectate_audio_counts()
                 elif kind == "spectate_frame":
                     if not state.get("spectate_share") or not state.get("game_id"):
+                        state["spectate_frame_last_reject"] = "sharing disabled or no active game ID"
                         continue
                     now = time.monotonic()
+                    state["spectate_frame_packets"] = int(state.get("spectate_frame_packets", 0)) + 1
+                    state["spectate_frame_received_at"] = now
                     if now - float(state.get("spectate_frame_at", 0.0)) < 0.10:
                         continue
                     frame = message.get("frame")
                     if not isinstance(frame, dict):
+                        state["spectate_frame_last_reject"] = "frame payload is not an object"
+                        state["spectate_frame_rejected_at"] = now
                         continue
-                    parts = frame.get("parts")
-                    items = frame.get("items")
-                    if not isinstance(parts, list) or len(parts) != 4 or not isinstance(items, list) or len(items) > 8:
-                        continue
-                    item_ids = frame.get("item_ids", [""] * len(items))
-                    bones = frame.get("bones", [])
-                    if not isinstance(item_ids, list) or len(item_ids) != len(items) or not isinstance(bones, list) or len(bones) > 48:
-                        continue
-                    if len(json.dumps(frame, separators=(",", ":"))) > 24000:
-                        continue
+
                     def valid_point(point):
-                        return isinstance(point, list) and len(point) == 3 and all(isinstance(v, (int, float)) and math.isfinite(v) and abs(v) <= 100000 for v in point)
-                    rotations = frame.get("rotations", [])
-                    item_rotations = frame.get("item_rotations", [])
+                        return isinstance(point, list) and len(point) == 3 and all(
+                            isinstance(v, (int, float)) and math.isfinite(v) and abs(v) <= 100000 for v in point
+                        )
+
                     def valid_rotation(rotation):
-                        return isinstance(rotation, list) and len(rotation) == 4 and all(isinstance(v, (int, float)) and math.isfinite(v) and abs(v) <= 1.01 for v in rotation)
+                        return isinstance(rotation, list) and len(rotation) == 4 and all(
+                            isinstance(v, (int, float)) and math.isfinite(v) and abs(v) <= 1.01 for v in rotation
+                        )
+
+                    parts = frame.get("parts")
+                    if not isinstance(parts, list) or len(parts) != 4 or not all(valid_point(point) for point in parts):
+                        state["spectate_frame_last_reject"] = "player body positions are missing or invalid"
+                        state["spectate_frame_rejected_at"] = now
+                        continue
+
+                    items = frame.get("items", [])
+                    if not isinstance(items, list):
+                        items = []
+                    items = [point for point in items[:8] if valid_point(point)]
+                    frame["items"] = items
+
+                    item_ids = frame.get("item_ids", [])
+                    if not isinstance(item_ids, list):
+                        item_ids = []
+                    item_ids = [
+                        value if isinstance(value, str) and len(value) <= 96 and re.fullmatch(r"[A-Za-z0-9_]*", value) else ""
+                        for value in item_ids[:len(items)]
+                    ]
+                    item_ids.extend([""] * (len(items) - len(item_ids)))
+                    frame["item_ids"] = item_ids
+
+                    rotations = frame.get("rotations", [])
+                    if not isinstance(rotations, list) or len(rotations) != 4 or not all(valid_rotation(q) for q in rotations):
+                        frame.pop("rotations", None)
+                    item_rotations = frame.get("item_rotations", [])
+                    if not isinstance(item_rotations, list) or len(item_rotations) != len(items) or not all(valid_rotation(q) for q in item_rotations):
+                        frame.pop("item_rotations", None)
                     camera = frame.get("camera")
-                    if not all(valid_point(point) for point in parts) or not all(valid_point(point) for point in items):
-                        continue
                     if camera is not None and not valid_point(camera):
-                        continue
-                    if rotations and (not isinstance(rotations, list) or len(rotations) != 4 or not all(valid_rotation(q) for q in rotations)):
-                        continue
-                    if item_rotations and (not isinstance(item_rotations, list) or len(item_rotations) != len(items) or not all(valid_rotation(q) for q in item_rotations)):
-                        continue
-                    valid_ids = True
-                    for item_id in item_ids:
-                        if not isinstance(item_id, str) or len(item_id) > 96 or (item_id and not re.fullmatch(r"[A-Za-z0-9_]+", item_id)):
-                            valid_ids = False
-                            break
-                    if not valid_ids:
-                        continue
-                    valid_bones = True
-                    for bone in bones:
+                        frame.pop("camera", None)
+
+                    bones = frame.get("bones", [])
+                    if not isinstance(bones, list):
+                        bones = []
+                    valid_bones = []
+                    for bone in bones[:48]:
                         if not isinstance(bone, dict):
-                            valid_bones = False
-                            break
+                            continue
                         path = bone.get("path")
                         if not isinstance(path, str) or not path or len(path) > 256 or not path.isascii():
-                            valid_bones = False
-                            break
+                            continue
                         if not valid_point(bone.get("p")) or not valid_rotation(bone.get("r")):
-                            valid_bones = False
-                            break
-                    if not valid_bones:
-                        continue
+                            continue
+                        valid_bones.append(bone)
+                    frame["bones"] = valid_bones
+
                     environment = frame.get("environment")
                     if environment is not None:
-                        if not isinstance(environment, list) or len(environment) > 16:
-                            continue
-                        valid_environment = True
-                        for item in environment:
-                            if not isinstance(item, dict):
-                                valid_environment = False
-                                break
-                            mesh = item.get("mesh")
-                            materials = item.get("materials", [])
-                            if not isinstance(mesh, str) or not mesh or len(mesh) > 96 or not mesh.isascii():
-                                valid_environment = False
-                                break
-                            if not isinstance(materials, list) or len(materials) > 2 or any(not isinstance(value, str) or len(value) > 96 or not value.isascii() for value in materials):
-                                valid_environment = False
-                                break
-                            scale = item.get("s")
-                            if not valid_point(item.get("p")) or not valid_rotation(item.get("r")) or not valid_point(scale):
-                                valid_environment = False
-                                break
-                            if any(abs(value) < 0.0001 or abs(value) > 100 for value in scale):
-                                valid_environment = False
-                                break
-                        if not valid_environment:
-                            continue
-                        state["spectate_environment"] = environment
+                        safe_environment = []
+                        if isinstance(environment, list):
+                            for item in environment[:16]:
+                                if not isinstance(item, dict):
+                                    continue
+                                mesh = item.get("mesh")
+                                if not isinstance(mesh, str) or not mesh or len(mesh) > 96 or not mesh.isascii():
+                                    continue
+                                position = item.get("p")
+                                rotation = item.get("r")
+                                scale = item.get("s")
+                                if not valid_point(position) or not valid_rotation(rotation) or not valid_point(scale):
+                                    continue
+                                if any(abs(value) < 0.0001 or abs(value) > 100 for value in scale):
+                                    continue
+                                materials = item.get("materials", [])
+                                if not isinstance(materials, list):
+                                    materials = []
+                                materials = [
+                                    value for value in materials[:2]
+                                    if isinstance(value, str) and len(value) <= 96 and value.isascii()
+                                ]
+                                safe_environment.append({
+                                    "mesh": mesh, "p": position, "r": rotation, "s": scale, "materials": materials
+                                })
+                        frame["environment"] = safe_environment
+                        state["spectate_environment"] = safe_environment
                     elif state.get("spectate_environment"):
                         frame["environment"] = state["spectate_environment"]
+
                     if len(json.dumps(frame, separators=(",", ":"))) > 24000:
+                        frame.pop("environment", None)
+                    if len(json.dumps(frame, separators=(",", ":"))) > 24000:
+                        frame["bones"] = []
+                    if len(json.dumps(frame, separators=(",", ":"))) > 24000:
+                        state["spectate_frame_last_reject"] = "player frame exceeds the 24 KB limit"
+                        state["spectate_frame_rejected_at"] = now
                         continue
+
                     state["spectate_frame_at"] = now
                     state["spectate_frame"] = frame
+                    state["spectate_frame_last_reject"] = ""
                     packet = {"t": "spectate_frame", "id": int(state.get("game_id") or 0), "name": state.get("display_name", ""), "room": state.get("room", ""), "frame": frame}
                     for viewer, viewer_state in list(CONNECTIONS.items()):
                         if viewer is not ws and not viewer.closed and viewer_state.get("hello") and viewer_state.get("spectate_watch"):
@@ -1115,7 +1143,11 @@ async def staff_spectate(request: web.Request) -> web.Response:
         state for state in with_frames
         if now - float(state.get("spectate_frame_at", 0.0)) <= 2.5
     ]
-
+    packet_sessions = [
+        state for state in in_room
+        if now - float(state.get("spectate_frame_received_at", 0.0)) <= 15.0
+        and float(state.get("spectate_frame_received_at", 0.0)) > 0.0
+    ]
     players = {}
     for state in fresh:
         account_id = str(state.get("account_id") or "")
@@ -1132,6 +1164,11 @@ async def staff_spectate(request: web.Request) -> web.Response:
             "frame": state["spectate_frame"],
         }
 
+    latest_reject = next((
+        state.get("spectate_frame_last_reject") for state in sorted(
+            packet_sessions, key=lambda value: float(value.get("spectate_frame_received_at", 0.0)), reverse=True
+        ) if state.get("spectate_frame_last_reject")
+    ), "")
     if not matching:
         reason = "offline"
         message = "No connected Blooded.AC game client matches this selection."
@@ -1141,9 +1178,12 @@ async def staff_spectate(request: web.Request) -> web.Response:
     elif not in_room:
         reason = "not_in_room"
         message = "The player is connected, but has not joined an Animal Company lobby."
+    elif not packet_sessions:
+        reason = "no_packets"
+        message = "The game client is not sending Spectate frame packets. Restart Blooded.AC in the headset; if it persists, the installed plugin needs an update."
     elif not with_frames:
-        reason = "waiting_for_frames"
-        message = "The player is in a lobby, but their game client has not sent a 3D frame yet. Update or restart Blooded.AC on that headset."
+        reason = "rejected_frames"
+        message = "The server received Spectate packets but rejected every frame: " + (latest_reject or "unknown validation error")
     elif not fresh:
         reason = "stale_frames"
         message = "The last 3D frame is stale. Check the player's game connection."
@@ -1157,8 +1197,11 @@ async def staff_spectate(request: web.Request) -> web.Response:
         "online_sessions": len(matching),
         "sharing_sessions": len(sharing),
         "in_room_sessions": len(in_room),
+        "packet_sessions": len(packet_sessions),
         "frame_sessions": len(with_frames),
         "fresh_sessions": len(fresh),
+        "rejected_reason": latest_reject,
+        "packet_counts": [int(state.get("spectate_frame_packets", 0)) for state in packet_sessions],
     }
     return json_response({"players": list(players.values()), "diagnostic": diagnostic})
 
