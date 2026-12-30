@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from aiohttp import web, WSMsgType
+from aiohttp import ClientError, ClientSession, ClientTimeout, web, WSMsgType
 
 ROOT = Path(__file__).resolve().parent
 
@@ -48,6 +48,8 @@ COOKIE_NAME = "blooded_staff"
 SESSION_TTL = 12 * 60 * 60
 MAX_BUILD_BYTES = 48_000
 MAX_WS_BYTES = 64 * 1024
+MAX_EVENT_ASSET_BYTES = 64 * 1024 * 1024
+EVENT_ASSET_ORIGIN = "https://astro-online.astro-online.workers.dev"
 ROLE_MENU = 0
 ROLE_ADMIN = 3
 ROLE_OWNER = 4
@@ -135,7 +137,7 @@ TICKETS: dict[str, tuple[str, float]] = {}
 CONNECTIONS: dict[web.WebSocketResponse, dict] = {}
 REMOTE_REQUESTS: dict[str, tuple[web.WebSocketResponse, web.WebSocketResponse, float]] = {}
 REMOTE_SESSIONS: dict[str, tuple[web.WebSocketResponse, web.WebSocketResponse]] = {}
-ACTIVE_SHOWS: dict[str, dict] = {}
+ACTIVE_SHOW: dict | None = None
 STAFF_REMOTE_STATE: dict[str, dict] = {}
 STAFF_AUDIO: dict[web.WebSocketResponse, str] = {}
 LOGIN_ATTEMPTS: dict[str, list[float]] = {}
@@ -344,11 +346,28 @@ async def send_room(room: str) -> None:
             pass
 
 
-async def send_show(room: str, target: web.WebSocketResponse | None = None) -> None:
-    if not room:
-        return
-    show = ACTIVE_SHOWS.get(room)
-    message = {"t": "show", "room": room}
+def event_snapshot() -> dict:
+    show = ACTIVE_SHOW
+    if not show:
+        return {"active": False, "online_count": connected_count()}
+    owner_name = "Unknown player"
+    with connect_db() as db:
+        row = db.execute("SELECT display_name FROM accounts WHERE id=?", (show.get("owner_account", ""),)).fetchone()
+        if row and row["display_name"]:
+            owner_name = row["display_name"]
+    return {
+        "active": True,
+        "name": show["show"],
+        "title": "Titanic Concert" if show["show"] == "titanic" else show["show"],
+        "owner": owner_name,
+        "elapsed_seconds": max(0, int(time.monotonic() - show["started"])),
+        "online_count": connected_count(),
+    }
+
+
+async def send_show(target: web.WebSocketResponse | None = None) -> None:
+    show = ACTIVE_SHOW
+    message = {"t": "show"}
     if show:
         message.update({
             "show": show["show"],
@@ -361,11 +380,17 @@ async def send_show(room: str, target: web.WebSocketResponse | None = None) -> N
             "yaw": show["yaw"],
         })
     if target is not None:
+        if show:
+            message["mine"] = CONNECTIONS.get(target, {}).get("account_id") == show.get("owner_account")
         await send_ws(target, message)
         return
     for ws, state in list(CONNECTIONS.items()):
-        if not ws.closed and state.get("hello") and state.get("room") == room:
-            await send_ws(ws, message)
+        if ws.closed or not state.get("hello"):
+            continue
+        payload = dict(message)
+        if show:
+            payload["mine"] = state.get("account_id") == show.get("owner_account")
+        await send_ws(ws, payload)
 
 
 async def send_blackhole(room: str, state: dict, active: bool | None = None) -> None:
@@ -533,6 +558,7 @@ async def create_ticket(request: web.Request) -> web.Response:
 
 
 async def websocket(request: web.Request) -> web.StreamResponse:
+    global ACTIVE_SHOW
     ticket = request.query.get("t", "")
     entry = TICKETS.pop(ticket, None)
     if not entry or entry[1] < time.monotonic():
@@ -581,10 +607,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     build = int(db_value("build", "1") or "1")
                     await ws.send_str(json.dumps({"t": "build", "n": build}, separators=(",", ":")))
                     await broadcast_online()
+                    await send_show(ws)
                     if state["room"]:
                         await send_room(state["room"])
                         await send_blackholes(state["room"])
-                        await send_show(state["room"], ws)
                     continue
                 if not state["hello"]:
                     await ws.close(code=1008, message=b"hello required")
@@ -705,15 +731,11 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         if state.get("blackhole"):
                             state["blackhole"] = None
                             await send_blackhole(old_room, state, False)
-                        old_show = ACTIVE_SHOWS.get(old_room)
-                        if old_show and old_show.get("owner_account") == account_id:
-                            ACTIVE_SHOWS.pop(old_room, None)
-                            await send_show(old_room)
                         await send_room(old_room)
                     if state["room"]:
                         await send_room(state["room"])
                         await send_blackholes(state["room"])
-                        await send_show(state["room"])
+                    await send_show(ws)
                 elif kind == "show_play":
                     room = state.get("room", "")
                     game_id = int(state.get("game_id") or 0)
@@ -732,7 +754,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     if not all(math.isfinite(value) for value in (x, y, z, yaw)) or any(abs(value) > 100000 for value in (x, y, z)):
                         await result(ws, int(message.get("seq") or 0), error="The event position is invalid")
                         continue
-                    ACTIVE_SHOWS[room] = {
+                    if ACTIVE_SHOW is not None:
+                        await result(ws, int(message.get("seq") or 0), error="An event is already running")
+                        continue
+                    ACTIVE_SHOW = {
                         "show": show_name,
                         "id": secrets.randbelow(0x7FFFFFFE) + 1,
                         "by": game_id,
@@ -744,16 +769,15 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         "yaw": yaw,
                     }
                     await result(ws, int(message.get("seq") or 0), data={"started": True})
-                    await send_show(room)
+                    await send_show()
                 elif kind == "show_stop":
-                    room = state.get("room", "")
-                    show = ACTIVE_SHOWS.get(room)
+                    show = ACTIVE_SHOW
                     if show and show.get("owner_account") != account_id and int(state.get("role") or 0) != ROLE_OWNER:
                         await result(ws, int(message.get("seq") or 0), error="Only the event owner can stop this event")
                         continue
-                    ACTIVE_SHOWS.pop(room, None)
+                    ACTIVE_SHOW = None
                     await result(ws, int(message.get("seq") or 0), data={"stopped": True})
-                    await send_show(room)
+                    await send_show()
                 elif kind == "blackhole":
                     room = state.get("room", "")
                     if not room or int(state.get("game_id") or 0) <= 0:
@@ -801,15 +825,15 @@ async def websocket(request: web.Request) -> web.StreamResponse:
         state["mic_share"] = False
         state["mic_listeners"] = 0
         CONNECTIONS.pop(ws, None)
-        active = ACTIVE_SHOWS.get(old_room)
+        active = ACTIVE_SHOW
         if active and active.get("owner_account") == account_id:
-            ACTIVE_SHOWS.pop(old_room, None)
+            ACTIVE_SHOW = None
         await ws.close()
         await broadcast_online()
         if old_room:
             await send_room(old_room)
-            if active and active.get("owner_account") == account_id:
-                await send_show(old_room)
+        if active and active.get("owner_account") == account_id:
+            await send_show()
     return ws
 
 
@@ -908,6 +932,7 @@ async def staff_state(request: web.Request) -> web.Response:
                       "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0, "mic_share": bool(live and live.get("mic_share")), "mic_listeners": int(live.get("mic_listeners", 0)) if live else 0})
     return json_response({
         "online": connected_count(), "accounts": int(total_accounts), "build_count": int(total_builds),
+        "event": event_snapshot(),
         "build": int(db_value("build", "1") or "1"), "owner_claim_available": db_value("owner_claim_used", "0") != "1",
         "owner_claim_key": CONFIG["owner_claim_key"] if db_value("owner_claim_used", "0") != "1" else "",
         "users": users,
@@ -1464,6 +1489,46 @@ async def delete_build(request: web.Request) -> web.Response:
     return json_response({"deleted": True, "code": code})
 
 
+async def staff_stop_event(request: web.Request) -> web.Response:
+    global ACTIVE_SHOW
+    session = staff_session(request)
+    check_csrf(request, session)
+    show = ACTIVE_SHOW
+    if not show:
+        return json_response({"stopped": False, "event": event_snapshot()})
+    ACTIVE_SHOW = None
+    await send_show()
+    audit(session["username"], "global_event_stopped", "all", show["show"])
+    return json_response({"stopped": True, "event": event_snapshot()})
+
+
+async def event_asset(request: web.Request) -> web.Response:
+    show = request.match_info.get("show", "")
+    filename = request.match_info.get("filename", "")
+    if show != "titanic" or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", filename):
+        return web.Response(status=404, text="event asset not found")
+    limit = 2 * 1024 * 1024 if filename.endswith((".json", ".txt")) else MAX_EVENT_ASSET_BYTES
+    timeout = ClientTimeout(total=180, connect=10, sock_read=150)
+    url = f"{EVENT_ASSET_ORIGIN}/ac/api/event/{show}/{filename}"
+    try:
+        async with ClientSession(timeout=timeout) as client:
+            async with client.get(url, allow_redirects=True) as upstream:
+                if upstream.status != 200:
+                    return web.Response(status=502, text="event asset source is unavailable")
+                if upstream.content_length is not None and upstream.content_length > limit:
+                    return web.Response(status=413, text="event asset is too large")
+                content = bytearray()
+                async for part in upstream.content.iter_chunked(65536):
+                    if len(content) + len(part) > limit:
+                        return web.Response(status=413, text="event asset is too large")
+                    content.extend(part)
+                content_type = upstream.headers.get("Content-Type", "application/octet-stream").split(";", 1)[0]
+                return web.Response(body=bytes(content), content_type=content_type,
+                                    headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"})
+    except (asyncio.TimeoutError, ClientError, OSError):
+        return web.Response(status=502, text="event asset source could not be reached")
+
+
 async def health(_: web.Request) -> web.Response:
     return json_response({"service": "Blooded.AC", "status": "ok", "online": connected_count()})
 
@@ -1486,6 +1551,7 @@ def make_app() -> web.Application:
     app.router.add_get("/healthz", health)
     app.router.add_post("/ac/api/register", register)
     app.router.add_post("/ac/api/session", create_ticket)
+    app.router.add_get("/ac/api/event/{show}/{filename}", event_asset)
     app.router.add_get("/ac/api/ws", websocket)
     app.router.add_get("/ac/api/roles/{role_id}/icon", game_role_icon)
     app.router.add_get("/staff/", panel_static)
@@ -1504,6 +1570,7 @@ def make_app() -> web.Application:
     app.router.add_post("/staff/api/users/{account_id}/unban", unban_user)
     app.router.add_post("/staff/api/pull-room", pull_into_room)
     app.router.add_post("/staff/api/announcement", announce)
+    app.router.add_post("/staff/api/events/stop", staff_stop_event)
     app.router.add_post("/staff/api/build", set_build)
     app.router.add_delete("/staff/api/builds/{code}", delete_build)
     return app

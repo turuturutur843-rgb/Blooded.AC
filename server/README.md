@@ -138,6 +138,7 @@ Keep the firewall closed for port `8787` from the public internet; only the reve
 - Assign Menu, Admin or Owner roles.
 - Ban and unban account IDs; bans are enforced during session creation and active connections are disconnected.
 - Broadcast an announcement to connected clients.
+- Monitor and stop global in-game events for every connected client, regardless of room.
 - Set the current build number and immediately notify connected clients.
 - Create custom player roles with an uploaded PNG, JPG, WebP or sanitized SVG badge, assign them to accounts, and remove roles.
 - Review and remove shared Goop builds.
@@ -155,4 +156,4 @@ The service implements the current client endpoints:
 - `POST /ac/api/session`
 - `GET /ac/api/ws?t=...` (WebSocket)
 
-The WebSocket accepts `hello` and `room` messages and supports `build_save`, `build_get` and `build_delete`. Server messages include `welcome`, `online`, `room`, `role`, `build`, `banned` and `announcement`.
+The WebSocket accepts `hello` and `room` messages and supports `build_save`, `build_get`, `build_delete`, `show_play` and `show_stop`. Active events are a single global state: the server broadcasts them to every connected client across all rooms and sends the current state to newly connected clients. The staff panel can inspect and stop the active event. Event files are served through `GET /ac/api/event/{show}/{filename}`, which proxies the approved event assets through the Blooded.AC website domain. Server messages include `welcome`, `online`, `room`, `show`, `role`, `build`, `banned` and `announcement`.
