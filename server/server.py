@@ -1272,6 +1272,8 @@ async def create_role(request: web.Request) -> web.Response:
     name = safe_role_name(body.get("name"))
     if not name:
         return json_response(ok=False, status=400, error="Enter a role name")
+    if name.casefold() in {"menu", "admin", "owner"}:
+        return json_response(ok=False, status=409, error="That name is reserved for a built-in role")
     try:
         icon_data, icon_type = safe_role_icon(body.get("icon_data"))
     except (ValueError, UnicodeDecodeError) as error:
