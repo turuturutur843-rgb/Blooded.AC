@@ -39,6 +39,7 @@
 #include "LinePool.hpp"
 #include "Loot.hpp"
 #include "MenuUsers.hpp"
+#include "MomBoss.hpp"
 #include "Monsters.hpp"
 #include "Missiles.hpp"
 #include "Music.hpp"
@@ -676,6 +677,7 @@ namespace BloodedVR::Mods {
         BotWalk::Register();
         Dumper::Register();
         MenuUsers::Register();
+        BloodedVR::MomBoss::Register();
         VoiceChanger::Register();
         ItemWeight::Register();
         MonsterGrab::Register();
