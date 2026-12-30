@@ -190,6 +190,13 @@ namespace BloodedVR::Online {
         }
 
         void ShowRoom(const json& message) {
+            const std::string room = Text(message, "room");
+            std::uint32_t mine = 0;
+            {
+                std::scoped_lock guard(lock);
+                if (room != wanted.room) return;
+                mine = wanted.id;
+            }
             std::map<std::uint32_t, int> next;
             std::map<std::uint32_t, CustomRole> tags;
             CustomRole self;
@@ -201,14 +208,14 @@ namespace BloodedVR::Online {
                 tag.id = static_cast<int>(Number(custom, "id"));
                 tag.name = Text(custom, "name");
                 if (tag.id > 0 && !tag.name.empty()) {
-                    if (id == wanted.id) self = std::move(tag);
+                    if (id == mine) self = std::move(tag);
                     else tags[id] = std::move(tag);
-                } else if (id == wanted.id) {
+                } else if (id == mine) {
                     self = {};
                 }
             }
             std::scoped_lock guard(lock);
-            if (Text(message, "room") == wanted.room) {
+            if (room == wanted.room) {
                 members = std::move(next);
                 memberCustomRoles = std::move(tags);
                 myCustomRole = std::move(self);
@@ -533,6 +540,7 @@ namespace BloodedVR::Online {
                         told = wanted;
                         members.clear();
                         memberCustomRoles.clear();
+                        myCustomRole = {};
                         messages.push_front(json({{"t", "room"}, {"room", told.room}, {"id", told.id}}).dump());
                     }
                 }
