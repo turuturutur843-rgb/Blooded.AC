@@ -140,10 +140,20 @@ add_library(BloodedAC SHARED
         src/Game/Frozen.cpp
         src/Game/Game.cpp
         src/Game/Gun.cpp
+        src/Game/GrabLock.cpp
+        src/Game/Orb.cpp
+        src/Game/Prop.cpp
         src/Game/NameList.cpp
         src/Game/Pose.cpp
         src/Game/SpawnGuard.cpp
         src/Game/XRInput.cpp
+        src/Event/Concert.cpp
+        src/Event/Fetch.cpp
+        src/Event/Lyrics.cpp
+        src/Event/MapHide.cpp
+        src/Event/Stage.cpp
+        src/Event/Timeline.cpp
+        src/Event/WordBoard.cpp
         src/Menu/Board.cpp
         src/Menu/Canvas.cpp
         src/Menu/Palette.cpp
@@ -152,6 +162,62 @@ add_library(BloodedAC SHARED
         src/Menu/Pack.cpp
         src/Menu/Pages.cpp
         src/Menu/Scene.cpp
+        src/Mods/AlmightyPush.cpp
+        src/Mods/BagInBag.cpp
+        src/Mods/Blast.cpp
+        src/Mods/CarAircraft.cpp
+        src/Mods/CarCabin.cpp
+        src/Mods/CarInterior.cpp
+        src/Mods/CarMode.cpp
+        src/Mods/CarNoises.cpp
+        src/Mods/CarRoad.cpp
+        src/Mods/CarShape.cpp
+        src/Mods/CarSim.cpp
+        src/Mods/CarStyles.cpp
+        src/Mods/CarWheel.cpp
+        src/Mods/Chidori.cpp
+        src/Mods/Clay.cpp
+        src/Mods/CleanMic.cpp
+        src/Mods/Clones.cpp
+        src/Mods/Cloud.cpp
+        src/Mods/DestructoDisc.cpp
+        src/Mods/DragonBall.cpp
+        src/Mods/EmoteSounds.cpp
+        src/Mods/EndlessGuns.cpp
+        src/Mods/EngineSound.cpp
+        src/Mods/EngineVoice.cpp
+        src/Mods/Fire.cpp
+        src/Mods/Fireball.cpp
+        src/Mods/Flight.cpp
+        src/Mods/Flood.cpp
+        src/Mods/Holding.cpp
+        src/Mods/InstantTransmission.cpp
+        src/Mods/ItemLock.cpp
+        src/Mods/Jutsus.cpp
+        src/Mods/Kamehameha.cpp
+        src/Mods/KiBlasts.cpp
+        src/Mods/MonsterGrab.cpp
+        src/Mods/OnlineSounds.cpp
+        src/Mods/Others.cpp
+        src/Mods/Planet.cpp
+        src/Mods/Rain.cpp
+        src/Mods/Rasengan.cpp
+        src/Mods/Rasenshuriken.cpp
+        src/Mods/RedBlue.cpp
+        src/Mods/SpiritBomb.cpp
+        src/Mods/Splash.cpp
+        src/Mods/Storm.cpp
+        src/Mods/Strike.cpp
+        src/Mods/Substitution.cpp
+        src/Mods/SuperSaiyan.cpp
+        src/Mods/Susanoo.cpp
+        src/Mods/Swarm.cpp
+        src/Mods/VoiceCleaner.cpp
+        src/Mods/WaterBall.cpp
+        src/Mods/WaterDragon.cpp
+        src/Mods/WaterPump.cpp
+        src/Mods/WaterShapes.cpp
+        src/Mods/WaterStream.cpp
         src/Mods/AirStrike.cpp
         src/Mods/BlackHole.cpp
         src/Mods/BotBrain.cpp
@@ -243,6 +309,7 @@ set_source_files_properties(assets/Assets.S PROPERTIES
 
 target_include_directories(BloodedAC PRIVATE
         src/Core
+        src/Event
         src/Game
         src/Menu
         src/Mods

@@ -15,6 +15,17 @@
 #include "MenuUsers.hpp"
 #include "MenuState.hpp"
 #include "Mods.hpp"
+#include "CarMode.hpp"
+#include "Concert.hpp"
+#include "EndlessGuns.hpp"
+#include "Holding.hpp"
+#include "ItemLock.hpp"
+#include "Jutsus.hpp"
+#include "MonsterGrab.hpp"
+#include "Prop.hpp"
+#include "RedBlue.hpp"
+#include "Swarm.hpp"
+#include "WaterPump.hpp"
 #include "AirStrike.hpp"
 #include "BlackHole.hpp"
 #include "Builder.hpp"
@@ -183,15 +194,23 @@ namespace {
         Travel::Tick();
         Emotes::Tick(handButtons.menu, newFrame);
         if (newFrame) QuickWheel::Tick();
+        CarMode::Tick(newFrame);
         Runtime::Tick();
         Plugins::EndFrame();
         HollowPurple::Tick();
+        RedBlue::Tick();
         ItemMods::Tick();
+        ItemLock::Tick();
         Prefabs::Tick();
         Giveaway::Tick();
         Monsters::Tick();
         SpawnGuard::Tick();
         Domain::Tick();
+        Jutsus::Tick();
+        Swarm::Tick();
+        WaterPump::Tick();
+        Prop::Tick();
+        EndlessGuns::Tick();
         Wings::Tick();
         Music::Tick();
         Room::Tick();
@@ -205,6 +224,8 @@ namespace {
         Kits::Tick();
         Experimental::Tick();
         MenuUsers::Tick();
+        Concert::Tick();
+        Game::TickEffects();
         Labels::Tick();
         const double menuStart = Runtime::Now();
         if (newFrame) {
@@ -225,10 +246,13 @@ namespace {
         BNM::InvokeHook(update, NewUpdate, oldUpdate);
         Weapons::InstallHooks();
         ItemMods::InstallHooks();
+        MonsterGrab::InstallHooks();
+        Holding::InstallHooks();
         Protection::InstallHooks();
         Sound::InstallHooks();
         Speech::InstallHooks();
         Emotes::InstallHooks();
+        Concert::InstallHooks();
     }
 }
 

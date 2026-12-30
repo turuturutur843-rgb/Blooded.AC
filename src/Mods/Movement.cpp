@@ -22,6 +22,10 @@ namespace BloodedVR::Movement {
         constexpr float kGlideSink = 1.5f;
         constexpr float kLandingSpeed = 4.0f;
         constexpr float kFastFall = 7.0f;
+        constexpr float kHoverRise = 4.0f;
+        constexpr float kHoverSink = 3.0f;
+        constexpr float kHoverDepth = 15.0f;
+        constexpr float kHoverHeadroom = 0.7f;
 
         bool walking = false;
 
@@ -120,6 +124,25 @@ namespace BloodedVR::Movement {
             SetVelocity(next);
         }
 
+        float hoverLevel = 0.0f;
+
+        void Hover() {
+            const Vector3 position = BodyPosition();
+            const float height = Options::hoverHeight.Float();
+            RaycastHit hit;
+            if (FindWall(position, kDown, hit, height + kHoverDepth)) hoverLevel = hit.point.y + height;
+            float level = hoverLevel;
+            if (FindWall(position, kUp, hit, height + kHoverHeadroom)) level = std::min(level, hit.point.y - kHoverHeadroom);
+            ::Transform* body = player->Body()->GetTransform();
+            Vector3 way = Flat(body->GetRight()) * input.leftX + Flat(body->GetForward()) * input.leftY;
+            const float push = way.magnitude();
+            if (push < kStickDeadZone) way = Vector3(0.0f, 0.0f, 0.0f);
+            else if (push > 1.0f) way = way * (1.0f / push);
+            Vector3 next = Vector3::Lerp(Velocity(), way * Options::hoverSpeed.Float(), Follow(6.0f));
+            next.y = std::clamp((level - position.y) * 4.0f, -kHoverSink, kHoverRise) - player->Gravity().y * DeltaTime();
+            SetVelocity(next);
+        }
+
         void SoftLanding() {
             Vector3 velocity = Velocity();
             const float fall = -velocity.y;
@@ -146,6 +169,8 @@ namespace BloodedVR::Movement {
                   [] { walking = false; }, {"Joystick Fly"});
         AddToggle(Category::kMovement, "Jump Button", "Press A to jump, and again in the air for extra jumps", JumpButton, {}, {}, {"Velo Fly"});
         AddToggle(Category::kMovement, "Glider", "Stretch both arms out while falling to glide where you look, look down to dive", Glider);
+        AddToggle(Category::kMovement, "Hover", "You float above the ground, the left stick moves you", Hover, [] { hoverLevel = BodyPosition().y; }, {},
+                  {"Stick Walk", "Jump Button", "Glider", "Joystick Fly", "Head Fly", "Velo Fly", "Up & Down", "Bot Movement", "Car Mode"});
         AddToggle(Category::kMovement, "Soft Landing", "Slows a long fall just before you hit the ground", SoftLanding);
         AddToggle(Category::kClimbing, "Climb Anywhere", "Hold grip on any wall or ceiling and pull yourself along it", ClimbAnywhere, {}, LetGo,
                   {"Platforms", "Frozone", "Wall Assist", "Pull Mod", "Iron Man"});

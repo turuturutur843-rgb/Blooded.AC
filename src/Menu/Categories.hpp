@@ -7,6 +7,8 @@ namespace BloodedVR::Category {
     inline constexpr const char* kFlying = "Flying";
     inline constexpr const char* kSpeed = "Speed";
     inline constexpr const char* kClimbing = "Climbing";
+    inline constexpr const char* kCar = "Car";
+    inline constexpr const char* kAircraft = "Aircraft";
 
     inline constexpr const char* kTeleport = "Teleport";
     inline constexpr const char* kWaypoints = "Waypoints";
@@ -27,6 +29,7 @@ namespace BloodedVR::Category {
     inline constexpr const char* kKit = "Item Kit";
     inline constexpr const char* kBags = "Bags";
     inline constexpr const char* kEditItems = "Edit Items";
+    inline constexpr const char* kAbilities = "Item Abilities";
     inline constexpr const char* kLoot = "Loot";
     inline constexpr const char* kBuilder = "Builder";
     inline constexpr const char* kGoop = "Goop Builds";
@@ -40,10 +43,13 @@ namespace BloodedVR::Category {
     inline constexpr const char* kWeapons = "Weapons";
     inline constexpr const char* kHeldWeapons = "Held Weapons";
     inline constexpr const char* kPowers = "Powers";
+    inline constexpr const char* kJutsus = "Jutsus";
+    inline constexpr const char* kDragonBall = "Dragon Ball";
 
     inline constexpr const char* kFun = "Fun";
     inline constexpr const char* kEmotes = "Emotes";
     inline constexpr const char* kSoundBoard = "Sound Board";
+    inline constexpr const char* kOnlineSounds = "Online Sounds";
     inline constexpr const char* kMusic = "Music";
     inline constexpr const char* kRock = "Rock Printer";
 
@@ -63,6 +69,8 @@ namespace BloodedVR::Category {
             {kFlying, kMovement},
             {kSpeed, kMovement},
             {kClimbing, kMovement},
+            {kCar, kMovement},
+            {kAircraft, kCar},
             {kTeleport, kTop},
             {kWaypoints, kTeleport},
             {kPlayers, kTeleport},
@@ -76,6 +84,7 @@ namespace BloodedVR::Category {
             {kKit, kItems},
             {kBags, kItems},
             {kEditItems, kItems},
+            {kAbilities, kItems},
             {kLoot, kItems},
             {kBuilder, kItems},
             {kGoop, kItems},
@@ -87,9 +96,12 @@ namespace BloodedVR::Category {
             {kWeapons, kTop},
             {kHeldWeapons, kWeapons},
             {kPowers, kWeapons},
+            {kJutsus, kWeapons},
+            {kDragonBall, kWeapons},
             {kFun, kTop},
             {kEmotes, kFun},
             {kSoundBoard, kFun},
+            {kOnlineSounds, kSoundBoard},
             {kMusic, kFun},
             {kRock, kFun},
             {kRoom, kTop},
@@ -100,37 +112,38 @@ namespace BloodedVR::Category {
     };
 
     inline constexpr const char* kOrder[] = {
-            "Stick Walk", "Jump Button", "Glider", "Soft Landing", "Web Shooters", "Noclip", "Gravity Modifier",
-            "Joystick Fly", "Head Fly", "Velo Fly", "Iron Man", "Up & Down", "Fly Towards Gun",
-            "Speed Boost", "Grip Speed Boost", "No Item Weight", "Dash", "Pull Mod", "Slow Time", "Time Changer",
-            "Climb Anywhere", "Platforms", "Frozone", "Spider Walk", "Wall Assist", "No Slip",
-            "Teleport Gun", "Ender Pearl", "Home Trip", "Go Back", "Rewind", "Unstuck", "Void Rescue",
-            "Show Waypoints", "Menu User Markers",
-            "Join Menu Code", "Join Random Room", "Go To Last Room", "Leave Room",
-            "RPC Blocker", "Size Changer", "Voice Changer", "Long Arms", "Quick Wheel", "Punch Mod", "Give Self Money",
-            "Ghost Monkey", "Invisible", "Rig Gun", "Grab Rig", "Fake Lag", "Spin Bot", "Head Trick",
-            "Night Vision", "Head Lamp", "Wrist Info", "Performance Mode",
-            "Radar", "Player Names", "Player Boxes", "Player Tracers", "Loot Names", "Monster Names", "Monster Boxes", "Monster Tracers", "Breadcrumb Trail",
-            "Recall Item", "Bring My Items", "Item Finder",
-            "Spawn Item", "Item Gun", "Item Launcher", "Picked Item Batch", "Item Rain",
-            "Random Item", "Random Item Gun", "Random Item Launcher", "Random Item Batch",
-            "Giveaway Bags", "Money Bags",
-            "Resize Held Item", "Resize Held Item (Loop)", "Color Held Item", "Color Held Item (Loop)", "Randomize Held Item", "Reset Held Item", "Duplicate Held Item",
-            "Stick Item Editor", "Rainbow Held Item",
-            "Resize Spawned Items", "Color Spawned Items", "Randomize Spawned Items", "Randomize My Items",
-            "Loot Gun", "Gather Loot", "Send Nearby Loot", "Auto Send Loot",
-            "Builder Mode", "Undo Block", "Clear Build", "Save Build", "Load Build",
-            "Spawn Goop Build",
-            "Spawn Prefab", "Prefab Gun", "Prefab Delete Gun", "Delete Last Prefab", "Delete All Prefabs", "Unblock Crashed Spawns",
-            "Spawn Monster", "Monster Gun", "Monster Shield", "Monster Alarm", "Freeze Monsters", "Kill All Monsters", "Rainbow Monsters",
-            "Projectile Gun", "Spawn Projectiles",
-            "Infinite Ammo", "Rapid Fire", "No Gun Cooldown", "No Shotgun Cooldown", "No Recoil", "No Laser Overheat", "Infinite Laser Range",
-            "Air Strike", "Hollow Purple", "Item Domain", "Item Black Hole",
-            "Item Wings", "Hand Effects", "Effect Gun", "Sound Button", "Laser Pointer",
-            "Emote Wheel", "Stop Emote",
-            "Play Theremin", "Play Ukulele", "Song Player", "Tracking Missiles", "Rock Printer", "Undo Print",
-            "Blood Bot", "Voice Control", "Test Voice",
-            "Bot Movement", "Bag Of Held Item", "Item Kit Bag", "Increase Sell Value", "Sell From Anywhere", "Il2Cpp Dump",
+            "Stick Walk", "Jump Button", "Glider", "Soft Landing", "Hover", "Web Shooters",
+            "Noclip", "Gravity Modifier", "Joystick Fly", "Head Fly", "Velo Fly", "Iron Man",
+            "Up & Down", "Fly Towards Gun", "Speed Boost", "Grip Speed Boost", "No Item Weight", "Dash",
+            "Pull Mod", "Slow Time", "Time Changer", "Climb Anywhere", "Platforms", "Frozone",
+            "Spider Walk", "Wall Assist", "No Slip", "Car Mode", "Teleport Gun", "Ender Pearl",
+            "Home Trip", "Go Back", "Rewind", "Unstuck", "Void Rescue", "Show Waypoints",
+            "Menu User Markers", "Join Menu Code", "Join Random Room", "Go To Last Room", "Leave Room", "Titanic Concert",
+            "RPC Blocker", "Size Changer", "Voice Changer", "Long Arms", "Clean Mic", "Quick Wheel",
+            "Punch Mod", "Give Self Money", "Ghost Monkey", "Invisible", "Rig Gun", "Grab Rig",
+            "Fake Lag", "Spin Bot", "Head Trick", "Night Vision", "Head Lamp", "Wrist Info",
+            "Performance Mode", "Radar", "Player Names", "Player Boxes", "Player Tracers", "Loot Names",
+            "Monster Names", "Monster Boxes", "Monster Tracers", "Breadcrumb Trail", "No Monster Grab", "Recall Item",
+            "Bring My Items", "Item Finder", "Item Lock", "Grab Anywhere", "Spawn Item", "Item Gun",
+            "Item Launcher", "Picked Item Batch", "Item Rain", "Random Item", "Random Item Gun", "Random Item Launcher",
+            "Random Item Batch", "Giveaway Bags", "Money Bags", "Bags In Bags", "Water Shapes", "Get Super Soaker",
+            "Water Stream", "Rain", "Flood", "Red And Blue", "Resize Held Item", "Resize Held Item (Loop)",
+            "Color Held Item", "Color Held Item (Loop)", "Randomize Held Item", "Reset Held Item", "Duplicate Held Item", "Stick Item Editor",
+            "Rainbow Held Item", "Resize Spawned Items", "Color Spawned Items", "Randomize Spawned Items", "Randomize My Items", "Loot Gun",
+            "Gather Loot", "Send Nearby Loot", "Auto Send Loot", "Builder Mode", "Undo Block", "Clear Build",
+            "Save Build", "Load Build", "Spawn Goop Build", "Spawn Prefab", "Prefab Gun", "Prefab Delete Gun",
+            "Delete Last Prefab", "Delete All Prefabs", "Unblock Crashed Spawns", "Spawn Monster", "Monster Gun", "Monster Shield",
+            "Monster Alarm", "Freeze Monsters", "Kill All Monsters", "Rainbow Monsters", "Projectile Gun", "Spawn Projectiles",
+            "Infinite Ammo", "Rapid Fire", "No Gun Cooldown", "No Shotgun Cooldown", "No Recoil", "No Laser Overheat",
+            "Infinite Laser Range", "Get Arena Guns", "Arena Guns", "Endless Flare Gun", "Endless Revolver", "Air Strike",
+            "Hollow Purple", "Item Domain", "Item Black Hole", "Rasengan", "Rasenshuriken", "Chidori",
+            "Fireball Jutsu", "Water Dragon", "Shadow Clones", "Substitution", "Almighty Push", "Susanoo",
+            "Planetary Devastation", "Super Saiyan", "Kamehameha", "Ki Blasts", "Spirit Bomb", "Destructo Disc",
+            "Instant Transmission", "Item Wings", "Hand Effects", "Effect Gun", "Sound Button", "Laser Pointer",
+            "Emote Wheel", "Stop Emote", "Emote Sounds", "Play Theremin", "Play Ukulele", "Song Player",
+            "Tracking Missiles", "Rock Printer", "Undo Print", "Blood Bot", "Voice Control", "Test Voice",
+            "Giant Water Ball", "Bot Movement", "Bag Of Held Item", "Item Kit Bag", "Increase Sell Value", "Sell From Anywhere",
+            "Il2Cpp Dump",
     };
 
     inline constexpr const char* kMenuSettingGroups[] = {"Menu", "Color", "Animation", "Sound", "Notification", "Laser Panel"};
@@ -138,6 +151,9 @@ namespace BloodedVR::Category {
     inline constexpr Place kModSettingGroups[] = {
             {"Movement", ""},
             {"Platform", "Movement"},
+            {"Car", ""},
+            {"Aircraft", "Car"},
+            {"Engine Sound", "Car"},
             {"Teleport", ""},
             {"Yourself", ""},
             {"Visual", ""},
@@ -145,6 +161,14 @@ namespace BloodedVR::Category {
             {"Spawning", "Item"},
             {"Bag", "Item"},
             {"Builder", "Item"},
+            {"Abilities", ""},
+            {"Water Shapes", "Abilities"},
+            {"Water Stream", "Abilities"},
+            {"Rain", "Abilities"},
+            {"Flood", "Abilities"},
+            {"Red And Blue", "Abilities"},
+            {"Jutsus", ""},
+            {"Dragon Ball", ""},
             {"Monster", ""},
             {"Gun", ""},
             {"Power", ""},
@@ -171,12 +195,17 @@ namespace BloodedVR::Category {
             {kSpawnItems, "Item"},
             {kBags, "Bag"},
             {kEditItems, "Item"},
+            {kAbilities, "Abilities"},
+            {kCar, "Car"},
+            {kAircraft, "Aircraft"},
             {kLoot, "Item"},
             {kBuilder, "Builder"},
             {kPrefabs, "Spawning"},
             {kMonsters, "Monster"},
             {kWeapons, "Spawning"},
             {kPowers, "Power"},
+            {kJutsus, "Jutsus"},
+            {kDragonBall, "Dragon Ball"},
             {kFun, "Wings"},
             {kEmotes, "Emotes"},
             {kMusic, "Music"},

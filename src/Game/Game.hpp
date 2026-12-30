@@ -46,6 +46,11 @@ namespace BloodedVR::Game {
         void Read(bool blockTriggers);
     };
 
+    struct BodyBox {
+        Vector3 centre;
+        Vector3 extents;
+    };
+
     struct Player : ::Component {
         ::Transform* Part(const char* field);
         ::Transform* LeftHand() { return Part("leftHandFollower"); }
@@ -61,6 +66,10 @@ namespace BloodedVR::Game {
         float Scale();
         void SetScale(float value);
         void Teleport(Vector3 position);
+        void Turn(float degrees);
+        bool Climbing();
+        bool ViewLocked();
+        std::optional<BodyBox> Measure();
     };
 
     struct NetPlayer : ::Component {
@@ -72,6 +81,7 @@ namespace BloodedVR::Game {
         std::optional<float> Scale();
         void SetScale(float value);
         static NetPlayer* Local();
+        static Il2CppObject* Runner();
     };
 
     struct Pin {
@@ -135,7 +145,10 @@ namespace BloodedVR::Game {
     bool SetDevMode(bool enabled);
     Il2CppObject* SpawnItem(const std::string& path, Vector3 position, Quaternion rotation);
     void PlayEffect(int id, Vector3 position, Quaternion rotation);
+    void PlayEffect(int id, Vector3 position, Quaternion rotation, Color tint);
+    bool EffectsFree();
     void PlaySound(int id, Vector3 position);
+    void TickEffects();
     extern bool givingMoney;
     void AddMoney(std::int64_t amount);
     std::vector<UnityObject*> Objects(BNM::Class type);

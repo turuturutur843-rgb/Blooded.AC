@@ -1,5 +1,7 @@
 #include "Pages.hpp"
 #include "BurgerBot.hpp"
+#include "CarMode.hpp"
+#include "EngineSound.hpp"
 #include "Categories.hpp"
 #include "Goop.hpp"
 #include "GoopStore.hpp"
@@ -11,6 +13,7 @@
 #include "Mods.hpp"
 #include "NameList.hpp"
 #include "Online.hpp"
+#include "OnlineSounds.hpp"
 #include "Plugins.hpp"
 #include "Room.hpp"
 #include "Sound.hpp"
@@ -340,6 +343,28 @@ namespace BloodedVR::Pages {
             return rows;
         }
 
+        std::vector<Row> OnlineSoundRows() {
+            OnlineSounds::Open();
+            const OnlineSounds::View view = OnlineSounds::Look();
+            std::vector<Row> rows;
+            rows.push_back(AskRow("Search Sounds", "Type a word to find sounds online", {"Search sounds", view.search, OnlineSounds::Search}));
+            if (!view.search.empty()) rows.push_back(ActionRow("Popular Sounds", "Clears the current search", [] { OnlineSounds::Search(""); }));
+            for (const OnlineSounds::Sound& sound : view.sounds) {
+                Row row = ActionRow(sound.loading ? "Loading " + sound.name : sound.name,
+                                    sound.file.empty() ? "Downloads this sound and plays it" : "Plays this sound from your Online folder",
+                                    [path = sound.path] { OnlineSounds::Press(path); });
+                row.fixed = false;
+                row.active = !sound.file.empty() && SoundBoard::Playing(sound.file);
+                rows.push_back(std::move(row));
+            }
+            if (view.loading) rows.push_back(ActionRow("Loading sounds...", "Loading the sound list", {}));
+            else if (!view.problem.empty()) rows.push_back(ActionRow("Try Again", view.problem, OnlineSounds::More));
+            else if (view.more) rows.push_back(ActionRow("More Sounds", "Loads the next page", OnlineSounds::More));
+            else if (view.sounds.empty()) rows.push_back(ActionRow("No sounds found", "Try another search", {}));
+            rows.push_back(ActionRow("Stop Sound", "Stops the sound that is playing", [] { SoundBoard::Stop(); }));
+            return rows;
+        }
+
         std::vector<Row> MusicRows() {
             std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kMusic; });
             for (const std::string& name : Music::Songs()) {
@@ -422,8 +447,29 @@ namespace BloodedVR::Pages {
             };
         }
 
+        std::vector<Row> CarRows() {
+            std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kCar; });
+            rows.push_back(ActionRow("Reset Wheel", "Puts the steering wheel in front of where you look", [] { Runtime::Post(CarMode::ResetWheel); }));
+            std::vector<Row> engines = PickRows(Options::carEngine, "Choose an engine or your own files in Blooded.AC/CarSounds");
+            for (std::size_t i = 0; i < EngineSound::kCars; ++i) engines[i].tooltip = EngineSound::Kinds()[i].about;
+            engines.resize(EngineSound::kCars + 1);
+            Append(rows, std::move(engines));
+            rows.push_back(ActionRow("Reload Car Sounds", "Looks for start, idle, drive, stop and horn files in Blooded.AC/CarSounds", [] { Runtime::Post(CarMode::ReloadSounds); }));
+            return rows;
+        }
+
+        std::vector<Row> AircraftRows() {
+            std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kCar; });
+            std::vector<Row> crafts = PickRows(Options::carEngine, "");
+            for (std::size_t i = EngineSound::kCars; i < EngineSound::Kinds().size(); ++i) {
+                crafts[i + 1].tooltip = EngineSound::Kinds()[i].about;
+                rows.push_back(std::move(crafts[i + 1]));
+            }
+            return rows;
+        }
+
         bool IsPage(const std::string& name) {
-            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom}) {
+            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom}) {
                 if (name == page) return true;
             }
             return false;
@@ -506,6 +552,9 @@ namespace BloodedVR::Pages {
             if (category == Category::kRoom) return RoomRows();
             if (category == Category::kBloodBot) return BurgerBotRows();
             if (category == Category::kSoundBoard) return SoundRows();
+            if (category == Category::kOnlineSounds) return OnlineSoundRows();
+            if (category == Category::kCar) return CarRows();
+            if (category == Category::kAircraft) return AircraftRows();
             if (category == Category::kMusic) return MusicRows();
             if (category == Category::kRock) return RockRows();
             if (category == kConfig) return ConfigRows();

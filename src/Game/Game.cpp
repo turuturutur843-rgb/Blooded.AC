@@ -3,6 +3,7 @@
 #include "Prefabs.hpp"
 #include "SpawnGuard.hpp"
 #include "SpawnPace.hpp"
+#include "Turns.hpp"
 #include "Data.hpp"
 
 #include <android/log.h>
@@ -299,6 +300,40 @@ namespace BloodedVR::Game {
         Rigid()->SetVelocity(Vector3(0, 0, 0));
     }
 
+    void Player::Turn(float degrees) {
+        static BNM::Method<void> method = PlayerType().GetMethod("Turn", 4);
+        static const bool smooth = HasField("GorillaLocomotion", "_prevInterpolatePosition") && HasField("GorillaLocomotion", "_currInterpolateTarget");
+        if (!method.IsValid()) return;
+        if (!smooth) {
+            method[this](0.0f, degrees, 0.0f, true);
+            return;
+        }
+        auto from = PlayerField<Vector3>("_prevInterpolatePosition")[static_cast<void*>(this)];
+        auto to = PlayerField<Vector3>("_currInterpolateTarget")[static_cast<void*>(this)];
+        const Vector3 behind = from.Get() - to.Get();
+        method[this](0.0f, degrees, 0.0f, true);
+        from.Set(to.Get() + behind);
+    }
+
+    bool Player::Climbing() {
+        static BNM::Method<bool> method = PlayerType().GetMethod("get_isGrabbingHandles", 0);
+        return method.IsValid() && method[this]();
+    }
+
+    bool Player::ViewLocked() {
+        static BNM::Method<bool> method = PlayerType().GetMethod("get_isDeathViewLocked", 0);
+        return method.IsValid() && method[this]();
+    }
+
+    std::optional<BodyBox> Player::Measure() {
+        static BNM::Method<BodyBox> method = ::Collider::GetClass().GetMethod("get_bounds", 0);
+        ::Collider* body = method.IsValid() ? Body() : nullptr;
+        if (!body || !body->Alive()) return std::nullopt;
+        const BodyBox box = method[body]();
+        if (!(box.extents.y > 0.001f)) return std::nullopt;
+        return box;
+    }
+
     BNM::Class NetPlayer::Type() {
         static BNM::Class type = Game::Find("NetPlayer");
         return type;
@@ -308,6 +343,13 @@ namespace BloodedVR::Game {
         static BNM::Method<Il2CppObject*> method = Type().GetMethod("get_localPlayer", 0);
         auto* local = method.IsValid() ? reinterpret_cast<NetPlayer*>(method()) : nullptr;
         return local && local->Alive() && local->IsMine() ? local : nullptr;
+    }
+
+    Il2CppObject* NetPlayer::Runner() {
+        static BNM::Method<Il2CppObject*> method = BNM::Class("Fusion", "SimulationBehaviour").GetMethod("get_Runner", 0);
+        NetPlayer* local = method.IsValid() ? Local() : nullptr;
+        Il2CppObject* runner = local ? method[local]() : nullptr;
+        return runner && reinterpret_cast<UnityObject*>(runner)->Alive() ? runner : nullptr;
     }
 
     std::optional<float> NetPlayer::Scale() {
@@ -480,18 +522,37 @@ namespace BloodedVR::Game {
         return spawned;
     }
 
-    void PlayEffect(int id, Vector3 position, Quaternion rotation) {
+    namespace {
         struct NullableColour {
             bool present = false;
             Color value{0, 0, 0, 0};
         };
-        static BNM::Method<int> method = Find("ParticleManager").GetMethod("Play", 5);
-        method(static_cast<BNM::Types::byte>(id), position, rotation, NullableColour{}, 1.0f);
+
+        Turns effectTurns;
+        Turns soundTurns;
+
+        void QueueEffect(int id, Vector3 position, Quaternion rotation, NullableColour colour) {
+            effectTurns.Add([=] {
+                static BNM::Method<int> method = Find("ParticleManager").GetMethod("Play", 5);
+                method(static_cast<BNM::Types::byte>(id), position, rotation, colour, 1.0f);
+            });
+        }
     }
 
+    void PlayEffect(int id, Vector3 position, Quaternion rotation) { QueueEffect(id, position, rotation, {}); }
+    void PlayEffect(int id, Vector3 position, Quaternion rotation, Color tint) { QueueEffect(id, position, rotation, {true, tint}); }
+    bool EffectsFree() { return effectTurns.Free(); }
+
     void PlaySound(int id, Vector3 position) {
-        static BNM::Method<void> method = Find("SFXManager").GetMethod("PlaySFXNetworked", {"sfxID", "position", "volume", "sectorID"});
-        method(static_cast<short>(id), position, 1.0f, 0);
+        soundTurns.Add([=] {
+            static BNM::Method<void> method = Find("SFXManager").GetMethod("PlaySFXNetworked", {"sfxID", "position", "volume", "sectorID"});
+            method(static_cast<short>(id), position, 1.0f, 0);
+        });
+    }
+
+    void TickEffects() {
+        effectTurns.Tick();
+        soundTurns.Tick();
     }
 
     bool givingMoney = false;
