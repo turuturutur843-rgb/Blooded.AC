@@ -509,6 +509,32 @@ namespace BloodedVR::ItemMods {
             }
         }
 
+        double nextHeldColour = 0.0;
+
+        void ColorHeldItemLoop() {
+            const bool increase = input.now.rightGrip;
+            const bool decrease = input.now.leftGrip;
+            if (!increase && !decrease) return;
+
+            const double now = Runtime::Now();
+            if (now < nextHeldColour) return;
+            nextHeldColour = now + 0.05;
+
+            for (bool left : {true, false}) {
+                if (left ? !decrease : !increase) continue;
+                ::Component* item = Weapons::HeldItem(left);
+                if (!item || !item->Alive()) continue;
+
+                const Look current = Current(item);
+                if (!current.paint) continue;
+
+                const int hue = static_cast<std::uint8_t>(current.paint->hue + (left ? -1 : 1));
+                Look look;
+                look.paint = Paint{static_cast<std::uint8_t>(hue), current.paint->strength};
+                Apply(item, look);
+            }
+        }
+
         struct Edit {
             void* item = nullptr;
             float size = 0.0f;
