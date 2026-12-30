@@ -692,6 +692,46 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         REMOTE_SESSIONS.pop(token, None)
                         peer = session[1] if session[0] is ws else session[0]
                         await send_ws(peer, {"t": "remote_revoke", "token": token})
+                elif kind == "room_teleport":
+                    room = state.get("room", "")
+                    game_id = int(state.get("game_id") or 0)
+                    if not room or game_id <= 0:
+                        await send_ws(ws, {"t": "room_teleport_result", "count": 0, "error": "You are not in a game room"})
+                        continue
+
+                    now = time.monotonic()
+                    if now - float(state.get("room_teleport_at", 0.0)) < 2.0:
+                        await send_ws(ws, {"t": "room_teleport_result", "count": 0, "error": "Room teleport is cooling down"})
+                        continue
+
+                    try:
+                        x, y, z = [float(message.get(key)) for key in ("x", "y", "z")]
+                    except (TypeError, ValueError, OverflowError):
+                        await send_ws(ws, {"t": "room_teleport_result", "count": 0, "error": "The Mom Boss position is invalid"})
+                        continue
+                    if not all(math.isfinite(value) for value in (x, y, z)) or any(abs(value) > 100000 for value in (x, y, z)):
+                        await send_ws(ws, {"t": "room_teleport_result", "count": 0, "error": "The Mom Boss position is invalid"})
+                        continue
+
+                    state["room_teleport_at"] = now
+                    payload = {
+                        "t": "room_teleport",
+                        "room": room,
+                        "by": game_id,
+                        "name": state.get("display_name", "Player"),
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                    }
+                    targets = [
+                        target_ws for target_ws, target_state in list(CONNECTIONS.items())
+                        if not target_ws.closed and target_state.get("hello")
+                        and target_state.get("room") == room
+                        and int(target_state.get("game_id") or 0) > 0
+                    ]
+                    for target_ws in targets:
+                        await send_ws(target_ws, payload)
+                    await send_ws(ws, {"t": "room_teleport_result", "count": len(targets)})
                 elif kind == "mic_share":
                     enabled = message.get("enabled") is True
                     state["mic_share"] = enabled
