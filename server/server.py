@@ -1212,9 +1212,7 @@ def safe_role_icon(value: object) -> tuple[str, str]:
 
 
 
-async def custom_role_icon(request: web.Request) -> web.Response:
-    if not staff_session(request):
-        return web.Response(status=401)
+async def role_icon_response(request: web.Request) -> web.Response:
     try:
         role_id = int(request.match_info["role_id"])
     except (TypeError, ValueError):
@@ -1236,7 +1234,17 @@ async def custom_role_icon(request: web.Request) -> web.Response:
     }.get(header)
     if not mime:
         return web.Response(status=404)
-    return web.Response(body=raw, content_type=mime, headers={"Cache-Control": "private, max-age=60"})
+    return web.Response(body=raw, content_type=mime, headers={"Cache-Control": "public, max-age=300"})
+
+
+async def custom_role_icon(request: web.Request) -> web.Response:
+    if not staff_session(request):
+        return web.Response(status=401)
+    return await role_icon_response(request)
+
+
+async def game_role_icon(request: web.Request) -> web.Response:
+    return await role_icon_response(request)
 
 
 async def create_custom_role(request: web.Request) -> web.Response:
@@ -1411,6 +1419,7 @@ def make_app() -> web.Application:
     app.router.add_post("/ac/api/register", register)
     app.router.add_post("/ac/api/session", create_ticket)
     app.router.add_get("/ac/api/ws", websocket)
+    app.router.add_get("/ac/api/roles/{role_id}/icon", game_role_icon)
     app.router.add_get("/staff/", panel_static)
     app.router.add_get("/staff/api/me", staff_me)
     app.router.add_post("/staff/api/login", staff_login)
