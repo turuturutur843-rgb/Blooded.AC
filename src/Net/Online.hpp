@@ -27,6 +27,11 @@ namespace BloodedVR::Online {
         int phase = 0;
     };
 
+    struct CustomRole {
+        int id = 0;
+        std::string name;
+    };
+
     void Tick(const std::string& room, std::uint32_t id, const std::string& displayName);
     bool Connected();
     bool MicSharing();
@@ -46,6 +51,8 @@ namespace BloodedVR::Online {
     bool PermanentBan();
     int BanRemainingSeconds();
     std::map<std::uint32_t, int> Room();
+    std::map<std::uint32_t, CustomRole> RoomCustomRoles();
+    CustomRole MyCustomRole();
     int RoomCount();
     void SetBlackHole(bool active, float x, float y, float z, float size, int phase);
     std::map<std::uint32_t, BlackHoleState> BlackHoles();
