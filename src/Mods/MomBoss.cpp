@@ -58,7 +58,7 @@ namespace BloodedVR::MomBoss {
             BNM::Field<T> field = type.GetField(name);
             if (!field.IsValid()) return false;
             try {
-                field[object].Set(value);
+                field[static_cast<void*>(object)].Set(value);
                 return true;
             } catch (...) {
                 return false;
