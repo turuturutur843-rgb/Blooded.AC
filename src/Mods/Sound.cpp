@@ -756,15 +756,17 @@ namespace BloodedVR {
                     }
                     std::this_thread::sleep_for(std::chrono::milliseconds(2));
                 }
+                double heard = 0.0;
                 {
                     std::scoped_lock guard(lock);
                     if (ticket != request) return;
+                    heard = std::max(0.0, Runtime::Now() - begins) * kBoardRate;
                 }
                 EnsureOutput();
                 {
                     std::scoped_lock guard(lock);
                     if (ticket != request) return;
-                    board = Board{name, samples, 0.0, Runtime::Now()};
+                    board = Board{name, samples, heard, Runtime::Now()};
                 }
                 if (Options::boardMic.On()) WarnIfUnheard(ticket);
             }).detach();
@@ -781,9 +783,11 @@ namespace BloodedVR {
                 preparedName.clear();
             }
             auto samples = std::make_shared<Track>();
-            std::thread([name, ticket, start, file, samples] {
+            std::thread([file, samples] {
                 Decode(file, samples);
                 samples->Finish();
+            }).detach();
+            std::thread([name, ticket, start, samples] {
                 while (!samples->Done() && samples->Size() < kHeadStart) std::this_thread::sleep_for(std::chrono::milliseconds(2));
                 const bool usable = samples->Size() > 0;
                 if (!usable) {
@@ -800,15 +804,17 @@ namespace BloodedVR {
                     }
                     std::this_thread::sleep_for(std::chrono::milliseconds(2));
                 }
+                double heard = 0.0;
                 {
                     std::scoped_lock guard(lock);
                     if (ticket != request) return;
+                    heard = std::max(0.0, Runtime::Now() - begins) * kBoardRate;
                 }
                 EnsureOutput();
                 {
                     std::scoped_lock guard(lock);
                     if (ticket != request) return;
-                    board = Board{name, samples, 0.0, Runtime::Now()};
+                    board = Board{name, samples, heard, Runtime::Now()};
                 }
                 if (Options::boardMic.On()) WarnIfUnheard(ticket);
             }).detach();

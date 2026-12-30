@@ -154,21 +154,31 @@ namespace BloodedVR::Concert {
             else Start(*live);
         }
 
+        void StartSound(Running& run) {
+            if (run.soundStarted) return;
+            std::filesystem::path file;
+            switch (run.fetch.Sound(file)) {
+                case Fetch::SoundState::Waiting:
+                    return;
+                case Fetch::SoundState::Ready:
+                    run.soundStarted = true;
+                    SoundBoard::PlayPathAt(kTitle, file, run.show.start);
+                    return;
+                case Fetch::SoundState::None:
+                    run.soundStarted = true;
+                    run.song = Song();
+                    if (!run.song.empty()) SoundBoard::PlayAt(run.song, run.show.start);
+                    return;
+            }
+        }
+
         void Prepare(Running& run) {
             if (!run.stage) {
                 if (run.fetch.Downloading() && !run.told) {
                     run.told = true;
-                    Runtime::Notify(kTitle, "Getting the scenery and sound, this happens only once");
+                    Runtime::Notify(kTitle, "Getting the scenery, this happens only once");
                 }
                 if (!run.fetch.Done(run.files)) return;
-                if (!run.soundStarted) {
-                    run.soundStarted = true;
-                    if (run.files.hasSound) SoundBoard::PlayPathAt(kTitle, run.files.sound, run.show.start);
-                    else {
-                        run.song = Song();
-                        if (!run.song.empty()) SoundBoard::PlayAt(run.song, run.show.start);
-                    }
-                }
                 run.stage = std::make_unique<Stage>(run.files.scenery);
                 run.map.Look();
                 return;
@@ -303,7 +313,10 @@ namespace BloodedVR::Concert {
             if (!now) return;
             Running& run = *now;
             if (Over(run)) return Forget();
-            if (!run.ending) Prepare(run);
+            if (!run.ending) {
+                StartSound(run);
+                if (!run.ending) Prepare(run);
+            }
             if (!run.stage) return;
             run.map.Step();
             if (run.warm == 0.0) return;

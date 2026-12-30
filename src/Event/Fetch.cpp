@@ -64,6 +64,8 @@ namespace BloodedVR {
         std::atomic<bool> downloading{false};
         std::mutex lock;
         std::optional<Files> files;
+        int soundState = 0;
+        std::filesystem::path soundFile;
         std::string problem;
     };
 
@@ -84,28 +86,42 @@ namespace BloodedVR {
         }
         const std::filesystem::path folder = Config::Folder() / "Events" / show;
         std::filesystem::create_directories(folder);
-        KeepOnly(folder, sound ? std::vector<std::string>{name, soundName} : std::vector<std::string>{name});
-        Files files{folder / name, "", {}, false};
+        KeepOnly(folder, sound ? std::vector<std::string>{name, soundName, soundName + ".part"} : std::vector<std::string>{name});
+        bool firstSound = false;
+        {
+            std::scoped_lock guard(body->lock);
+            if (body->soundState == 0) {
+                body->soundState = 1;
+                firstSound = true;
+            }
+        }
+        if (firstSound && sound && soundExpected.size <= kLargest) {
+            const std::filesystem::path target = folder / soundName;
+            std::thread([body, show, soundName, target, soundExpected] {
+                try {
+                    if (!Same(target, soundExpected)) {
+                        const std::filesystem::path part = target.parent_path() / (soundName + ".part");
+                        Online::EventFile(show, soundName, part, soundExpected, [&body](std::size_t) { return !body->stopped.load(); });
+                        std::filesystem::rename(part, target);
+                    }
+                    std::scoped_lock guard(body->lock);
+                    body->soundFile = target;
+                    body->soundState = 2;
+                } catch (...) {
+                    std::scoped_lock guard(body->lock);
+                    body->soundState = 3;
+                }
+            }).detach();
+        } else if (firstSound) {
+            std::scoped_lock guard(body->lock);
+            body->soundState = 3;
+        }
+        Files files{folder / name, ""};
         if (!Same(files.scenery, expected)) {
             body->downloading = true;
             const std::filesystem::path part = folder / (name + ".part");
             Online::EventFile(show, name, part, expected, [&body](std::size_t) { return !body->stopped.load(); });
             std::filesystem::rename(part, files.scenery);
-        }
-        if (sound && soundExpected.size <= kLargest) {
-            try {
-                const std::filesystem::path target = folder / soundName;
-                if (!Same(target, soundExpected)) {
-                    body->downloading = true;
-                    const std::filesystem::path part = folder / (soundName + ".part");
-                    Online::EventFile(show, soundName, part, soundExpected, [&body](std::size_t) { return !body->stopped.load(); });
-                    std::filesystem::rename(part, target);
-                }
-                files.sound = target;
-                files.hasSound = true;
-            } catch (...) {
-                files.hasSound = false;
-            }
         }
         files.words = Online::EventText(show, FileName(info, "words"));
         std::scoped_lock guard(body->lock);
@@ -135,6 +151,16 @@ namespace BloodedVR {
     Fetch::~Fetch() { body->stopped = true; }
 
     bool Fetch::Downloading() const { return body->downloading.load(); }
+
+    Fetch::SoundState Fetch::Sound(std::filesystem::path& file) const {
+        std::scoped_lock guard(body->lock);
+        if (body->soundState == 2) {
+            file = body->soundFile;
+            return SoundState::Ready;
+        }
+        if (body->soundState == 3) return SoundState::None;
+        return SoundState::Waiting;
+    }
 
     bool Fetch::Done(Files& files) const {
         std::scoped_lock guard(body->lock);

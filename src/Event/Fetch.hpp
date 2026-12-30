@@ -7,11 +7,11 @@
 namespace BloodedVR {
     class Fetch {
     public:
+        enum class SoundState { Waiting, Ready, None };
+
         struct Files {
             std::filesystem::path scenery;
             std::string words;
-            std::filesystem::path sound;
-            bool hasSound = false;
         };
 
         explicit Fetch(const std::string& show);
@@ -21,6 +21,7 @@ namespace BloodedVR {
 
         bool Downloading() const;
         bool Done(Files& files) const;
+        SoundState Sound(std::filesystem::path& file) const;
 
     private:
         struct Body;
