@@ -19,6 +19,12 @@ namespace BloodedVR::Scene {
         return v + twist * q.w + Vector3::Cross(axis, twist);
     }
 
+    Pose Pose::Local(const Pose& world) const {
+        const Quaternion back(-rotation.x, -rotation.y, -rotation.z, rotation.w);
+        const float size = scale > 0.0001f ? scale : 1.0f;
+        return {Turn(back, world.position - position) * (1.0f / size), back * world.rotation, world.scale / size};
+    }
+
     Grip Grip::Between(const Pose& seen, const Pose& tracked) {
         constexpr float kSame = 0.999999f;
         Grip grip;
