@@ -1,3 +1,19 @@
+#include "RockStudio.hpp"
+#include "Core.hpp"
+#include <json.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <thread>
+#include <utility>
+
 namespace BloodedVR::RockStudio {
     using namespace Rock;
 
