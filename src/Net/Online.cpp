@@ -3,6 +3,7 @@
 #include "Link.hpp"
 #include "Room.hpp"
 #include "BurgerBot.hpp"
+#include "MomBoss.hpp"
 
 #include <json.hpp>
 
@@ -91,6 +92,8 @@ namespace BloodedVR::Online {
         std::deque<std::string> micOutbox;
         std::vector<std::int16_t> micPending;
         std::atomic<bool> micSharing{true};
+        std::atomic<bool> roomTeleportsEnabled{true};
+        double nextRoomTeleport = 0.0;
         bool micStreaming = false;
         int micListeners = 0;
         std::map<int, Answer> waiting;
@@ -465,6 +468,31 @@ namespace BloodedVR::Online {
                 }
                 if (changedState) Runtime::Notify("Microphone", active ? "Live microphone sharing started" : "Live microphone sharing stopped");
             }
+            else if (kind == "room_teleport") {
+                const std::string room = Text(message, "room");
+                const std::string sender = Text(message, "name");
+                const float x = Real(message, "x");
+                const float y = Real(message, "y");
+                const float z = Real(message, "z");
+                bool accepted = false;
+                {
+                    std::scoped_lock guard(lock);
+                    accepted = roomTeleportsEnabled.load() && wanted.id != 0 && room == wanted.room;
+                }
+                if (accepted) Runtime::Post([x, y, z, sender] {
+                    MomBoss::ApplyRoomTeleport(x, y, z, sender);
+                });
+            }
+            else if (kind == "room_teleport_result") {
+                const int count = static_cast<int>(Number(message, "count"));
+                const std::string error = Text(message, "error");
+                Runtime::Post([count, error] {
+                    if (!error.empty()) Runtime::Notify("Teleport All To Mom Boss", error);
+                    else Runtime::Notify("Teleport All To Mom Boss",
+                        "Broadcast sent to " + std::to_string(count) +
+                        (count == 1 ? " connected Blooded.AC client in this room" : " connected Blooded.AC clients in this room"));
+                });
+            }
             else if (kind == "blackhole") {
                 const std::string room = Text(message, "room");
                 const auto id = static_cast<std::uint32_t>(Number(message, "id"));
@@ -717,6 +745,20 @@ namespace BloodedVR::Online {
         const Place next = id == 0 || room.empty() ? Place{} : Place{room, id};
         if (!(wanted == next)) blackholes.clear();
         wanted = next;
+    }
+
+    void SetRoomTeleportsEnabled(bool enabled) {
+        roomTeleportsEnabled.store(enabled);
+    }
+
+    bool RequestRoomTeleport(float x, float y, float z) {
+        std::scoped_lock guard(lock);
+        if (!connected || wanted.id == 0 || wanted.room.empty()) return false;
+        const double now = Runtime::Now();
+        if (now < nextRoomTeleport) return false;
+        nextRoomTeleport = now + 2.0;
+        outbox.push_back(json({{"t", "room_teleport"}, {"x", x}, {"y", y}, {"z", z}}).dump());
+        return true;
     }
 
     bool MicSharing() { return micSharing.load(); }
