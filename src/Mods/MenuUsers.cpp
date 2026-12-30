@@ -27,7 +27,7 @@ namespace BloodedVR::MenuUsers {
         struct User {
             Ref<NetPlayer> player;
             int role = 0;
-            Online::CustomRole customRole;
+            Online::RoleInfo roleInfo;
         };
 
         std::list<User> users;
@@ -53,7 +53,7 @@ namespace BloodedVR::MenuUsers {
         void Exchange(const std::vector<NetPlayer*>& others) {
             const std::uint32_t mine = MyId();
             const auto roles = Online::Room();
-            const auto customRoles = Online::RoomCustomRoles();
+            const auto roleInfos = Online::RoomRoleInfos();
             users.clear();
             std::set<std::uint32_t> present;
             for (NetPlayer* other : others) {
@@ -64,8 +64,8 @@ namespace BloodedVR::MenuUsers {
                 User& user = users.emplace_back();
                 user.player.Set(other);
                 user.role = found->second;
-                const auto custom = customRoles.find(id);
-                if (custom != customRoles.end()) user.customRole = custom->second;
+                const auto custom = roleInfos.find(id);
+                if (custom != roleInfos.end()) user.roleInfo = custom->second;
                 Greet(id, other->DisplayName(), user.role);
             }
             if (roles.size() != lastHere || users.size() != lastSeen) {
@@ -104,7 +104,7 @@ namespace BloodedVR::MenuUsers {
                          {kAdminColour[0], kAdminColour[1], kAdminColour[2]});
         }
 
-        void DrawCustom(std::uintptr_t label, Vector3 head, const Online::CustomRole& role, float offset = 0.42f) {
+        void DrawRoleBadge(std::uintptr_t label, Vector3 head, const Online::RoleInfo& role, float offset = 0.42f) {
             if (role.name.empty()) return;
             const float size = LabelSize(head);
             const Vector3 middle = head + kUp * (offset + size * 0.5f);
@@ -158,9 +158,9 @@ namespace BloodedVR::MenuUsers {
             const std::uint32_t id = Id(user.player.Get());
             if (user.role == Online::kOwner) DrawTheirs(position);
             else if (user.role == Online::kAdmin) DrawAdmin(position);
-            else if (!user.customRole.name.empty()) {
-                const std::uintptr_t key = static_cast<std::uintptr_t>((static_cast<std::uint64_t>(user.customRole.id) << 32) | id);
-                DrawCustom(key, position, user.customRole);
+            else if (!user.roleInfo.name.empty()) {
+                const std::uintptr_t key = static_cast<std::uintptr_t>((static_cast<std::uint64_t>(user.roleInfo.id) << 32) | id);
+                DrawRoleBadge(key, position, user.roleInfo);
             } else {
                 const float size = LabelSize(position);
                 const float drop = size * 0.5f;
@@ -171,10 +171,12 @@ namespace BloodedVR::MenuUsers {
             }
         }
         if (Online::Role() == Online::kOwner || Online::Role() == Online::kAdmin) DrawMine();
-        else if (player && player->Head()) {
-            const Online::CustomRole custom = Online::MyCustomRole();
-            const std::uintptr_t key = static_cast<std::uintptr_t>((static_cast<std::uint64_t>(custom.id) << 32) | MyId());
-            DrawCustom(key, player->Head()->GetPosition(), custom, 0.52f);
+        else if (Online::Role() > 0 && player && player->Head()) {
+            const Online::RoleInfo info = Online::MyRoleInfo();
+            if (!info.name.empty()) {
+                const std::uintptr_t key = static_cast<std::uintptr_t>((static_cast<std::uint64_t>(info.id) << 32) | MyId());
+                DrawRoleBadge(key, player->Head()->GetPosition(), info, 0.52f);
+            }
         }
     }
 
