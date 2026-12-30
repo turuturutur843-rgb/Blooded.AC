@@ -601,6 +601,26 @@ namespace BloodedVR {
     }
 
     namespace SoundBoard {
+        const std::filesystem::path& Folder() {
+            static const std::filesystem::path folder = Config::Folder() / "Sounds";
+            return folder;
+        }
+
+        std::vector<std::string> Files(const std::filesystem::path& folder) {
+            std::error_code error;
+            std::filesystem::create_directories(folder, error);
+            std::vector<std::string> found;
+            for (std::filesystem::directory_iterator file(folder, error), end; !error && file != end; file.increment(error)) {
+                std::string extension = file->path().extension().string();
+                for (char& c : extension) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                std::error_code unknown;
+                const bool sound = extension == ".wav" || extension == ".mp3" || extension == ".ogg" || extension == ".m4a";
+                if (sound && !file->is_directory(unknown)) found.push_back(file->path().filename().string());
+            }
+            std::sort(found.begin(), found.end());
+            return found;
+        }
+
         std::vector<std::string> Names() {
             Reload();
             std::scoped_lock guard(lock);
@@ -630,6 +650,16 @@ namespace BloodedVR {
         }
 
         void Wake() { std::thread(EnsureOutput).detach(); }
+        bool Awake() { return running.load(); }
+
+        std::vector<float> Read(const std::filesystem::path& file, double seconds) {
+            const auto track = std::make_shared<Track>();
+            const Samples held = track;
+            Decode(file, track);
+            std::vector<float> samples(std::min(held->Size(), static_cast<std::size_t>(seconds * kBoardRate)));
+            for (std::size_t i = 0; i < samples.size(); ++i) samples[i] = held->At(i) / 32768.0f;
+            return samples;
+        }
 
         double Lead() {
             std::scoped_lock guard(lock);
