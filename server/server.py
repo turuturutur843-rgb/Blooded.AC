@@ -1619,7 +1619,8 @@ async def event_asset(request: web.Request) -> web.Response:
             if size > MAX_EVENT_ASSET_BYTES:
                 return web.Response(status=413, text="event asset is too large")
             digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
-            return json_response({"file": candidate.name, "size": size, "sha256": digest})
+            body = json.dumps({"file": candidate.name, "size": size, "sha256": digest}, separators=(",", ":"))
+            return web.Response(text=body, content_type="application/json", headers={"Cache-Control": "no-store"})
         return web.Response(status=404, text="event sound not found")
     local_file = local_dir / filename
     if local_file.is_file():

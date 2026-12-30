@@ -50,11 +50,20 @@ namespace BloodedVR {
             for (const auto& file : old) std::filesystem::remove(file, ignored);
         }
 
+        const nlohmann::json* SoundBody(const nlohmann::json& info) {
+            if (!info.is_object()) return nullptr;
+            if (info.contains("data") && info["data"].is_object()) return &info["data"];
+            return &info;
+        }
+
         bool SoundInfo(const nlohmann::json& info, std::string& name, Net::Expected& expected) {
-            if (!info.is_object() || !info.contains("sound") || !info["sound"].is_object()) return false;
-            const nlohmann::json& sound = info["sound"];
-            name = FileName(sound, "file");
-            expected = {sound.at("size").get<std::size_t>(), sound.at("sha256").get<std::string>()};
+            const nlohmann::json* body = SoundBody(info);
+            if (!body) return false;
+            const nlohmann::json* sound = body;
+            if (body->contains("sound") && (*body)["sound"].is_object()) sound = &(*body)["sound"];
+            if (!sound->contains("file") || !sound->contains("size") || !sound->contains("sha256")) return false;
+            name = FileName(*sound, "file");
+            expected = {sound->at("size").get<std::size_t>(), sound->at("sha256").get<std::string>()};
             return true;
         }
     }
