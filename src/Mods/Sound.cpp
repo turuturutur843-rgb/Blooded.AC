@@ -1,4 +1,6 @@
 #include "Sound.hpp"
+#include "CleanMic.hpp"
+#include "EngineVoice.hpp"
 #include "Core.hpp"
 #include "Pack.hpp"
 #include "Speech.hpp"
@@ -179,6 +181,7 @@ namespace BloodedVR {
             const int channels = AAudioStream_getChannelCount(stream);
             const double rate = AAudioStream_getSampleRate(stream);
             const float boardGain = Options::boardHear.On() ? Options::boardVolume.Float() : 0.0f;
+            float* outputSamples = out;
             std::scoped_lock guard(lock);
             for (std::int32_t frame = 0; frame < frames; ++frame) {
                 float value = 0.0f;
@@ -189,10 +192,11 @@ namespace BloodedVR {
                 value = std::clamp(value, -1.0f, 1.0f);
                 for (int channel = 0; channel < channels; ++channel) *out++ = value;
             }
+            const bool engine = EngineVoice::Play(outputSamples, frames, channels, static_cast<int>(rate), Runtime::Now());
             std::erase_if(voices, [](const Voice& voice) { return voice.position >= static_cast<double>(voice.samples->Size()); });
             const bool playing = !voices.empty() || (board.samples && (board.dance > 0.0 || !board.samples->Done() || board.heard < static_cast<double>(board.samples->Size())));
             const double now = Runtime::Now();
-            if (playing) lastSound = now;
+            if (playing || engine) lastSound = now;
             if (now - lastSound < kIdle) return AAUDIO_CALLBACK_RESULT_CONTINUE;
             running = false;
             return AAUDIO_CALLBACK_RESULT_STOP;
@@ -387,10 +391,13 @@ namespace BloodedVR {
         }
 
         bool Sending() {
+            if (EngineVoice::Sending()) return true;
             if (!Options::boardMic.On()) return false;
             std::scoped_lock guard(lock);
             return board.samples && !Finished();
         }
+
+        bool Changes() { return CleanMic::On() || Sending(); }
 
         void Fed(Path path, const char* name) {
             if (board.fed[path]) return;
@@ -406,8 +413,11 @@ namespace BloodedVR {
                 if (Speech::HearsMe()) Speech::Own(source, data, count, channels, rate);
                 Online::MicAudio(data, count, channels, rate);
             }
-            if (!Options::boardMic.On() || !data || count <= 0 || channels <= 0) return;
+            if (!data || count <= 0 || channels <= 0) return;
             if (rate < 8000 || rate > 192000) rate = kBoardRate;
+            if (CleanMic::On()) CleanMic::Clean(source, data, count / channels, channels, rate);
+            EngineVoice::Send(path, data, count / channels, channels, rate);
+            if (!Options::boardMic.On()) return;
             const float gain = Options::boardVolume.Float();
             std::scoped_lock guard(lock);
             if (!board.samples) return;
@@ -456,7 +466,7 @@ namespace BloodedVR {
 
         bool NewWrapper(void* self, BNM::Structures::Mono::Array<float>* samples, void* method) {
             const bool ready = oldWrapper(self, samples, method);
-            if (!ready || !self || !samples || Recent(lastFilter) || !Sending()) return ready;
+            if (!ready || !self || !samples || Recent(lastFilter) || !Changes()) return ready;
             lastWrapper = Runtime::Now();
             const int rate = wrapperRate.IsValid() ? wrapperRate[self]() : kBoardRate;
             const int channels = wrapperChannels.IsValid() ? wrapperChannels[self]() : 1;
@@ -473,7 +483,7 @@ namespace BloodedVR {
 
         template <typename T>
         void MixEncoder(void* encoder, const T* data, int frames) {
-            if (Recent(lastFilter) || Recent(lastWrapper) || !Sending()) return;
+            if (Recent(lastFilter) || Recent(lastWrapper) || !Changes()) return;
             std::pair<int, int> format{kBoardRate, 1};
             {
                 std::scoped_lock guard(encoderLock);
