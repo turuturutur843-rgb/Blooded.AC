@@ -2,6 +2,22 @@
 #include "Categories.hpp"
 #include "Core.hpp"
 #include "Data.hpp"
+#include "BagInBag.hpp"
+#include "CarMode.hpp"
+#include "CleanMic.hpp"
+#include "Concert.hpp"
+#include "DragonBall.hpp"
+#include "EndlessGuns.hpp"
+#include "Flood.hpp"
+#include "Holding.hpp"
+#include "ItemLock.hpp"
+#include "Jutsus.hpp"
+#include "MonsterGrab.hpp"
+#include "Rain.hpp"
+#include "RedBlue.hpp"
+#include "WaterBall.hpp"
+#include "WaterShapes.hpp"
+#include "WaterStream.hpp"
 #include "AirStrike.hpp"
 #include "BlackHole.hpp"
 #include "BotWalk.hpp"
@@ -662,6 +678,22 @@ namespace BloodedVR::Mods {
         MenuUsers::Register();
         VoiceChanger::Register();
         ItemWeight::Register();
+        MonsterGrab::Register();
+        ItemLock::Register();
+        Holding::Register();
+        BagInBag::Register();
+        EndlessGuns::Register();
+        WaterShapes::Register();
+        WaterStream::Register();
+        Rain::Register();
+        Flood::Register();
+        RedBlue::Register();
+        CarMode::Register();
+        Concert::Register();
+        Jutsus::Register();
+        DragonBall::Register();
+        WaterBall::Register();
+        CleanMic::Register();
 
         AddToggle(Category::kEsp, "Player Tracers", "Lines from your hand to every player", [] { Tracers(playerTracers, false); }, {}, [] { playerTracers.Clear(); });
         AddToggle(Category::kEsp, "Player Boxes", "Boxes around every player", [] { Boxes(playerBoxes, false); }, {}, [] { playerBoxes.Clear(); });
