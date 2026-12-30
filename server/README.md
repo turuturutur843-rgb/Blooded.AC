@@ -139,8 +139,11 @@ Keep the firewall closed for port `8787` from the public internet; only the reve
 - Ban and unban account IDs; bans are enforced during session creation and active connections are disconnected.
 - Broadcast an announcement to connected clients.
 - Set the current build number and immediately notify connected clients.
+- Create custom player roles with an uploaded PNG, JPG, WebP or sanitized SVG badge, assign them to accounts, and remove roles.
 - Review and remove shared Goop builds.
 - Review recent staff/server actions.
+
+Custom role names appear above assigned players in-game for clients running a build that supports custom roles. Built-in Owner and Admin badges take priority. Badge images are shown in the staff role manager.
 
 The current game client does not send platform display names to the server, so accounts are shown by their generated account IDs and optional room/player identifiers.
 
