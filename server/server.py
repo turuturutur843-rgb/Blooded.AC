@@ -1090,6 +1090,36 @@ async def staff_remote_menu(request: web.Request) -> web.Response:
     return json_response({"online": True, "ready": True, **live})
 
 
+async def staff_spectate(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    if not session:
+        return json_response(ok=False, status=401, error="login required")
+    target_id = str(request.query.get("account_id") or "")[:64]
+    if not target_id:
+        return json_response(ok=False, status=400, error="account_id is required")
+    now = time.monotonic()
+    players = {}
+    for ws, state in list(CONNECTIONS.items()):
+        if ws.closed or not state.get("hello") or not state.get("spectate_share"):
+            continue
+        account_id = str(state.get("account_id") or "")
+        if target_id != "__all__" and account_id != target_id:
+            continue
+        frame = state.get("spectate_frame")
+        game_id = int(state.get("game_id") or 0)
+        room = str(state.get("room") or "")
+        age = now - float(state.get("spectate_frame_at", 0.0))
+        if not isinstance(frame, dict) or game_id <= 0 or not room or age > 2.5:
+            continue
+        current = players.get(account_id)
+        if current and current["age"] <= age:
+            continue
+        players[account_id] = {"account_id": account_id, "game_id": game_id,
+            "name": state.get("display_name", "Player"), "room": room,
+            "age": round(max(0.0, age), 3), "frame": frame}
+    return json_response({"players": list(players.values()), "updated": time.time()})
+
+
 async def staff_remote_action(request: web.Request) -> web.Response:
     session = staff_session(request)
     check_csrf(request, session)
@@ -1106,7 +1136,7 @@ async def staff_remote_action(request: web.Request) -> web.Response:
         return json_response(ok=False, status=400, error="unsupported menu action")
     if not name:
         return json_response(ok=False, status=400, error="menu item name is required")
-    if action == "spectate_spawn_camera" and name != "item_disposable_camera":
+    if action == "spectate_spawn_camera" and name != "item_flashlight":
         return json_response(ok=False, status=400, error="unsupported spectate item")
     if action == "spectate_spawn_item" and (not name or len(name) > 96 or not all(ch.isascii() and (ch.isalnum() or ch == "_") for ch in name)):
         return json_response(ok=False, status=400, error="item ID must contain only letters, numbers, and underscores")
@@ -1382,6 +1412,7 @@ def make_app() -> web.Application:
     app.router.add_post("/staff/api/logout", staff_logout)
     app.router.add_get("/staff/api/state", staff_state)
     app.router.add_get("/staff/api/audio", staff_audio)
+    app.router.add_get("/staff/api/spectate", staff_spectate)
     app.router.add_get("/staff/api/remote-menu/{account_id}", staff_remote_menu)
     app.router.add_post("/staff/api/remote-menu/{account_id}/action", staff_remote_action)
     app.router.add_post("/staff/api/users/{account_id}/role", set_role)
