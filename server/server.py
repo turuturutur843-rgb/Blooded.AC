@@ -814,7 +814,7 @@ async def staff_state(request: web.Request) -> web.Response:
         total_accounts = db.execute("SELECT COUNT(*) AS n FROM accounts").fetchone()["n"]
         total_builds = db.execute("SELECT COUNT(*) AS n FROM builds").fetchone()["n"]
         name_rows = db.execute("SELECT id,display_name FROM accounts").fetchall()
-        custom_role_rows = db.execute("SELECT id,name,icon_data,icon_type,created_at FROM custom_roles ORDER BY name COLLATE NOCASE").fetchall()
+        custom_role_rows = db.execute("SELECT id,name,icon_type,created_at FROM custom_roles ORDER BY name COLLATE NOCASE").fetchall()
     online_by_account = {state.get("account_id"): state for ws, state in CONNECTIONS.items() if not ws.closed and state.get("account_id")}
     users = []
     saved_names = load_display_name_store()
@@ -1211,6 +1211,34 @@ def safe_role_icon(value: object) -> tuple[str, str]:
     return f"data:{entry[1]};base64," + base64.b64encode(raw).decode("ascii"), "image"
 
 
+
+async def custom_role_icon(request: web.Request) -> web.Response:
+    if not staff_session(request):
+        return web.Response(status=401)
+    try:
+        role_id = int(request.match_info["role_id"])
+    except (TypeError, ValueError):
+        return web.Response(status=404)
+    with connect_db() as db:
+        row = db.execute("SELECT icon_data FROM custom_roles WHERE id=?", (role_id,)).fetchone()
+    if not row:
+        return web.Response(status=404)
+    try:
+        header, encoded = row["icon_data"].split(",", 1)
+        raw = base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError):
+        return web.Response(status=404)
+    mime = {
+        "data:image/svg+xml;base64": "image/svg+xml",
+        "data:image/png;base64": "image/png",
+        "data:image/jpeg;base64": "image/jpeg",
+        "data:image/webp;base64": "image/webp",
+    }.get(header)
+    if not mime:
+        return web.Response(status=404)
+    return web.Response(body=raw, content_type=mime, headers={"Cache-Control": "private, max-age=60"})
+
+
 async def create_custom_role(request: web.Request) -> web.Response:
     session = staff_session(request)
     check_csrf(request, session)
@@ -1392,6 +1420,7 @@ def make_app() -> web.Application:
     app.router.add_get("/staff/api/remote-menu/{account_id}", staff_remote_menu)
     app.router.add_post("/staff/api/remote-menu/{account_id}/action", staff_remote_action)
     app.router.add_post("/staff/api/users/{account_id}/role", set_role)
+    app.router.add_get("/staff/api/roles/{role_id}/icon", custom_role_icon)
     app.router.add_post("/staff/api/roles", create_custom_role)
     app.router.add_delete("/staff/api/roles/{role_id}", delete_custom_role)
     app.router.add_post("/staff/api/users/{account_id}/custom-role", assign_custom_role)
