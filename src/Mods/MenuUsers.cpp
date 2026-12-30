@@ -167,7 +167,7 @@ namespace BloodedVR::MenuUsers {
             }
         }
         if (Online::Role() == Online::kOwner || Online::Role() == Online::kAdmin) DrawMine();
-        else DrawCustom(106, player->Head()->GetPosition(), Online::MyCustomRole(), 0.52f);
+        else if (player && player->Head()) DrawCustom(106, player->Head()->GetPosition(), Online::MyCustomRole(), 0.52f);
     }
 
     int Role(NetPlayer* other) {
