@@ -162,7 +162,7 @@ namespace BloodedVR::Scene {
             static const BNM::Class textureType = Unity("Texture2D");
             static const BNM::MethodBase constructor = textureType.GetMethod(".ctor", {"width", "height"});
             static const BNM::Class byteType("System", "Byte");
-            static const BNM::Method<bool> loadImage = Unity("ImageConversion").GetMethod("LoadImage", 3);
+            static BNM::Method<bool> loadImage = Unity("ImageConversion").GetMethod("LoadImage", 3);
             static const BNM::MethodBase wrap = Unity("Texture").GetMethod("set_wrapMode", 1);
             static const BNM::MethodBase filter = Unity("Texture").GetMethod("set_filterMode", 1);
             Il2CppObject* texture = textureType.CreateNewInstance();
