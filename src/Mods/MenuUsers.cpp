@@ -109,6 +109,7 @@ namespace BloodedVR::MenuUsers {
             const float size = LabelSize(head);
             const Vector3 middle = head + kUp * (offset + size * 0.5f);
             const std::array<float, 3> colour{0.78f, 0.48f, 1.0f};
+            Labels::DrawImage(label, Online::RoleIcon(role.id), middle + kUp * (size * 0.78f), size * 0.62f);
             Labels::Draw(label, role.name, middle, size * 0.5f, colour);
         }
 
@@ -154,10 +155,13 @@ namespace BloodedVR::MenuUsers {
             ::Transform* head = HeadOf(user);
             if (!head) continue;
             const Vector3 position = head->GetPosition();
+            const std::uint32_t id = Id(user.player.Get());
             if (user.role == Online::kOwner) DrawTheirs(position);
             else if (user.role == Online::kAdmin) DrawAdmin(position);
-            else if (!user.customRole.name.empty()) DrawCustom(static_cast<std::uintptr_t>(user.customRole.id + 100), position, user.customRole);
-            else {
+            else if (!user.customRole.name.empty()) {
+                const std::uintptr_t key = static_cast<std::uintptr_t>((static_cast<std::uint64_t>(user.customRole.id) << 32) | id);
+                DrawCustom(key, position, user.customRole);
+            } else {
                 const float size = LabelSize(position);
                 const float drop = size * 0.5f;
                 const Vector3 middle = position + kUp * (0.62f + drop * 0.5f);
@@ -167,7 +171,11 @@ namespace BloodedVR::MenuUsers {
             }
         }
         if (Online::Role() == Online::kOwner || Online::Role() == Online::kAdmin) DrawMine();
-        else if (player && player->Head()) DrawCustom(106, player->Head()->GetPosition(), Online::MyCustomRole(), 0.52f);
+        else if (player && player->Head()) {
+            const Online::CustomRole custom = Online::MyCustomRole();
+            const std::uintptr_t key = static_cast<std::uintptr_t>((static_cast<std::uint64_t>(custom.id) << 32) | mine);
+            DrawCustom(key, player->Head()->GetPosition(), custom, 0.52f);
+        }
     }
 
     int Role(NetPlayer* other) {
