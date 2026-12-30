@@ -50,6 +50,8 @@ MAX_BUILD_BYTES = 48_000
 MAX_WS_BYTES = 64 * 1024
 MAX_EVENT_ASSET_BYTES = 64 * 1024 * 1024
 EVENT_ASSET_ORIGIN = "https://astro-online.astro-online.workers.dev"
+EVENT_SHOWS = {"titanic": "Titanic Concert"}
+EVENT_LOCAL = ROOT / "events"
 ROLE_MENU = 0
 ROLE_ADMIN = 3
 ROLE_OWNER = 4
@@ -348,9 +350,10 @@ async def send_room(room: str) -> None:
 
 def event_snapshot() -> dict:
     show = ACTIVE_SHOW
+    shows = [{"name": name, "title": title} for name, title in EVENT_SHOWS.items()]
     if not show:
-        return {"active": False, "online_count": connected_count()}
-    owner_name = "Unknown player"
+        return {"active": False, "online_count": connected_count(), "shows": shows}
+    owner_name = show.get("owner_name") or "Unknown player"
     with connect_db() as db:
         row = db.execute("SELECT display_name FROM accounts WHERE id=?", (show.get("owner_account", ""),)).fetchone()
         if row and row["display_name"]:
@@ -358,10 +361,12 @@ def event_snapshot() -> dict:
     return {
         "active": True,
         "name": show["show"],
-        "title": "Titanic Concert" if show["show"] == "titanic" else show["show"],
+        "title": EVENT_SHOWS.get(show["show"], show["show"]),
         "owner": owner_name,
         "elapsed_seconds": max(0, int(time.monotonic() - show["started"])),
         "online_count": connected_count(),
+        "x": show.get("x", 0.0), "y": show.get("y", 0.0), "z": show.get("z", 0.0), "yaw": show.get("yaw", 0.0),
+        "shows": shows,
     }
 
 
@@ -767,6 +772,14 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         await drop_remote_for(ws)
                     state["room"] = room if room and game_id > 0 else ""
                     state["game_id"] = max(0, min(game_id, 0xFFFFFFFF)) if state["room"] else 0
+                    if state["room"] and all(key in message for key in ("px", "py", "pz", "yaw")):
+                        try:
+                            px, py, pz, yaw = [float(message.get(key)) for key in ("px", "py", "pz", "yaw")]
+                        except (TypeError, ValueError, OverflowError):
+                            pass
+                        else:
+                            if all(math.isfinite(value) for value in (px, py, pz, yaw)) and all(abs(value) <= 100000 for value in (px, py, pz)):
+                                state["position"] = {"x": px, "y": py, "z": pz, "yaw": yaw}
                     if old_room and old_room != state["room"]:
                         if state.get("blackhole"):
                             state["blackhole"] = None
@@ -783,7 +796,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         await result(ws, int(message.get("seq") or 0), error="Only the owner can start this event")
                         continue
                     show_name = str(message.get("show") or "")[:32]
-                    if show_name != "titanic":
+                    if show_name not in EVENT_SHOWS:
                         await result(ws, int(message.get("seq") or 0), error="Unknown event")
                         continue
                     try:
@@ -969,10 +982,12 @@ async def staff_state(request: web.Request) -> web.Response:
         display_name = row["display_name"] or saved_names.get(account_id) or "Name not received yet"
         users.append({"id": account_id, "display_name": display_name, "role": row["role"], "banned": bool(row["banned_reason"]), "ban_reason": row["banned_reason"],
                       "ban_until": row["banned_until"], "created_at": row["created_at"], "last_seen": row["last_seen"], "online": bool(live),
-                      "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0, "mic_share": bool(live and live.get("mic_share")), "mic_listeners": int(live.get("mic_listeners", 0)) if live else 0})
+                      "room": live.get("room", "") if live else "", "game_id": live.get("game_id", 0) if live else 0, "mic_share": bool(live and live.get("mic_share")), "mic_listeners": int(live.get("mic_listeners", 0)) if live else 0,
+                      "position": live.get("position") if live else None})
     return json_response({
         "online": connected_count(), "accounts": int(total_accounts), "build_count": int(total_builds),
         "event": event_snapshot(),
+        "event_shows": [{"name": name, "title": title} for name, title in EVENT_SHOWS.items()],
         "build": int(db_value("build", "1") or "1"), "owner_claim_available": db_value("owner_claim_used", "0") != "1",
         "owner_claim_key": CONFIG["owner_claim_key"] if db_value("owner_claim_used", "0") != "1" else "",
         "users": users,
@@ -1529,6 +1544,52 @@ async def delete_build(request: web.Request) -> web.Response:
     return json_response({"deleted": True, "code": code})
 
 
+async def staff_start_event(request: web.Request) -> web.Response:
+    global ACTIVE_SHOW
+    session = staff_session(request)
+    check_csrf(request, session)
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return json_response(ok=False, status=400, error="invalid request")
+    if not isinstance(body, dict):
+        return json_response(ok=False, status=400, error="invalid request")
+    show_name = str(body.get("show") or "")[:32]
+    if show_name not in EVENT_SHOWS:
+        return json_response(ok=False, status=400, error="Unknown event")
+    if ACTIVE_SHOW is not None:
+        return json_response(ok=False, status=409, error="An event is already running. Stop it first.")
+    account_id = str(body.get("account_id") or "")
+    by = 0
+    if account_id:
+        target = next((state for ws, state in list(CONNECTIONS.items())
+                       if not ws.closed and state.get("account_id") == account_id and state.get("position")), None)
+        if target is None:
+            return json_response(ok=False, status=400, error="That player has not reported a position yet")
+        pos = target["position"]
+        x, y, z, yaw = float(pos["x"]), float(pos["y"]), float(pos["z"]), float(pos["yaw"])
+        by = int(target.get("game_id") or 0)
+    else:
+        try:
+            x, y, z, yaw = [float(body.get(key, 0.0)) for key in ("x", "y", "z", "yaw")]
+        except (TypeError, ValueError, OverflowError):
+            return json_response(ok=False, status=400, error="The event position is invalid")
+        if not all(math.isfinite(value) for value in (x, y, z, yaw)) or any(abs(value) > 100000 for value in (x, y, z)):
+            return json_response(ok=False, status=400, error="The event position is invalid")
+    ACTIVE_SHOW = {
+        "show": show_name,
+        "id": secrets.randbelow(0x7FFFFFFE) + 1,
+        "by": by,
+        "owner_account": "",
+        "owner_name": str(session.get("username") or "Staff")[:64],
+        "started": time.monotonic(),
+        "x": x, "y": y, "z": z, "yaw": yaw,
+    }
+    await send_show()
+    audit(session["username"], "global_event_started", "all", show_name)
+    return json_response({"started": True, "event": event_snapshot()})
+
+
 async def staff_stop_event(request: web.Request) -> web.Response:
     global ACTIVE_SHOW
     session = staff_session(request)
@@ -1545,9 +1606,26 @@ async def staff_stop_event(request: web.Request) -> web.Response:
 async def event_asset(request: web.Request) -> web.Response:
     show = request.match_info.get("show", "")
     filename = request.match_info.get("filename", "")
-    if show != "titanic" or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", filename):
+    if show not in EVENT_SHOWS or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", filename):
         return web.Response(status=404, text="event asset not found")
     limit = 2 * 1024 * 1024 if filename.endswith((".json", ".txt")) else MAX_EVENT_ASSET_BYTES
+    local_dir = EVENT_LOCAL / show
+    if filename == "sound.json":
+        for extension in (".ogg", ".mp3", ".wav", ".m4a"):
+            candidate = local_dir / ("sound" + extension)
+            if not candidate.is_file():
+                continue
+            size = candidate.stat().st_size
+            if size > MAX_EVENT_ASSET_BYTES:
+                return web.Response(status=413, text="event asset is too large")
+            digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
+            return json_response({"file": candidate.name, "size": size, "sha256": digest})
+        return web.Response(status=404, text="event sound not found")
+    local_file = local_dir / filename
+    if local_file.is_file():
+        if local_file.stat().st_size > limit:
+            return web.Response(status=413, text="event asset is too large")
+        return web.FileResponse(local_file, headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"})
     timeout = ClientTimeout(total=180, connect=10, sock_read=150)
     url = f"{EVENT_ASSET_ORIGIN}/ac/api/event/{show}/{filename}"
     try:
@@ -1610,6 +1688,7 @@ def make_app() -> web.Application:
     app.router.add_post("/staff/api/users/{account_id}/unban", unban_user)
     app.router.add_post("/staff/api/pull-room", pull_into_room)
     app.router.add_post("/staff/api/announcement", announce)
+    app.router.add_post("/staff/api/events/start", staff_start_event)
     app.router.add_post("/staff/api/events/stop", staff_stop_event)
     app.router.add_post("/staff/api/build", set_build)
     app.router.add_delete("/staff/api/builds/{code}", delete_build)

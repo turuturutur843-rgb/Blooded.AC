@@ -40,13 +40,22 @@ namespace BloodedVR {
             return sum.Finish() == expected.sha256;
         }
 
-        void KeepOnly(const std::filesystem::path& folder, const std::string& name) {
+        void KeepOnly(const std::filesystem::path& folder, const std::vector<std::string>& names) {
             std::error_code ignored;
             std::vector<std::filesystem::path> old;
             for (std::filesystem::directory_iterator entry(folder, ignored), end; !ignored && entry != end; entry.increment(ignored)) {
-                if (entry->path().filename() != name) old.push_back(entry->path());
+                const std::string file = entry->path().filename().string();
+                if (std::find(names.begin(), names.end(), file) == names.end()) old.push_back(entry->path());
             }
             for (const auto& file : old) std::filesystem::remove(file, ignored);
+        }
+
+        bool SoundInfo(const nlohmann::json& info, std::string& name, Net::Expected& expected) {
+            if (!info.is_object() || !info.contains("sound") || !info["sound"].is_object()) return false;
+            const nlohmann::json& sound = info["sound"];
+            name = FileName(sound, "file");
+            expected = {sound.at("size").get<std::size_t>(), sound.at("sha256").get<std::string>()};
+            return true;
         }
     }
 
@@ -64,15 +73,39 @@ namespace BloodedVR {
         const std::string name = FileName(info, "file");
         const Net::Expected expected{info.at("size").get<std::size_t>(), info.at("sha256").get<std::string>()};
         if (expected.size > kLargest) throw std::runtime_error("The event is too big");
+        std::string soundName;
+        Net::Expected soundExpected;
+        bool sound = SoundInfo(info, soundName, soundExpected);
+        if (!sound) {
+            try {
+                sound = SoundInfo(nlohmann::json::parse(Online::EventText(show, "sound.json")), soundName, soundExpected);
+            } catch (...) {
+            }
+        }
         const std::filesystem::path folder = Config::Folder() / "Events" / show;
         std::filesystem::create_directories(folder);
-        KeepOnly(folder, name);
-        Files files{folder / name, ""};
+        KeepOnly(folder, sound ? std::vector<std::string>{name, soundName} : std::vector<std::string>{name});
+        Files files{folder / name, "", {}, false};
         if (!Same(files.scenery, expected)) {
             body->downloading = true;
             const std::filesystem::path part = folder / (name + ".part");
             Online::EventFile(show, name, part, expected, [&body](std::size_t) { return !body->stopped.load(); });
             std::filesystem::rename(part, files.scenery);
+        }
+        if (sound && soundExpected.size <= kLargest) {
+            try {
+                const std::filesystem::path target = folder / soundName;
+                if (!Same(target, soundExpected)) {
+                    body->downloading = true;
+                    const std::filesystem::path part = folder / (soundName + ".part");
+                    Online::EventFile(show, soundName, part, soundExpected, [&body](std::size_t) { return !body->stopped.load(); });
+                    std::filesystem::rename(part, target);
+                }
+                files.sound = target;
+                files.hasSound = true;
+            } catch (...) {
+                files.hasSound = false;
+            }
         }
         files.words = Online::EventText(show, FileName(info, "words"));
         std::scoped_lock guard(body->lock);

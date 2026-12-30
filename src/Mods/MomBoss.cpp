@@ -8,6 +8,7 @@
 #include <array>
 #include <initializer_list>
 #include <string>
+#include <vector>
 
 namespace BloodedVR::MomBoss {
     using namespace Game;
@@ -292,6 +293,38 @@ namespace BloodedVR::MomBoss {
                     ? "Mom Boss teleported to you" : "Could not move Mom Boss");
         }
 
+        int TeleportEveryone(const Vector3& destination) {
+            static BNM::Method<void> teleport = NetPlayer::Type().GetMethod("RPC_Teleport", {"position"});
+            if (!teleport.IsValid()) return 0;
+            std::vector<NetPlayer*> players;
+            for (UnityObject* object : Objects(NetPlayer::Type())) {
+                auto* other = reinterpret_cast<NetPlayer*>(object);
+                if (other && other->Alive()) players.push_back(other);
+            }
+            int moved = 0;
+            for (NetPlayer* other : players) {
+                try {
+                    if (other->IsMine() && player && player->Alive()) player->Teleport(destination);
+                    else teleport[other](destination);
+                    ++moved;
+                } catch (...) {}
+            }
+            return moved;
+        }
+
+        void TeleportAllToMe() {
+            NetPlayer* local = NetPlayer::Local();
+            ::Transform* root = local ? local->GetTransform() : nullptr;
+            if (!root || !root->Alive()) {
+                Runtime::Notify("Teleport All To Me", "Local player not found");
+                return;
+            }
+            const int moved = TeleportEveryone(root->GetPosition());
+            Runtime::Notify("Teleport All To Me", moved
+                    ? "Teleported " + std::to_string(moved) + (moved == 1 ? " player to you" : " players to you")
+                    : "No players could be teleported");
+        }
+
         void TeleportAllToMomBoss() {
             ::Component* boss = Controller();
             if (!boss) {
@@ -305,18 +338,10 @@ namespace BloodedVR::MomBoss {
                 return;
             }
 
-            if (!Online::Connected()) {
-                Runtime::Notify("Teleport All To Mom Boss", "Connect to the Online server first");
-                return;
-            }
-
-            const Vector3 destination = transform->GetPosition();
-            if (!Online::RequestRoomTeleport(destination.x, destination.y, destination.z)) {
-                Runtime::Notify("Teleport All To Mom Boss", "Teleport broadcast is cooling down or your room is unavailable");
-                return;
-            }
-
-            Runtime::Notify("Teleport All To Mom Boss", "Room broadcast queued - eligible clients will teleport themselves");
+            const int moved = TeleportEveryone(transform->GetPosition());
+            Runtime::Notify("Teleport All To Mom Boss", moved
+                    ? "Teleported " + std::to_string(moved) + (moved == 1 ? " player to Mom Boss" : " players to Mom Boss")
+                    : "No players could be teleported");
         }
     }
 
@@ -367,7 +392,9 @@ namespace BloodedVR::MomBoss {
                 .supported = [] { return HasBossMethod({"SetDeathGameState", "SetFatalHitGameState"}); };
         AddButton(category, "Mom Boss to Me", "Teleports Mom Boss to your current position", BossToMe)
                 .supported = [] { return ControllerType().IsValid() && NetPlayer::Type().IsValid(); };
-        AddButton(category, "Teleport All To Mom Boss", "Asks every connected Blooded.AC client in this room to teleport its own player to Mom Boss", TeleportAllToMomBoss)
-                .supported = [] { return ControllerType().IsValid(); };
+        AddButton(category, "Teleport All To Me", "Teleports every player in the room to your position", TeleportAllToMe)
+                .supported = [] { return NetPlayer::Type().IsValid() && HasMethod("NetPlayer", "RPC_Teleport", 1); };
+        AddButton(category, "Teleport All To Mom Boss", "Teleports every player in the room to Mom Boss", TeleportAllToMomBoss)
+                .supported = [] { return ControllerType().IsValid() && HasMethod("NetPlayer", "RPC_Teleport", 1); };
     }
 }

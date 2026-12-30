@@ -50,6 +50,7 @@ namespace BloodedVR::Concert {
             std::unique_ptr<WordBoard> words;
             MapHide map;
             std::string song;
+            bool soundStarted = false;
             double began = Runtime::Now();
             double frame = began;
             double warm = 0.0;
@@ -101,10 +102,8 @@ namespace BloodedVR::Concert {
         void Forget() {
             if (!now) return;
             if (Options::watchEvents.On()) finished = now->show.id;
-            if (now->show.mine) {
-                if (!now->song.empty() && SoundBoard::Playing(now->song)) SoundBoard::Stop();
-                if (pressed <= now->began) TurnOff();
-            }
+            if (now->soundStarted) SoundBoard::Stop();
+            if (now->show.mine && pressed <= now->began) TurnOff();
             now.reset();
         }
 
@@ -132,10 +131,7 @@ namespace BloodedVR::Concert {
             const double left = -Time(*now);
             __android_log_print(ANDROID_LOG_INFO, kTag, "concert: %s, %.1f s to go", show.mine ? "mine" : "from the owner", left);
             const std::string wait = "Starts in " + std::to_string(static_cast<int>(std::lround(left))) + " seconds";
-            Runtime::Notify(kTitle, left < 1.0 ? "Already running, you join in a moment" : show.mine ? wait : wait + ", stay close to the owner to hear it");
-            if (!show.mine) return Runtime::Notify(kTitle, "Not now? Turn off Watch The Owner's Events in Online");
-            now->song = Song();
-            SoundBoard::PlayAt(now->song, show.start);
+            Runtime::Notify(kTitle, left < 1.0 ? "Already running, you join in a moment" : wait);
         }
 
         void End(Running& run, const std::string& reason) {
@@ -162,9 +158,17 @@ namespace BloodedVR::Concert {
             if (!run.stage) {
                 if (run.fetch.Downloading() && !run.told) {
                     run.told = true;
-                    Runtime::Notify(kTitle, "Getting the scenery, this happens only once");
+                    Runtime::Notify(kTitle, "Getting the scenery and sound, this happens only once");
                 }
                 if (!run.fetch.Done(run.files)) return;
+                if (!run.soundStarted) {
+                    run.soundStarted = true;
+                    if (run.files.hasSound) SoundBoard::PlayPathAt(kTitle, run.files.sound, run.show.start);
+                    else {
+                        run.song = Song();
+                        if (!run.song.empty()) SoundBoard::PlayAt(run.song, run.show.start);
+                    }
+                }
                 run.stage = std::make_unique<Stage>(run.files.scenery);
                 run.map.Look();
                 return;
@@ -333,7 +337,7 @@ namespace BloodedVR::Concert {
             std::string problem;
             if (Online::Role() != Online::kOwner) problem = "Only the owner can start this";
             else if (!Options::watchEvents.On()) problem = "Turn on Watch The Owner's Events first";
-            else if (Song().empty()) problem = "Put the song in Blooded.AC/Sounds, its name needs Juice and Titanic";
+
             if (!problem.empty()) return Answer(false, problem);
             const Vector3 place = player->Head()->GetPosition();
             const Vector3 ahead = Flat(player->Head()->GetForward());
@@ -360,7 +364,7 @@ namespace BloodedVR::Concert {
     }
 
     void Register() {
-        toggle = &Registry::AddToggle(Category::kRoom, kTitle, "Starts the Titanic concert globally for connected Blooded.AC users in every room", Watch, Ask, Stop);
+        toggle = &Registry::AddToggle(Category::kRoom, kTitle, "Starts the Titanic concert globally for connected Blooded.AC users in every room, with the sound downloaded automatically", Watch, Ask, Stop);
         toggle->supported = Stage::Supported;
         toggle->shown = [] { return Online::Role() == Online::kOwner; };
         toggle->remembered = false;

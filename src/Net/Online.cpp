@@ -1,5 +1,6 @@
 #include "Online.hpp"
 #include "Core.hpp"
+#include "Game.hpp"
 #include "Link.hpp"
 #include "Room.hpp"
 #include "BurgerBot.hpp"
@@ -13,6 +14,7 @@
 #include <atomic>
 #include <cstdint>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <condition_variable>
 #include <deque>
@@ -77,6 +79,11 @@ namespace BloodedVR::Online {
         std::string displayName;
         std::string announcedDisplayName;
         Place wanted;
+        bool hasPosition = false;
+        float positionX = 0.0f;
+        float positionY = 0.0f;
+        float positionZ = 0.0f;
+        float positionYaw = 0.0f;
         std::optional<Show> live;
         std::map<std::uint32_t, int> members;
         std::map<std::uint32_t, RoleInfo> memberRoleInfos;
@@ -615,11 +622,20 @@ namespace BloodedVR::Online {
                 if (now >= nextRoomRefresh) {
                     nextRoomRefresh = now + 5.0;
                     Place current;
+                    json message = {{"t", "room"}};
                     {
                         std::scoped_lock guard(lock);
                         current = wanted;
+                        message["room"] = current.room;
+                        message["id"] = current.id;
+                        if (hasPosition) {
+                            message["px"] = positionX;
+                            message["py"] = positionY;
+                            message["pz"] = positionZ;
+                            message["yaw"] = positionYaw;
+                        }
                     }
-                    link.Send(json({{"t", "room"}, {"room", current.room}, {"id", current.id}}).dump());
+                    link.Send(message.dump());
                 }
                 std::deque<std::string> messages;
                 {
@@ -630,7 +646,14 @@ namespace BloodedVR::Online {
                         members.clear();
                         memberRoleInfos.clear();
                         myRoleInfo = {};
-                        messages.push_front(json({{"t", "room"}, {"room", told.room}, {"id", told.id}}).dump());
+                        json message = {{"t", "room"}, {"room", told.room}, {"id", told.id}};
+                        if (hasPosition) {
+                            message["px"] = positionX;
+                            message["py"] = positionY;
+                            message["pz"] = positionZ;
+                            message["yaw"] = positionYaw;
+                        }
+                        messages.push_front(message.dump());
                     }
                 }
                 for (const std::string& message : messages) link.Send(message);
@@ -736,8 +759,29 @@ namespace BloodedVR::Online {
             started = true;
             std::thread(Run).detach();
         }
+        bool placed = false;
+        float px = 0.0f, py = 0.0f, pz = 0.0f, yaw = 0.0f;
+        if (Game::player && Game::player->Alive()) {
+            ::Transform* head = Game::player->Head();
+            if (head && head->Alive()) {
+                const Vector3 at = head->GetPosition();
+                const Vector3 look = head->GetForward();
+                px = at.x;
+                py = at.y;
+                pz = at.z;
+                if (look.x != 0.0f || look.z != 0.0f) yaw = std::atan2(look.x, look.z) * 57.29578f;
+                placed = true;
+            }
+        }
         std::scoped_lock guard(lock);
         displayName = name;
+        hasPosition = placed;
+        if (placed) {
+            positionX = px;
+            positionY = py;
+            positionZ = pz;
+            positionYaw = yaw;
+        }
         if (connected && announcedDisplayName != name) {
             outbox.push_back(json({{"t", "profile"}, {"name", name}}).dump());
             announcedDisplayName = name;

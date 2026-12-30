@@ -10,6 +10,8 @@ namespace BloodedVR {
         struct Files {
             std::filesystem::path scenery;
             std::string words;
+            std::filesystem::path sound;
+            bool hasSound = false;
         };
 
         explicit Fetch(const std::string& show);

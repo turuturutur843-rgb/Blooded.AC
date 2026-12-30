@@ -380,8 +380,18 @@ td.empty { text-align: center; }
                         <div class="actions"><button id="stopEvent" class="danger" type="button" disabled>Stop event for everyone</button><span class="statusline" id="eventAudience">—</span></div>
                     </div>
                     <div class="card">
+                        <div class="cardhead"><h2>Start event</h2></div>
+                        <form id="eventForm">
+                            <div class="field"><label for="eventShow">Event</label><select id="eventShow"></select></div>
+                            <div class="field"><label for="eventWhere">Position</label><select id="eventWhere"></select></div>
+                            <div id="eventManual" class="field hidden"><label for="eventX">Manual position (X, Y, Z, yaw)</label><div class="duration-row"><input id="eventX" type="number" step="any" value="0"><input id="eventY" type="number" step="any" value="0"><input id="eventZ" type="number" step="any" value="0"><input id="eventYaw" type="number" step="any" value="0"></div></div>
+                            <div class="actions"><button id="startEvent" type="submit">Start event for everyone</button><span class="statusline" id="eventStartStatus"></span></div>
+                            <div class="error" id="eventError" role="alert"></div>
+                        </form>
+                    </div>
+                    <div class="card" style="grid-column:1/-1">
                         <div class="cardhead"><h2>How it works</h2></div>
-                        <p class="muted" style="margin:0">The Owner starts an event from the in-game menu. Blooded.AC broadcasts it to every connected mod user, not just players in the Owner's room. Players joining later receive the current event automatically. Staff can stop it here for everyone.</p>
+                        <p class="muted" style="margin:0">The Owner can start an event from the in-game menu, or staff can start it here at an online player's position. Blooded.AC broadcasts it to every connected mod user, not just players in the Owner's room. The event scenery and sound download automatically on each client. Players joining later receive the current event automatically. Staff can stop it here for everyone.</p>
                     </div>
                 </div>
             </section>
@@ -537,15 +547,39 @@ function renderRoles(){
 }
 function renderBuilds(){const items=state?.builds||[];$('builds').innerHTML=items.length?items.map(b=>`<div class="buildrow"><div><strong>${esc(b.name)}</strong><small>${esc(b.owner_name||'Unknown player')} <span class="code">· ${esc(b.owner_id)}</span></small><small class="code">${esc(b.code)}</small></div><button class="danger" data-action="delete-build" data-code="${esc(b.code)}">Delete</button></div>`).join(''):'<div class="empty">No shared builds yet</div>'}
 function renderAudit(){const items=state?.audit||[];$('audit').innerHTML=items.length?items.map(a=>`<tr><td>${esc(a.created_at)}</td><td>${esc(a.actor_name||a.actor)}${a.actor_name&&a.actor_name!==a.actor?`<small class="code">${esc(a.actor)}</small>`:''}</td><td>${esc(a.action)}</td><td>${esc(a.target_name||a.target)}${a.target_name&&a.target_name!==a.target?`<small class="code">${esc(a.target)}</small>`:''}</td><td>${esc(a.detail)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">No activity yet</td></tr>'}
+function fillEventForm(active){
+  const shows=state?.event_shows||[];
+  const show=$('eventShow');
+  if(show){const old=show.value;show.innerHTML=shows.length?shows.map(s=>'<option value="'+esc(s.name)+'">'+esc(s.title||s.name)+'</option>').join(''):'<option value="">No events available</option>';if(old&&[...show.options].some(o=>o.value===old))show.value=old}
+  const where=$('eventWhere');
+  if(where){const old=where.value;const users=(state?.users||[]).filter(u=>u.online&&u.position);where.innerHTML='<option value="manual">Manual position</option>'+users.map(u=>'<option value="'+esc(u.id)+'">At '+esc(u.display_name||'Player')+' · '+esc(u.room||'No room')+'</option>').join('');if(old&&[...where.options].some(o=>o.value===old))where.value=old;else if(users.length)where.value=users[0].id;else where.value='manual'}
+  $('eventManual').classList.toggle('hidden',where.value!=='manual');
+  $('startEvent').disabled=active||!shows.length;
+  $('eventStartStatus').textContent=active?'Stop the active event before starting another.':'';
+}
 function renderEvent(){
   const event=state?.event||{}, active=Boolean(event.active);
   $('eventStatus').textContent=active?'Running':'Idle';
   $('eventStatus').className='pill'+(active?' online':'');
   $('eventTitle').textContent=active?(event.title||event.name||'Active event'):'No active event';
-  $('eventDetail').textContent=active?'Started by '+(event.owner||'Unknown player')+' · Running for '+(event.elapsed_seconds||0)+' seconds':'Start an event from the in-game menu. It will be shown here for every connected client.';
+  $('eventDetail').textContent=active?'Started by '+(event.owner||'Unknown player')+' · Running for '+(event.elapsed_seconds||0)+' seconds':'Start an event from the form or the in-game menu. It will be shown here for every connected client.';
   $('eventAudience').textContent=(event.online_count??state?.online??0)+' connected clients';
   $('stopEvent').disabled=!active;
+  fillEventForm(active);
 }
+$('eventWhere').addEventListener('change',()=>{$('eventManual').classList.toggle('hidden',$('eventWhere').value!=='manual')});
+$('eventForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  $('eventError').textContent='';
+  const show=$('eventShow').value;if(!show){$('eventError').textContent='Choose an event.';return}
+  const where=$('eventWhere').value;
+  const payload={show};
+  if(where==='manual'){payload.x=Number($('eventX').value||0);payload.y=Number($('eventY').value||0);payload.z=Number($('eventZ').value||0);payload.yaw=Number($('eventYaw').value||0)}
+  else payload.account_id=where;
+  $('startEvent').disabled=true;
+  try{await api('/events/start',{method:'POST',body:JSON.stringify(payload)});toast('Global event started');await refresh()}
+  catch(error){$('eventError').textContent=error.message;$('startEvent').disabled=false}
+});
 $('stopEvent').addEventListener('click',async()=>{
   if(!state?.event?.active||!confirm('Stop the active event for every connected Blooded.AC user?'))return;
   $('stopEvent').disabled=true;

@@ -129,7 +129,7 @@ namespace BloodedVR::Category {
             "Spawn Mom Boss", "Spawn Mom At Me", "Mom Reset Game", "Mom Easy Mode", "Mom Always Win",
             "Mom Toy Block", "Mom Simon Says", "Mom Floor Slap", "Mom Blade Ball", "Mom Summon Zombies",
             "Mom Supply Burst", "Horde On", "Horde Off", "Mom Kill Zombies", "Mom Success", "Mom Death",
-            "Mom Boss to Me", "Teleport All To Mom Boss", "Breadcrumb Trail", "No Monster Grab", "Recall Item",
+            "Mom Boss to Me", "Teleport All To Me", "Teleport All To Mom Boss", "Breadcrumb Trail", "No Monster Grab", "Recall Item",
             "Bring My Items", "Item Finder", "Item Lock", "Grab Anywhere", "Spawn Item", "Item Gun",
             "Item Launcher", "Picked Item Batch", "Item Rain", "Random Item", "Random Item Gun", "Random Item Launcher",
             "Random Item Batch", "Giveaway Bags", "Money Bags", "Bags In Bags", "Water Shapes", "Get Super Soaker",

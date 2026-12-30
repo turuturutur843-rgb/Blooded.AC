@@ -18,6 +18,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY --chown=blooded:blooded server.py ./server.py
 COPY --chown=blooded:blooded web ./web
+COPY --chown=blooded:blooded events ./events
 
 USER blooded:blooded
 EXPOSE 8787
