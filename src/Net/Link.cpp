@@ -1,9 +1,11 @@
 #include "Link.hpp"
 #include "Core.hpp"
+#include "Sha256.hpp"
 
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
+#include <fstream>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -139,6 +141,64 @@ namespace BloodedVR::Net {
         if (status < 200 || status >= 300) throw std::runtime_error("HTTP " + std::to_string(status) + ": " + whole.substr(0, 240));
         return whole;
     }
+
+    void Download(const Address& address, const std::string& path, const std::filesystem::path& file,
+                  const Expected& expected, const std::function<bool(std::size_t)>& progress) {
+        Socket socket(address);
+        socket.Write(Start("GET", address, path) + "Connection: close\r\n\r\n");
+        Answer answer{socket};
+        const std::string head = answer.Until("\r\n\r\n");
+        const std::size_t first = head.find(' ');
+        const int status = first == std::string::npos ? 0 : std::atoi(head.c_str() + first + 1);
+        if (status < 200 || status >= 300) throw std::runtime_error("HTTP " + std::to_string(status));
+        if (const auto size = Header(head, "content-length")) {
+            if (std::strtoull(size->c_str(), nullptr, 10) != expected.size) throw std::runtime_error("The event file has the wrong size");
+        }
+        const bool chunked = Header(head, "transfer-encoding").value_or("").find("chunked") != std::string::npos;
+        std::ofstream stream(file, std::ios::binary | std::ios::trunc);
+        if (!stream) throw std::runtime_error("Could not create the event file");
+        Sha256 sum;
+        std::size_t done = 0;
+        const auto consume = [&](std::size_t amount) {
+            while (amount > 0) {
+                if (answer.data.empty()) {
+                    if (!answer.open) throw std::runtime_error("The event download ended early");
+                    answer.More();
+                    continue;
+                }
+                const std::size_t part = std::min(amount, answer.data.size());
+                stream.write(answer.data.data(), static_cast<std::streamsize>(part));
+                if (!stream) throw std::runtime_error("There is no space left for the event file");
+                sum.Add(answer.data.data(), part);
+                answer.data.erase(0, part);
+                done += part;
+                amount -= part;
+                if (!progress(done)) throw std::runtime_error("The event download was stopped");
+            }
+        };
+        if (chunked) {
+            while (true) {
+                const std::string sizeLine = answer.Until("\r\n");
+                const std::uint64_t size = std::strtoull(sizeLine.c_str(), nullptr, 16);
+                if (size == 0) {
+                    answer.Until("\r\n");
+                    break;
+                }
+                if (size > expected.size - done) throw std::runtime_error("The event file is too large");
+                consume(static_cast<std::size_t>(size));
+                answer.Until("\r\n");
+            }
+        } else {
+            consume(expected.size);
+        }
+        stream.close();
+        if (!stream || done != expected.size || sum.Finish() != expected.sha256) {
+            std::error_code ignored;
+            std::filesystem::remove(file, ignored);
+            throw std::runtime_error("The event file arrived damaged");
+        }
+    }
+
 
     Link::Link(const Address& address, const std::string& path) : socket(address) {
         socket.Write(Start("GET", address, path) + "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + kKey + "\r\n\r\n");
