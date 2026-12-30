@@ -696,6 +696,50 @@ namespace BloodedVR {
             }).detach();
         }
 
+        void PlayAt(const std::string& name, double start) {
+            Stop();
+            int ticket = 0;
+            Samples ready;
+            {
+                std::scoped_lock guard(lock);
+                ticket = request;
+                board.name = name;
+                if (preparedName == name) ready = prepared;
+                prepared = nullptr;
+                preparedName.clear();
+            }
+            if (!ready) ready = Load(name);
+            std::thread([name, ticket, start, samples = std::move(ready)] {
+                while (!samples->Done() && samples->Size() < kHeadStart) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                const bool usable = samples->Size() > 0;
+                if (!usable) {
+                    std::scoped_lock guard(lock);
+                    if (ticket == request) board = {};
+                    Runtime::Notify("Sound Board", "Could not play " + name);
+                    return;
+                }
+                const double begins = start + static_cast<double>(samples->Lead()) / kBoardRate;
+                while (Runtime::Now() < begins) {
+                    {
+                        std::scoped_lock guard(lock);
+                        if (ticket != request) return;
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                }
+                {
+                    std::scoped_lock guard(lock);
+                    if (ticket != request) return;
+                }
+                EnsureOutput();
+                {
+                    std::scoped_lock guard(lock);
+                    if (ticket != request) return;
+                    board = Board{name, samples, 0.0, Runtime::Now()};
+                }
+                if (Options::boardMic.On()) WarnIfUnheard(ticket);
+            }).detach();
+        }
+
         void PlayBuiltIn(const std::string& name) {
             static const std::vector<Pack::Clip> clips = Pack::LoadClips("effects");
             const auto clip = std::find_if(clips.begin(), clips.end(), [&](const Pack::Clip& entry) { return entry.name == name; });
