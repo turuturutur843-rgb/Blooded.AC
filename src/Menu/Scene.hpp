@@ -86,6 +86,7 @@ namespace BloodedVR::Scene {
     class Surface {
     public:
         explicit Surface(Holder& parent, bool throughWalls = false);
+        Surface(Holder& parent, bool throughWalls, int layer);
         Surface(Holder& parent, Depth depth, int layer);
         ~Surface();
         Surface(const Surface&) = delete;
