@@ -97,6 +97,7 @@ namespace BloodedVR::Online {
     std::optional<Show> CurrentShow();
     void PlayShow(const std::string& name, float x, float y, float z, float yaw, Told done);
     void StopShow(Told done);
+    void SkipShow(Told done);
     std::string EventText(const std::string& show, const std::string& file);
     void EventFile(const std::string& show, const std::string& file, const std::filesystem::path& target, const Net::Expected& expected, const std::function<bool(std::size_t)>& progress);
 }

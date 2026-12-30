@@ -15,6 +15,7 @@ namespace BloodedVR::Category {
     inline constexpr const char* kPlayers = "Players";
 
     inline constexpr const char* kRoom = "Room";
+    inline constexpr const char* kEvents = "Events";
     inline constexpr const char* kOnline = "Online";
 
     inline constexpr const char* kSelf = "Yourself";
@@ -107,6 +108,7 @@ namespace BloodedVR::Category {
             {kMusic, kFun},
             {kRock, kFun},
             {kRoom, kTop},
+            {kEvents, kTop},
             {kBloodBot, kTop},
             {kOnline, kTop},
             {kPlugins, kTop},
@@ -120,7 +122,7 @@ namespace BloodedVR::Category {
             "Pull Mod", "Slow Time", "Time Changer", "Climb Anywhere", "Platforms", "Frozone",
             "Spider Walk", "Wall Assist", "No Slip", "Car Mode", "Teleport Gun", "Ender Pearl",
             "Home Trip", "Go Back", "Rewind", "Unstuck", "Void Rescue", "Show Waypoints",
-            "Menu User Markers", "Join Menu Code", "Join Random Room", "Go To Last Room", "Leave Room", "Accept Room Teleports", "Titanic Concert", "New Year 2027",
+            "Menu User Markers", "Join Menu Code", "Join Random Room", "Go To Last Room", "Leave Room", "Accept Room Teleports", "Titanic Concert", "New Year 2027", "Skip 10 Seconds",
             "RPC Blocker", "Size Changer", "Voice Changer", "Long Arms", "Clean Mic", "Quick Wheel",
             "Punch Mod", "Give Self Money", "Ghost Monkey", "Invisible", "Rig Gun", "Grab Rig",
             "Fake Lag", "Spin Bot", "Head Trick", "Night Vision", "Head Lamp", "Wrist Info",

@@ -823,6 +823,23 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     }
                     await result(ws, int(message.get("seq") or 0), data={"started": True})
                     await send_show()
+                elif kind == "show_skip":
+                    show = ACTIVE_SHOW
+                    if show is None:
+                        await result(ws, int(message.get("seq") or 0), error="No event is running")
+                        continue
+                    if show.get("owner_account") != account_id and int(state.get("role") or 0) != ROLE_OWNER:
+                        await result(ws, int(message.get("seq") or 0), error="Only the owner can skip this event")
+                        continue
+                    try:
+                        seconds = float(message.get("seconds", 10))
+                    except (TypeError, ValueError, OverflowError):
+                        seconds = 10.0
+                    if not math.isfinite(seconds):
+                        seconds = 10.0
+                    show["started"] -= max(0.0, min(seconds, 60.0))
+                    await result(ws, int(message.get("seq") or 0), data={"skipped": True})
+                    await send_show()
                 elif kind == "show_stop":
                     show = ACTIVE_SHOW
                     if show and show.get("owner_account") != account_id and int(state.get("role") or 0) != ROLE_OWNER:

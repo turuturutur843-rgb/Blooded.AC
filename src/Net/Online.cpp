@@ -996,6 +996,11 @@ namespace BloodedVR::Online {
             [done = std::move(done)](const json& answer) { done(Worked(answer), Worked(answer) ? "" : Problem(answer)); });
     }
 
+    void SkipShow(Told done) {
+        Ask({{"t", "show_skip"}, {"seconds", 10}},
+            [done = std::move(done)](const json& answer) { done(Worked(answer), Worked(answer) ? "" : Problem(answer)); });
+    }
+
     std::string EventText(const std::string& show, const std::string& file) {
         return Net::Get(kServer, "/ac/api/event/" + show + "/" + file);
     }

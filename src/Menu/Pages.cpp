@@ -469,7 +469,7 @@ namespace BloodedVR::Pages {
         }
 
         bool IsPage(const std::string& name) {
-            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom}) {
+            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom, Category::kEvents}) {
                 if (name == page) return true;
             }
             return false;
@@ -525,7 +525,9 @@ namespace BloodedVR::Pages {
             const bool favourites = std::any_of(mods.begin(), mods.end(), [](const auto& mod) { return mod->favourite.load(); });
             std::vector<std::string> names;
             for (const Page& page : Tree()) {
-                if (page.parent == parent && (favourites || page.name != kFavourites)) names.push_back(page.name);
+                if (page.parent != parent || (!favourites && page.name == kFavourites)) continue;
+                if (page.name == Category::kEvents && Online::Role() != Online::kOwner) continue;
+                names.push_back(page.name);
             }
             return names;
         }
@@ -550,6 +552,7 @@ namespace BloodedVR::Pages {
             if (category == Category::kInventions) return InventionRows();
             if (category == Category::kPlugins) return PluginRows();
             if (category == Category::kRoom) return RoomRows();
+            if (category == Category::kEvents) return ModsWhere([](const Mod& mod) { return mod.category == Category::kEvents; });
             if (category == Category::kBloodBot) return BurgerBotRows();
             if (category == Category::kSoundBoard) return SoundRows();
             if (category == Category::kOnlineSounds) return OnlineSoundRows();

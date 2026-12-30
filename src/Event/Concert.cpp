@@ -168,7 +168,10 @@ namespace BloodedVR::Concert {
             const std::optional<Online::Show> live = Online::CurrentShow();
             if (now) {
                 if (!live || live->id != now->show.id) End(*now, "The event was stopped");
-                else now->show.start = live->start;
+                else if (live->start < now->show.start - 0.05) {
+                    now->show.start = live->start;
+                    now->soundStarted = false;
+                } else now->show.start = live->start;
                 if (!Options::watchEvents.On()) End(*now, "");
                 return;
             }
@@ -398,6 +401,15 @@ namespace BloodedVR::Concert {
         }
     }
 
+    void Skip() {
+        if (Online::Role() != Online::kOwner) return;
+        Online::SkipShow([](bool worked, const std::string& why) {
+            Runtime::Post([worked, why] {
+                if (!worked) Runtime::Notify(Category::kEvents, why);
+            });
+        });
+    }
+
     void InstallHooks() {
         MapHide::InstallHooks();
         Hook("GorillaLocomotion", "OnUpdate", 0, NewFrame, oldFrame);
@@ -410,11 +422,13 @@ namespace BloodedVR::Concert {
     void Register() {
         for (std::size_t i = 0; i < kShowCount; ++i) {
             const ShowDef& def = kShows[i];
-            Mod& mod = Registry::AddToggle(Category::kRoom, def.title, def.about, [i] { Watch(i); }, [i] { Ask(i); }, Stop);
+            Mod& mod = Registry::AddToggle(Category::kEvents, def.title, def.about, [i] { Watch(i); }, [i] { Ask(i); }, Stop);
             mod.supported = Stage::Supported;
             mod.shown = [] { return Online::Role() == Online::kOwner; };
             mod.remembered = false;
             toggles[i] = &mod;
         }
+        Mod& skip = Registry::AddButton(Category::kEvents, "Skip 10 Seconds", "Jumps the running event 10 seconds ahead for everyone", Skip);
+        skip.shown = [] { return Online::Role() == Online::kOwner; };
     }
 }
