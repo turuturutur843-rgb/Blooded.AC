@@ -484,23 +484,24 @@ namespace BloodedVR::ItemMods {
         double nextHeldResize = 0.0;
 
         void ResizeHeldItemLoop() {
-            const bool grow = input.now.rightGrip;
-            const bool shrink = input.now.leftGrip;
-            if (!grow && !shrink) return;
+            const int delta = static_cast<int>(input.now.rightGrip) - static_cast<int>(input.now.leftGrip);
+            if (delta == 0) return;
 
             const double now = Runtime::Now();
             if (now < nextHeldResize) return;
             nextHeldResize = now + 0.02;
 
+            ::Component* edited[2]{};
+            int editedCount = 0;
             for (bool left : {true, false}) {
-                if (left ? !shrink : !grow) continue;
                 ::Component* item = Weapons::HeldItem(left);
-                if (!item || !item->Alive()) continue;
+                if (!item || !item->Alive() || (editedCount && edited[0] == item)) continue;
+                edited[editedCount++] = item;
 
                 const Look current = Current(item);
                 if (!current.size) continue;
                 const int size = std::clamp(static_cast<int>(std::lround(*current.size * 127.0f)), -127, 127);
-                const int next = std::clamp(size + (left ? -1 : 1), -127, 127);
+                const int next = std::clamp(size + delta, -127, 127);
                 if (next == size) continue;
 
                 Look look;
@@ -512,23 +513,24 @@ namespace BloodedVR::ItemMods {
         double nextHeldColour = 0.0;
 
         void ColorHeldItemLoop() {
-            const bool increase = input.now.rightGrip;
-            const bool decrease = input.now.leftGrip;
-            if (!increase && !decrease) return;
+            const int delta = static_cast<int>(input.now.rightGrip) - static_cast<int>(input.now.leftGrip);
+            if (delta == 0) return;
 
             const double now = Runtime::Now();
             if (now < nextHeldColour) return;
             nextHeldColour = now + 0.02;
 
+            ::Component* edited[2]{};
+            int editedCount = 0;
             for (bool left : {true, false}) {
-                if (left ? !decrease : !increase) continue;
                 ::Component* item = Weapons::HeldItem(left);
-                if (!item || !item->Alive()) continue;
+                if (!item || !item->Alive() || (editedCount && edited[0] == item)) continue;
+                edited[editedCount++] = item;
 
                 const Look current = Current(item);
                 if (!current.paint) continue;
 
-                const int hue = static_cast<std::uint8_t>(current.paint->hue + (left ? -1 : 1));
+                const int hue = static_cast<std::uint8_t>(current.paint->hue + delta);
                 Look look;
                 look.paint = Paint{static_cast<std::uint8_t>(hue), current.paint->strength};
                 Apply(item, look);
