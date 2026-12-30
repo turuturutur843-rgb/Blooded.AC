@@ -135,6 +135,7 @@ target_compile_options(flite PRIVATE -w -O2 -ffunction-sections -fdata-sections)
 add_library(BloodedAC SHARED
         src/Main.cpp
         src/Core/Config.cpp
+        src/Core/Sha256.cpp
         src/Core/Core.cpp
         src/Game/Drive.cpp
         src/Game/Frozen.cpp
