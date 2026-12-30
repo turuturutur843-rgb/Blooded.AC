@@ -161,12 +161,11 @@ def initialize_db() -> None:
                 banned_at TEXT NOT NULL DEFAULT '',
                 banned_until TEXT NOT NULL DEFAULT '',
                 display_name TEXT NOT NULL DEFAULT '',
-                custom_role_id INTEGER,
                 created_at TEXT NOT NULL,
                 last_seen TEXT NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS custom_roles (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+            CREATE TABLE IF NOT EXISTS roles (
+                id INTEGER PRIMARY KEY,
                 name TEXT NOT NULL COLLATE NOCASE UNIQUE,
                 icon_data TEXT NOT NULL DEFAULT '',
                 icon_type TEXT NOT NULL DEFAULT 'image',
@@ -197,8 +196,15 @@ def initialize_db() -> None:
             db.execute("ALTER TABLE accounts ADD COLUMN banned_until TEXT NOT NULL DEFAULT ''")
         if "display_name" not in columns:
             db.execute("ALTER TABLE accounts ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
-        if "custom_role_id" not in columns:
-            db.execute("ALTER TABLE accounts ADD COLUMN custom_role_id INTEGER")
+        legacy_roles = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='custom_roles'").fetchone()
+        if legacy_roles and "custom_role_id" in columns:
+            for old in db.execute("SELECT id,name,icon_data,icon_type,created_at FROM custom_roles ORDER BY id").fetchall():
+                role_id = 100 + int(old["id"])
+                db.execute("INSERT OR IGNORE INTO roles(id,name,icon_data,icon_type,created_at) VALUES(?,?,?,?,?)",
+                           (role_id, old["name"], old["icon_data"], old["icon_type"], old["created_at"]))
+            db.execute("UPDATE accounts SET role=custom_role_id+100 WHERE custom_role_id IS NOT NULL AND role NOT IN (?,?)",
+                       (ROLE_ADMIN, ROLE_OWNER))
+            db.execute("UPDATE accounts SET custom_role_id=NULL WHERE custom_role_id IS NOT NULL")
         db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('build','1')")
         db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('owner_claim_used','0')")
 
