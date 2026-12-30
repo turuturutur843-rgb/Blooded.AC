@@ -1097,27 +1097,70 @@ async def staff_spectate(request: web.Request) -> web.Response:
     target_id = str(request.query.get("account_id") or "")[:64]
     if not target_id:
         return json_response(ok=False, status=400, error="account_id is required")
+
     now = time.monotonic()
-    players = {}
+    matching = []
     for ws, state in list(CONNECTIONS.items()):
-        if ws.closed or not state.get("hello") or not state.get("spectate_share"):
+        if ws.closed or not state.get("hello"):
             continue
         account_id = str(state.get("account_id") or "")
         if target_id != "__all__" and account_id != target_id:
             continue
-        frame = state.get("spectate_frame")
-        game_id = int(state.get("game_id") or 0)
-        room = str(state.get("room") or "")
+        matching.append(state)
+
+    sharing = [state for state in matching if state.get("spectate_share")]
+    in_room = [state for state in sharing if int(state.get("game_id") or 0) > 0 and bool(state.get("room"))]
+    with_frames = [state for state in in_room if isinstance(state.get("spectate_frame"), dict)]
+    fresh = [
+        state for state in with_frames
+        if now - float(state.get("spectate_frame_at", 0.0)) <= 2.5
+    ]
+
+    players = {}
+    for state in fresh:
+        account_id = str(state.get("account_id") or "")
         age = now - float(state.get("spectate_frame_at", 0.0))
-        if not isinstance(frame, dict) or game_id <= 0 or not room or age > 2.5:
-            continue
         current = players.get(account_id)
         if current and current["age"] <= age:
             continue
-        players[account_id] = {"account_id": account_id, "game_id": game_id,
-            "name": state.get("display_name", "Player"), "room": room,
-            "age": round(max(0.0, age), 3), "frame": frame}
-    return json_response({"players": list(players.values()), "updated": time.time()})
+        players[account_id] = {
+            "account_id": account_id,
+            "game_id": int(state.get("game_id") or 0),
+            "name": state.get("display_name", "Player"),
+            "room": str(state.get("room") or ""),
+            "age": round(max(0.0, age), 3),
+            "frame": state["spectate_frame"],
+        }
+
+    if not matching:
+        reason = "offline"
+        message = "No connected Blooded.AC game client matches this selection."
+    elif not sharing:
+        reason = "sharing_disabled"
+        message = "Spectate Sharing is disabled for this player."
+    elif not in_room:
+        reason = "not_in_room"
+        message = "The player is connected, but has not joined an Animal Company lobby."
+    elif not with_frames:
+        reason = "waiting_for_frames"
+        message = "The player is in a lobby, but their game client has not sent a 3D frame yet. Update or restart Blooded.AC on that headset."
+    elif not fresh:
+        reason = "stale_frames"
+        message = "The last 3D frame is stale. Check the player's game connection."
+    else:
+        reason = "live"
+        message = "Live 3D frames are arriving."
+
+    diagnostic = {
+        "reason": reason,
+        "message": message,
+        "online_sessions": len(matching),
+        "sharing_sessions": len(sharing),
+        "in_room_sessions": len(in_room),
+        "frame_sessions": len(with_frames),
+        "fresh_sessions": len(fresh),
+    }
+    return json_response({"players": list(players.values()), "diagnostic": diagnostic})
 
 
 async def staff_remote_action(request: web.Request) -> web.Response:
