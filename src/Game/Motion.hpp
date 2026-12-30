@@ -15,6 +15,11 @@ namespace BloodedVR::Game {
         return value.sqrMagnitude() > 0.0001f ? Vector3::Normalize(value) : Vector3(0.0f, 0.0f, 0.0f);
     }
 
+    inline Quaternion Spin(Vector3 axis, float radians) {
+        const float half = std::sin(radians * 0.5f);
+        return {axis.x * half, axis.y * half, axis.z * half, std::cos(radians * 0.5f)};
+    }
+
     inline Vector3 BodyPosition() { return player->Body()->GetTransform()->GetPosition(); }
     inline Vector3 Velocity() { return player->Rigid()->GetVelocity(); }
     inline void SetVelocity(Vector3 value) { player->Rigid()->SetVelocity(value); }
