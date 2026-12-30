@@ -641,7 +641,7 @@ let remoteCategory = 'Main';
 let remotePollBusy = false;
 let remotePage = 0;
 
-let spectateViewerActive=false,spectateViewerAccount='',spectateViewerTimer=null,spectateViewerPlayers=[];
+let spectateViewerActive=false,spectateViewerAccount='',spectateViewerTimer=null,spectateViewerPlayers=[],spectateViewerMessage='Waiting for a live Spectate share…';
 let spectateYaw=-0.62,spectatePitch=0.24,spectateZoom=1,spectateDrag=null,spectateAnimation=0;
 const spCanvas=$('spectateCanvas');
 function spVec(value){return Array.isArray(value)&&value.length===3&&value.every(Number.isFinite)?value:null}
@@ -702,8 +702,8 @@ function spDrawScene(){
   ctx.clearRect(0,0,cw,ch);
   const players=spectateViewerPlayers.filter(p=>p&&p.frame&&Array.isArray(p.frame.parts));
   if(!players.length){
-    ctx.fillStyle='#c9aeb5';ctx.textAlign='center';ctx.font='13px system-ui';ctx.fillText('Waiting for a live Spectate share…',cw/2,ch/2);
-    ctx.font='10px system-ui';ctx.fillStyle='#8c747c';ctx.fillText('The selected player must be online, in a room, and sharing 3D data.',cw/2,ch/2+21);
+    ctx.fillStyle='#c9aeb5';ctx.textAlign='center';ctx.font='13px system-ui';ctx.fillText(spectateViewerMessage,cw/2,ch/2);
+    ctx.font='10px system-ui';ctx.fillStyle='#8c747c';ctx.fillText('Feed diagnostics are shown below the viewer.',cw/2,ch/2+21);
     spectateAnimation=requestAnimationFrame(spDrawScene);return;
   }
   const origin=spVec(players[0].frame.parts[0])||[0,0,0];
@@ -734,14 +734,17 @@ async function pollSpectateViewer(){
       stale_frames:['Feed Stalled','The last 3D frame is stale. Check the player’s game connection.']
     };
     if(count){
+      spectateViewerMessage='Live · '+count+' player feed'+(count===1?'':'s');
       $('spectateViewerStatus').textContent='Live · '+count;
       $('spectateViewerInfo').textContent=spectateViewerPlayers.map(p=>p.name||'Player').join(', ')+' · '+(diagnostic.fresh_sessions||count)+' fresh game feed(s)';
     }else{
       const state=states[diagnostic.reason]||['Waiting','Waiting for an opted-in player to send a 3D frame…'];
+      spectateViewerMessage=diagnostic.message||state[1];
       $('spectateViewerStatus').textContent=state[0];
       $('spectateViewerInfo').textContent=diagnostic.message||state[1];
     }
   }catch(error){
+    spectateViewerMessage=error.message;
     $('spectateViewerStatus').textContent='Offline';
     $('spectateViewerInfo').textContent=error.message;
     spectateViewerPlayers=[];
@@ -749,7 +752,7 @@ async function pollSpectateViewer(){
 }
 function openSpectateViewer(account){
   spectateViewerAccount=account;spectateViewerActive=true;$('spectateViewerCard').classList.remove('hidden');
-  $('spectateViewerStatus').textContent='Connecting';$('spectateViewerInfo').textContent='Opening live feed…';
+  spectateViewerMessage='Connecting to the Blooded.AC feed…';$('spectateViewerStatus').textContent='Connecting';$('spectateViewerInfo').textContent='Opening live feed…';
   if(spectateViewerTimer)clearInterval(spectateViewerTimer);
   if(spectateAnimation)cancelAnimationFrame(spectateAnimation);
   pollSpectateViewer();spectateViewerTimer=setInterval(pollSpectateViewer,220);spDrawScene();
