@@ -25,6 +25,7 @@ namespace BloodedVR {
 
         bool Load();
         const Timeline& Times() const { return *times; }
+        ::GameObject* Root() const { return root.Get(); }
         void Wake();
         void Pose(float time);
         void Place(Game::Vector3 centre, float yaw);

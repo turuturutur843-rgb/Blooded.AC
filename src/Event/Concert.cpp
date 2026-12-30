@@ -216,6 +216,7 @@ namespace BloodedVR::Concert {
             }
             if (run.warm > 0.0 || !run.stage->Load()) return;
             run.warm = Runtime::Now() + kWarmUp;
+            run.map.Spare(run.stage->Root());
             run.words = std::make_unique<WordBoard>(run.files.words, run.stage->Times().wordsWidth);
             run.stage->Wake();
             __android_log_print(ANDROID_LOG_INFO, kTag, "event: %s scenery ready at %.1f s", run.def->name, Time(run));

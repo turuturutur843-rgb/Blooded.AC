@@ -20,6 +20,7 @@ namespace BloodedVR {
         MapHide& operator=(const MapHide&) = delete;
 
         void Look();
+        void Spare(::GameObject* root) { spared.Set(root); }
         void Step();
         bool Ready() const { return ready; }
         void Hide();
@@ -59,6 +60,7 @@ namespace BloodedVR {
         std::vector<::Canvas*> canvases;
         std::size_t turn = 0;
         Game::Ref<::Camera> camera;
+        Game::Ref<::GameObject> spared;
         int seen = 0;
         int blind = 0;
         bool culls = false;

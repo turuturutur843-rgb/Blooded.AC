@@ -137,6 +137,8 @@ namespace BloodedVR {
         if (layer == kMenuLayer || (kOnlyMap >> layer & 1u) != 0) return;
         ::Camera* main = ::Camera::GetMain();
         ::Transform* root = Root(object);
+        ::GameObject* scenery = spared.Get();
+        if (scenery && root->GetGameObject() == scenery) return;
         if (root == Root(player) || (main && root == Root(main)) || FromMenu(object) || Someone(object)) return;
         const bool holdable = Holdable(object);
         if (found.canvas) {
