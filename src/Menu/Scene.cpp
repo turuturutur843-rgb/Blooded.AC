@@ -170,7 +170,7 @@ namespace BloodedVR::Scene {
             auto* data = byteType.NewArray<std::uint8_t>(bytes.size());
             if (!data || bytes.empty()) Missing("image data");
             std::memcpy(data->GetData(), bytes.data(), bytes.size());
-            if (!loadImage.IsValid() || !loadImage[nullptr](texture, data, false)) Missing("image decoder");
+            if (!loadImage.IsValid() || !loadImage[static_cast<Il2CppObject*>(nullptr)](texture, data, false)) Missing("image decoder");
             Call(wrap, texture, kClamp);
             Call(filter, texture, kTrilinear);
             return texture;
