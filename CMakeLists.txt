@@ -198,6 +198,7 @@ add_library(BloodedAC SHARED
         src/Mods/Kamehameha.cpp
         src/Mods/KiBlasts.cpp
         src/Mods/MonsterGrab.cpp
+        src/Mods/MomBoss.cpp
         src/Mods/OnlineSounds.cpp
         src/Mods/Others.cpp
         src/Mods/Planet.cpp
