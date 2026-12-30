@@ -190,17 +190,17 @@ namespace BloodedVR::Online {
             static bool greeted = false;
             const int online = static_cast<int>(Number(message, "online"));
             const int mine = static_cast<int>(Number(Part(message, "me"), "role"));
-            const json custom = Part(Part(message, "me"), "role_info");
+            const json rolePayload = Part(Part(message, "me"), "role_info");
             RoleInfo tag;
-            tag.id = static_cast<int>(Number(custom, "id"));
-            tag.name = Text(custom, "name");
+            tag.id = static_cast<int>(Number(rolePayload, "id"));
+            tag.name = Text(rolePayload, "name");
             {
                 std::scoped_lock guard(lock);
                 connected = true;
                 status = "Online";
                 count = online;
                 role = mine;
-                myRoleInfo = std::move(tag);
+                myRoleInfo = tag;
                 if (micSharing.load()) outbox.push_back(json({{"t", "mic_share"}, {"enabled", true}}).dump());
             }
             RequestRoleIcons({}, tag);
@@ -230,12 +230,13 @@ namespace BloodedVR::Online {
             RoleInfo self;
             for (const json& user : Part(message, "users")) {
                 const auto id = static_cast<std::uint32_t>(Number(user, "id"));
-                next[id] = std::max(next[id], static_cast<int>(Number(user, "role")));
-                const json custom = Part(user, "role_info");
+                const int assignedRole = static_cast<int>(Number(user, "role"));
+                next[id] = std::max(next[id], assignedRole);
+                const json rolePayload = Part(user, "role_info");
                 RoleInfo tag;
-                tag.id = static_cast<int>(Number(custom, "id"));
-                tag.name = Text(custom, "name");
-                if (tag.id > 0 && !tag.name.empty()) {
+                tag.id = static_cast<int>(Number(rolePayload, "id"));
+                tag.name = Text(rolePayload, "name");
+                if (tag.id == assignedRole && tag.id > 0 && !tag.name.empty()) {
                     if (id == mine) self = std::move(tag);
                     else tags[id] = std::move(tag);
                 } else if (id == mine) {
