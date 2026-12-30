@@ -125,7 +125,7 @@ namespace BloodedVR::Category {
             "Punch Mod", "Give Self Money", "Ghost Monkey", "Invisible", "Rig Gun", "Grab Rig",
             "Fake Lag", "Spin Bot", "Head Trick", "Night Vision", "Head Lamp", "Wrist Info",
             "Performance Mode", "Radar", "Player Names", "Player Boxes", "Player Tracers", "Loot Names",
-            "Monster Names", "Monster Boxes", "Monster Tracers", "Kill All Monsters",
+            "Monster Names", "Monster Boxes", "Monster Tracers",
             "Spawn Mom Boss", "Spawn Mom At Me", "Mom Reset Game", "Mom Easy Mode", "Mom Always Win",
             "Mom Toy Block", "Mom Simon Says", "Mom Floor Slap", "Mom Blade Ball", "Mom Summon Zombies",
             "Mom Supply Burst", "Horde On", "Horde Off", "Mom Kill Zombies", "Mom Success", "Mom Death",
