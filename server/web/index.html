@@ -353,7 +353,7 @@ td.empty { text-align: center; }
         <nav class="strip" aria-label="Staff pages">
             <button class="tab active" data-tab="overview" aria-label="Overview"><svg class="i"><use href="#i-dots"/></svg><em>Overview</em></button>
             <button class="tab" data-tab="players" aria-label="Players"><svg class="i"><use href="#i-person"/></svg><em>Players</em></button>
-            <button class="tab" data-tab="roles" aria-label="Custom Roles"><svg class="i"><use href="#i-person"/></svg><em>Roles</em></button>
+            <button class="tab" data-tab="roles" aria-label="Roles"><svg class="i"><use href="#i-person"/></svg><em>Roles</em></button>
             <button class="tab" data-tab="remote" aria-label="Remote Menu"><svg class="i"><use href="#i-person"/></svg><em>Remote Menu</em></button>
             <button class="tab" data-tab="builds" aria-label="Builds"><svg class="i"><use href="#i-cube"/></svg><em>Builds</em></button>
             <button class="tab" data-tab="activity" aria-label="Activity"><svg class="i"><use href="#i-chevrons"/></svg><em>Activity</em></button>
@@ -371,11 +371,11 @@ td.empty { text-align: center; }
 
             <section class="page hidden" data-page="players">
                 <div class="head"><div><h2>Players</h2><p>Manage accounts, roles, bans, live voice and Blood Bot TTS. Mic sharing is opt-in in Online; streams are never recorded.</p></div><div class="tools"><span class="statusline" id="userCount"></span><button id="openPull" type="button">Pull Into Room</button></div></div>
-                <div class="card"><div class="field" style="margin-top:0"><input id="search" placeholder="Filter by display name, account ID or room code"></div><div class="tablewrap"><table><thead><tr><th>Player / room code</th><th>Status</th><th>Role</th><th>Custom role</th><th>Actions</th></tr></thead><tbody id="users"><tr><td colspan="5" class="empty">Loading…</td></tr></tbody></table></div></div><div id="audioDock" class="audio-dock hidden"><div><span class="live-mark" id="audioTitle">Live microphone</span><span class="audio-note" id="audioDetail">Audio is streamed live and is not recorded.</span></div><div class="actions"><button class="subtle" id="audioMute" type="button">Mute</button><input id="audioVolume" type="range" min="0" max="1" step="0.05" value="0.85" aria-label="Listening volume" style="width:92px;min-height:16px;padding:0"><button class="danger" id="audioStop" type="button">Stop listening</button></div></div>
+                <div class="card"><div class="field" style="margin-top:0"><input id="search" placeholder="Filter by display name, account ID or room code"></div><div class="tablewrap"><table><thead><tr><th>Player / room code</th><th>Status</th><th>Role</th><th>Actions</th></tr></thead><tbody id="users"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody></table></div></div><div id="audioDock" class="audio-dock hidden"><div><span class="live-mark" id="audioTitle">Live microphone</span><span class="audio-note" id="audioDetail">Audio is streamed live and is not recorded.</span></div><div class="actions"><button class="subtle" id="audioMute" type="button">Mute</button><input id="audioVolume" type="range" min="0" max="1" step="0.05" value="0.85" aria-label="Listening volume" style="width:92px;min-height:16px;padding:0"><button class="danger" id="audioStop" type="button">Stop listening</button></div></div>
             </section>
 
             <section class="page hidden" data-page="roles">
-                <div class="head"><div><h2>Custom Roles</h2><p>Create badge roles that appear above players in-game, like Admin and Owner.</p></div></div>
+                <div class="head"><div><h2>Roles</h2><p>Create player roles with their own badge artwork, then assign them from the Players table.</p></div></div>
                 <div class="layout2">
                     <div class="card">
                         <div class="cardhead"><h2>Create a role</h2></div>
@@ -393,8 +393,8 @@ td.empty { text-align: center; }
                     </div>
                     <div class="card">
                         <div class="cardhead"><h2>Available roles</h2><span class="statusline" id="roleCount">0 / 32</span></div>
-                        <p class="role-help">Assign these from the Custom role column on the Players page. Owner and Admin badges always stay on top.</p>
-                        <div id="customRoles" class="role-grid"><div class="empty">No custom roles yet</div></div>
+                        <p class="role-help">Choose these in the same Role field as Menu, Admin and Owner. Each account has one role.</p>
+                        <div id="customRoles" class="role-grid"><div class="empty">No roles created yet</div></div>
                     </div>
                 </div>
             </section>
@@ -488,28 +488,38 @@ async function api(path, options={}){
 function showLogin(){stopListening();$('app').classList.add('hidden');$('login').classList.remove('hidden');csrf=''}
 function showApp(){$('login').classList.add('hidden');$('app').classList.remove('hidden')}
 async function boot(){try{const me=await api('/me');csrf=me.csrf;showApp();await refresh()}catch(e){showLogin()}}
-function roleName(role){return role===4?'Owner':role===3?'Admin':'Menu'}
-function esc(text){return String(text??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function roleName(role){
+ const value=Number(role);
+ if(value===4)return 'Owner';
+ if(value===3)return 'Admin';
+ const assigned=(state?.roles||[]).find(r=>Number(r.id)===value);
+ return assigned?.name||(value===0?'Menu':'Unknown role');
+}
+function esc(text){return String(text??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderUsers(){
  const query=$('search').value.toLowerCase();
  const users=(state?.users||[]).filter(u=>(u.display_name+' '+u.id+' '+u.room).toLowerCase().includes(query));
  $('userCount').textContent=users.length+' shown';
- if(!users.length){$('users').innerHTML='<tr><td colspan="5" class="empty">No matching accounts</td></tr>';return}
- const roles=state?.custom_roles||[];
+ if(!users.length){$('users').innerHTML='<tr><td colspan="4" class="empty">No matching accounts</td></tr>';return}
+ const roles=[{id:0,name:'Menu'},{id:3,name:'Admin'},{id:4,name:'Owner'},...(state?.roles||[])];
  $('users').innerHTML=users.map(u=>{
   const listening=audioAccount===u.id;
   const audioButton='<button class="subtle" data-action="listen" data-id="'+esc(u.id)+'" '+(!u.online||!u.mic_share?'disabled':'')+'>'+(listening?'Stop listening':'Listen')+'</button>';
   const talkButton='<button class="subtle" data-action="talk" data-id="'+esc(u.id)+'" data-name="'+esc(u.display_name||'Player')+'" '+(!u.online?'disabled':'')+'>Talk as Bot</button>';
-  const customRole='<select class="role-choice" data-custom-role="'+esc(u.id)+'"><option value="">None</option>'+roles.map(r=>'<option value="'+r.id+'" '+(Number(u.custom_role_id)===Number(r.id)?'selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>';
+  const roleSelect='<select data-role="'+esc(u.id)+'">'+roles.map(r=>'<option value="'+r.id+'" '+(Number(u.role)===Number(r.id)?'selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>';
   const status='<span class="pill '+(u.banned?'banned':u.online?'online':'')+'">'+(u.banned?'Banned':u.online?'Online':'Offline')+'</span>'+(u.mic_share?'<span class="pill online">Mic shared</span>':'')+(u.mic_listeners>0?'<span class="pill lit">Live · '+u.mic_listeners+'</span>':'');
   const detail=u.banned?(u.ban_until?'Ban expires: '+esc(new Date(u.ban_until).toLocaleString()):'Permanent ban'):(u.room?'Code: '+esc(u.room)+' · player ID: '+esc(u.game_id):u.online?'Online · no room':'Last seen '+esc(u.last_seen||'never'));
-  const actions=audioButton+talkButton+(u.banned?'<button class="subtle" data-action="unban" data-id="'+esc(u.id)+'">Unban</button>':'<button class="danger" data-action="ban" data-id="'+esc(u.id)+'" '+(u.role===4?'disabled':'')+'>Ban</button>');
-  return '<tr><td><strong>'+esc(u.display_name||'Unknown player')+'</strong><small class="code">'+esc(u.id)+'</small><small>'+detail+'</small></td><td>'+status+'</td><td><select data-role="'+esc(u.id)+'"><option value="0" '+(u.role===0?'selected':'')+'>Menu</option><option value="3" '+(u.role===3?'selected':'')+'>Admin</option><option value="4" '+(u.role===4?'selected':'')+'>Owner</option></select></td><td>'+customRole+'</td><td><div class="actions">'+actions+'</div></td></tr>';
+  const actions=audioButton+talkButton+(u.banned?'<button class="subtle" data-action="unban" data-id="'+esc(u.id)+'">Unban</button>':'<button class="danger" data-action="ban" data-id="'+esc(u.id)+'" '+(Number(u.role)===4?'disabled':'')+'>Ban</button>');
+  return '<tr><td><strong>'+esc(u.display_name||'Unknown player')+'</strong><small class="code">'+esc(u.id)+'</small><small>'+detail+'</small></td><td>'+status+'</td><td>'+roleSelect+'</td><td><div class="actions">'+actions+'</div></td></tr>';
  }).join('');
 }
-function renderRoles(){const roles=state?.custom_roles||[];$('roleCount').textContent=roles.length+' / 32';$('customRoles').innerHTML=roles.length?roles.map(r=>'<div class="role-card"><div class="role-preview"><img src="/staff/api/roles/'+r.id+'/icon" alt=""></div><div style="min-width:0"><strong>'+esc(r.name)+'</strong><small>'+(r.icon_type==='svg'?'SVG badge':'Image badge')+'</small></div><button class="danger" data-action="delete-role" data-id="'+r.id+'" title="Delete role">Delete</button></div>').join(''):'<div class="empty">No custom roles yet</div>'}
+function renderRoles(){
+ const roles=state?.roles||[];
+ $('roleCount').textContent=roles.length+' / 32';
+ $('customRoles').innerHTML=roles.length?roles.map(r=>'<div class="role-card"><div class="role-preview"><img src="/staff/api/roles/'+r.id+'/icon" alt=""></div><div style="min-width:0"><strong>'+esc(r.name)+'</strong><small>'+(r.icon_type==='svg'?'SVG badge':'Image badge')+'</small></div><button class="danger" data-action="delete-role" data-id="'+r.id+'" title="Delete role">Delete</button></div>').join(''):'<div class="empty">No roles created yet</div>';
+}
 function renderBuilds(){const items=state?.builds||[];$('builds').innerHTML=items.length?items.map(b=>`<div class="buildrow"><div><strong>${esc(b.name)}</strong><small>${esc(b.owner_name||'Unknown player')} <span class="code">· ${esc(b.owner_id)}</span></small><small class="code">${esc(b.code)}</small></div><button class="danger" data-action="delete-build" data-code="${esc(b.code)}">Delete</button></div>`).join(''):'<div class="empty">No shared builds yet</div>'}
-function renderAudit(){const items=state?.audit||[];$('audit').innerHTML=items.length?items.map(a=>`<tr><td>${esc(a.created_at)}</td><td>${esc(a.actor_name||a.actor)}${a.actor_name&&a.actor_name!==a.actor?`<small class="code">${esc(a.actor)}</small>`:''}</td><td>${esc(a.action)}</td><td>${esc(a.target_name||a.target)}${a.target_name&&a.target_name!==a.target?`<small class="code">${esc(a.target)}</small>`:''}</td><td>${esc(a.detail)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">No activity yet</td></tr>'}
+function renderAudit(){const items=state?.audit||[];$('audit').innerHTML=items.length?items.map(a=>`<tr><td>${esc(a.created_at)}</td><td>${esc(a.actor_name||a.actor)}${a.actor_name&&a.actor_name!==a.actor?`<small class="code">${esc(a.actor)}</small>`:''}</td><td>${esc(a.action)}</td><td>${esc(a.target_name||a.target)}${a.target_name&&a.target_name!==a.target?`<small class="code">${esc(a.target)}</small>`:''}</td><td>${esc(a.detail)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">No activity yet</td></tr>'}
 async function refresh(){state=await api('/state');$('online').textContent=state.online;$('accounts').textContent=state.accounts;$('buildCount').textContent=state.build_count;$('buildNumber').textContent=state.build;$('buildInput').value=state.build;$('connection').textContent='Live · '+state.online;$('ownerStatus').textContent=state.owner_claim_available?'Available':'Claimed';$('ownerKey').value=state.owner_claim_available?state.owner_claim_key:'Owner key already claimed';$('copyOwner').disabled=!state.owner_claim_available; if(state.owner_claim_available){$('ownerNotice').textContent='First-start setup: save the one-time owner claim key shown on the Server page. It grants the first claiming account Owner role.';$('ownerNotice').classList.remove('hidden')}else{$('ownerNotice').classList.add('hidden')}renderUsers();renderRoles();renderBuilds();renderAudit();fillRemotePlayers();if(remoteAccount)loadRemoteMenu()}
 function pullPlayers(){
   const q=$('pullSearch').value.trim().toLowerCase();
@@ -557,7 +567,7 @@ $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginEr
 $('refresh').addEventListener('click',()=>refresh().catch(e=>toast(e.message)));
 $('logout').addEventListener('click',async()=>{try{await api('/logout',{method:'POST',body:'{}'})}catch(e){}showLogin()});
 $('search').addEventListener('input',renderUsers);
-$('users').addEventListener('change',async e=>{const id=e.target.dataset.role;if(id){try{await api('/users/'+encodeURIComponent(id)+'/role',{method:'POST',body:JSON.stringify({role:Number(e.target.value)})});toast('Role updated');await refresh()}catch(err){toast(err.message);await refresh()}return}const account=e.target.dataset.customRole;if(account){try{await api('/users/'+encodeURIComponent(account)+'/custom-role',{method:'POST',body:JSON.stringify({role_id:e.target.value||null})});toast('Custom role updated');await refresh()}catch(err){toast(err.message);await refresh()}}});
+$('users').addEventListener('change',async e=>{const id=e.target.dataset.role;if(!id)return;try{await api('/users/'+encodeURIComponent(id)+'/role',{method:'POST',body:JSON.stringify({role:Number(e.target.value)})});toast('Role updated');await refresh()}catch(err){toast(err.message);await refresh()}});
 let banTargetId = '';
 function openBanModal(id, player){
   banTargetId=id;
@@ -593,7 +603,7 @@ document.body.addEventListener('click',async e=>{
   const b=e.target.closest('button[data-action]');if(!b)return;
   const action=b.dataset.action;
   try{
-    if(action==='delete-role'){if(!confirm('Delete this custom role? Players assigned to it will lose the badge.'))return;await api('/roles/'+encodeURIComponent(b.dataset.id),{method:'DELETE'});toast('Custom role deleted');await refresh();return}
+    if(action==='delete-role'){if(!confirm('Delete this role? Players assigned to it will return to the Menu role.'))return;await api('/roles/'+encodeURIComponent(b.dataset.id),{method:'DELETE'});toast('Role deleted');await refresh();return}
     if(action==='listen'){
       if(audioAccount===b.dataset.id)stopListening();
       else startListening(b.dataset.id,b.closest('tr')?.querySelector('td strong')?.textContent||'Player');
@@ -862,7 +872,7 @@ $('roleForm').addEventListener('submit',async e=>{
   const icon_data=await rasterizeRoleIcon(file);
   await api('/roles',{method:'POST',body:JSON.stringify({name,icon_data})});
   $('roleName').value='';$('roleIcon').value='';$('roleBadgeImage').src='';$('roleBadgeImage').classList.add('hidden');$('roleBadgePlaceholder').classList.remove('hidden');updateRoleBadgeName();$('roleFileStatus').textContent='PNG, JPG, WebP or SVG · 140 KB max';
-  toast('Custom role created');await refresh();
+  toast('Role created');await refresh();
  }catch(error){$('roleError').textContent=error.message}
  finally{$('roleSubmit').disabled=false}
 });
