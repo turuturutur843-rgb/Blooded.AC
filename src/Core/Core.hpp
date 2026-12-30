@@ -51,9 +51,14 @@ namespace BloodedVR {
         std::function<void()> onDisable;
         std::vector<std::string> incompatible;
         std::function<bool()> supported;
+        std::function<bool()> shown;
+        std::string missing = "Not in this game version";
         std::atomic<bool> available{true};
         std::atomic<bool> enabled{false};
         std::atomic<bool> favourite{false};
+        bool remembered = true;
+
+        bool Shown() const { return !shown || shown(); }
     };
 
     struct PlayerEntry {
@@ -110,6 +115,8 @@ namespace BloodedVR {
         void SetMenuName(const std::string& name);
         std::string BotName();
         void SetBotName(const std::string& name);
+        std::string Note(const std::string& key);
+        void SetNote(const std::string& key, const std::string& text);
     }
 
     namespace Options {
@@ -311,6 +318,80 @@ namespace BloodedVR {
         extern Setting& botMost;
         extern Setting& botWait;
 
+        extern Setting& hoverHeight;
+        extern Setting& hoverSpeed;
+        extern Setting& cleanMicNoise;
+        extern Setting& cleanMicLevel;
+        extern Setting& waterShape;
+        extern Setting& waterTime;
+        extern Setting& orbRange;
+        extern Setting& orbCount;
+        extern Setting& orbBlast;
+        extern Setting& streamSpeed;
+        extern Setting& streamPush;
+        extern Setting& rainSize;
+        extern Setting& rainLightning;
+        extern Setting& rainSky;
+        extern Setting& floodHeight;
+        extern Setting& floodRadius;
+        extern Setting& floodCount;
+        extern Setting& floodSwim;
+        extern Setting& floodMist;
+        extern Setting& ballSize;
+        extern Setting& ballSpeed;
+        extern Setting& ballBlast;
+        extern Setting& jutsuRange;
+        extern Setting& jutsuPower;
+        extern Setting& chidoriSpeed;
+        extern Setting& cloneCount;
+        extern Setting& swapFar;
+        extern Setting& swapAuto;
+        extern Setting& planetRocks;
+        extern Setting& susanooColor;
+        extern Setting& saiyanForm;
+        extern Setting& saiyanPower;
+        extern Setting& kiColor;
+        extern Setting& beamLong;
+        extern Setting& warpFar;
+        extern Setting& kiRange;
+        extern Setting& kiPower;
+        extern Setting& carEngine;
+        extern Setting& carSpeed;
+        extern Setting& airSpeed;
+        extern Setting& airTurning;
+        extern Setting& airPush;
+        extern Setting& carSeconds;
+        extern Setting& carSteering;
+        extern Setting& carGrip;
+        extern Setting& carGears;
+        extern Setting& carLock;
+        extern Setting& carWheelSize;
+        extern Setting& carWheelFar;
+        extern Setting& carWheelLow;
+        extern Setting& carSeat;
+        extern Setting& carTurnView;
+        extern Setting& carGauge;
+        extern Setting& carInterior;
+        extern Setting& carUnit;
+        extern Setting& carBuzz;
+        extern Setting& engineVolume;
+        extern Setting& engineShare;
+        extern Setting& engineStart;
+        extern Setting& engineMuffler;
+        extern Setting& engineExhaust;
+        extern Setting& engineIntake;
+        extern Setting& engineRattle;
+        extern Setting& engineTurbo;
+        extern Setting& enginePops;
+        extern Setting& engineRough;
+        extern Setting& enginePitch;
+        extern Setting& engineIdle;
+        extern Setting& engineRedline;
+        extern Setting& engineTires;
+        extern Setting& engineHorn;
+        extern Setting& engineFileRpm;
+        extern Setting& menuOnline;
+        extern Setting& watchEvents;
         extern Setting& lastCategory;
     }
 }
