@@ -394,7 +394,7 @@ td.empty { text-align: center; }
                     <div class="card">
                         <div class="cardhead"><h2>Available roles</h2><span class="statusline" id="roleCount">0 / 32</span></div>
                         <p class="role-help">Choose these in the same Role field as Menu, Admin and Owner. Each account has one role.</p>
-                        <div id="customRoles" class="role-grid"><div class="empty">No roles created yet</div></div>
+                        <div id="roleList" class="role-grid"><div class="empty">No roles created yet</div></div>
                     </div>
                 </div>
             </section>
@@ -516,7 +516,7 @@ function renderUsers(){
 function renderRoles(){
  const roles=state?.roles||[];
  $('roleCount').textContent=roles.length+' / 32';
- $('customRoles').innerHTML=roles.length?roles.map(r=>'<div class="role-card"><div class="role-preview"><img src="/staff/api/roles/'+r.id+'/icon" alt=""></div><div style="min-width:0"><strong>'+esc(r.name)+'</strong><small>'+(r.icon_type==='svg'?'SVG badge':'Image badge')+'</small></div><button class="danger" data-action="delete-role" data-id="'+r.id+'" title="Delete role">Delete</button></div>').join(''):'<div class="empty">No roles created yet</div>';
+ $('roleList').innerHTML=roles.length?roles.map(r=>'<div class="role-card"><div class="role-preview"><img src="/staff/api/roles/'+r.id+'/icon" alt=""></div><div style="min-width:0"><strong>'+esc(r.name)+'</strong><small>'+(r.icon_type==='svg'?'SVG badge':'Image badge')+'</small></div><button class="danger" data-action="delete-role" data-id="'+r.id+'" title="Delete role">Delete</button></div>').join(''):'<div class="empty">No roles created yet</div>';
 }
 function renderBuilds(){const items=state?.builds||[];$('builds').innerHTML=items.length?items.map(b=>`<div class="buildrow"><div><strong>${esc(b.name)}</strong><small>${esc(b.owner_name||'Unknown player')} <span class="code">· ${esc(b.owner_id)}</span></small><small class="code">${esc(b.code)}</small></div><button class="danger" data-action="delete-build" data-code="${esc(b.code)}">Delete</button></div>`).join(''):'<div class="empty">No shared builds yet</div>'}
 function renderAudit(){const items=state?.audit||[];$('audit').innerHTML=items.length?items.map(a=>`<tr><td>${esc(a.created_at)}</td><td>${esc(a.actor_name||a.actor)}${a.actor_name&&a.actor_name!==a.actor?`<small class="code">${esc(a.actor)}</small>`:''}</td><td>${esc(a.action)}</td><td>${esc(a.target_name||a.target)}${a.target_name&&a.target_name!==a.target?`<small class="code">${esc(a.target)}</small>`:''}</td><td>${esc(a.detail)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">No activity yet</td></tr>'}
