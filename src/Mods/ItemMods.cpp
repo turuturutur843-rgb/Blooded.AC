@@ -481,6 +481,34 @@ namespace BloodedVR::ItemMods {
             }
         }
 
+        double nextHeldResize = 0.0;
+
+        void ResizeHeldItemLoop() {
+            const bool grow = input.now.rightGrip;
+            const bool shrink = input.now.leftGrip;
+            if (!grow && !shrink) return;
+
+            const double now = Runtime::Now();
+            if (now < nextHeldResize) return;
+            nextHeldResize = now + 0.05;
+
+            for (bool left : {true, false}) {
+                if (left ? !shrink : !grow) continue;
+                ::Component* item = Weapons::HeldItem(left);
+                if (!item || !item->Alive()) continue;
+
+                const Look current = Current(item);
+                if (!current.size) continue;
+                const int size = std::clamp(static_cast<int>(std::lround(*current.size * 127.0f)), -127, 127);
+                const int next = std::clamp(size + (left ? -1 : 1), -127, 127);
+                if (next == size) continue;
+
+                Look look;
+                look.size = static_cast<float>(next) / 127.0f;
+                Apply(item, look);
+            }
+        }
+
         struct Edit {
             void* item = nullptr;
             float size = 0.0f;
@@ -884,6 +912,8 @@ namespace BloodedVR::ItemMods {
         AddButton(Category::kEditItems, "Resize Held Item", "Gives the item in your hand the size from Item Settings", [] {
             ForHeld("Resize Held Item", [](::Component* item) { Apply(item, {{}, PickedSize()}); });
         }).supported = CanEditHeld;
+        AddToggle(Category::kEditItems, "Resize Held Item (Loop)", "While holding an item, right grip increases its current size by 1 step and left grip decreases it by 1 step", ResizeHeldItemLoop,
+                  {}, [] { nextHeldResize = 0.0; }).supported = [] { return CanEditHeld() && HasMethod("GrabbableObject", "get_scaleModifier", 0); };
         AddButton(Category::kEditItems, "Randomize Held Item", "Random size and color for the item in your hand", [] {
             ForHeld("Randomize Held Item", [](::Component* item) { Apply(item, RandomLook()); });
         }).supported = CanEditHeld;
