@@ -725,10 +725,27 @@ async function pollSpectateViewer(){
   try{
     const result=await api('/spectate?account_id='+encodeURIComponent(spectateViewerAccount));
     spectateViewerPlayers=Array.isArray(result.players)?result.players:[];
-    const count=spectateViewerPlayers.length;
-    $('spectateViewerStatus').textContent=count?'Live · '+count:'Waiting';
-    $('spectateViewerInfo').textContent=count?spectateViewerPlayers.map(p=>p.name||'Player').join(', '):'No fresh 3D frames from this selection yet.';
-  }catch(error){$('spectateViewerStatus').textContent='Offline';$('spectateViewerInfo').textContent=error.message;spectateViewerPlayers=[]}
+    const count=spectateViewerPlayers.length,diagnostic=result.diagnostic||{};
+    const states={
+      offline:['Offline','No connected Blooded.AC game client matches this selection.'],
+      sharing_disabled:['Sharing Off','Spectate Sharing is disabled for this player.'],
+      not_in_room:['Join Lobby','The player must join an Animal Company lobby first.'],
+      waiting_for_frames:['No Frames','The player is in a lobby, but their game client has not sent 3D data yet. Update or restart Blooded.AC on that headset.'],
+      stale_frames:['Feed Stalled','The last 3D frame is stale. Check the player’s game connection.']
+    };
+    if(count){
+      $('spectateViewerStatus').textContent='Live · '+count;
+      $('spectateViewerInfo').textContent=spectateViewerPlayers.map(p=>p.name||'Player').join(', ')+' · '+(diagnostic.fresh_sessions||count)+' fresh game feed(s)';
+    }else{
+      const state=states[diagnostic.reason]||['Waiting','Waiting for an opted-in player to send a 3D frame…'];
+      $('spectateViewerStatus').textContent=state[0];
+      $('spectateViewerInfo').textContent=diagnostic.message||state[1];
+    }
+  }catch(error){
+    $('spectateViewerStatus').textContent='Offline';
+    $('spectateViewerInfo').textContent=error.message;
+    spectateViewerPlayers=[];
+  }
 }
 function openSpectateViewer(account){
   spectateViewerAccount=account;spectateViewerActive=true;$('spectateViewerCard').classList.remove('hidden');
@@ -877,8 +894,10 @@ $('remoteMenuContent').addEventListener('click',async e=>{
   if(payload.action==='page_press'){payload.category=button.dataset.category;payload.index=Number(button.dataset.index)}
   if(payload.action==='mod_toggle')payload.enabled=button.dataset.enabled==='true';
   if(payload.action==='setting_step')payload.direction=Number(button.dataset.dir);
+  if(payload.action==='spectate_enable'){openSpectateViewer(remoteAccount);toast('Spectate viewer opened in this browser');return}
+  if(payload.action==='spectate_disable'){closeSpectateViewer();toast('Spectate viewer closed');return}
   button.disabled=true;
-  try{await api('/remote-menu/'+encodeURIComponent(remoteAccount)+'/action',{method:'POST',body:JSON.stringify(payload)});if(payload.action==='spectate_enable')openSpectateViewer(remoteAccount);if(payload.action==='spectate_disable')closeSpectateViewer();toast(remoteAccount==='__all__'?'Action sent to '+(state?.online||0)+' online players':'Action sent to player');setTimeout(loadRemoteMenu,400)}
+  try{await api('/remote-menu/'+encodeURIComponent(remoteAccount)+'/action',{method:'POST',body:JSON.stringify(payload)});toast(remoteAccount==='__all__'?'Action sent to '+(state?.online||0)+' online players':'Action sent to player');setTimeout(loadRemoteMenu,400)}
   catch(err){toast(err.message);button.disabled=false}
 });
 
