@@ -490,7 +490,7 @@ namespace BloodedVR::ItemMods {
 
             const double now = Runtime::Now();
             if (now < nextHeldResize) return;
-            nextHeldResize = now + 0.05;
+            nextHeldResize = now + 0.02;
 
             for (bool left : {true, false}) {
                 if (left ? !shrink : !grow) continue;
@@ -518,7 +518,7 @@ namespace BloodedVR::ItemMods {
 
             const double now = Runtime::Now();
             if (now < nextHeldColour) return;
-            nextHeldColour = now + 0.05;
+            nextHeldColour = now + 0.02;
 
             for (bool left : {true, false}) {
                 if (left ? !decrease : !increase) continue;
