@@ -39,6 +39,7 @@ namespace BloodedVR::Category {
 
     inline constexpr const char* kMonsters = "Monsters";
     inline constexpr const char* kMonsterList = "Monster List";
+    inline constexpr const char* kMomBoss = "Mom Boss";
 
     inline constexpr const char* kWeapons = "Weapons";
     inline constexpr const char* kHeldWeapons = "Held Weapons";
@@ -93,6 +94,7 @@ namespace BloodedVR::Category {
             {kPrefabList, kPrefabs},
             {kMonsters, kTop},
             {kMonsterList, kMonsters},
+            {kMomBoss, kMonsters},
             {kWeapons, kTop},
             {kHeldWeapons, kWeapons},
             {kPowers, kWeapons},
@@ -123,7 +125,11 @@ namespace BloodedVR::Category {
             "Punch Mod", "Give Self Money", "Ghost Monkey", "Invisible", "Rig Gun", "Grab Rig",
             "Fake Lag", "Spin Bot", "Head Trick", "Night Vision", "Head Lamp", "Wrist Info",
             "Performance Mode", "Radar", "Player Names", "Player Boxes", "Player Tracers", "Loot Names",
-            "Monster Names", "Monster Boxes", "Monster Tracers", "Breadcrumb Trail", "No Monster Grab", "Recall Item",
+            "Monster Names", "Monster Boxes", "Monster Tracers", "Kill All Monsters",
+            "Spawn Mom Boss", "Spawn Mom At Me", "Mom Reset Game", "Mom Easy Mode", "Mom Always Win",
+            "Mom Toy Block", "Mom Simon Says", "Mom Floor Slap", "Mom Blade Ball", "Mom Summon Zombies",
+            "Mom Supply Burst", "Horde On", "Horde Off", "Mom Kill Zombies", "Mom Success", "Mom Death",
+            "Mom Boss to Me", "Teleport All To Mom Boss", "Breadcrumb Trail", "No Monster Grab", "Recall Item",
             "Bring My Items", "Item Finder", "Item Lock", "Grab Anywhere", "Spawn Item", "Item Gun",
             "Item Launcher", "Picked Item Batch", "Item Rain", "Random Item", "Random Item Gun", "Random Item Launcher",
             "Random Item Batch", "Giveaway Bags", "Money Bags", "Bags In Bags", "Water Shapes", "Get Super Soaker",
