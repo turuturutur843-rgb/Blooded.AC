@@ -192,6 +192,7 @@ namespace BloodedVR::Online {
         void ShowRoom(const json& message) {
             std::map<std::uint32_t, int> next;
             std::map<std::uint32_t, CustomRole> tags;
+            CustomRole self;
             for (const json& user : Part(message, "users")) {
                 const auto id = static_cast<std::uint32_t>(Number(user, "id"));
                 next[id] = std::max(next[id], static_cast<int>(Number(user, "role")));
@@ -199,12 +200,18 @@ namespace BloodedVR::Online {
                 CustomRole tag;
                 tag.id = static_cast<int>(Number(custom, "id"));
                 tag.name = Text(custom, "name");
-                if (tag.id > 0 && !tag.name.empty()) tags[id] = std::move(tag);
+                if (tag.id > 0 && !tag.name.empty()) {
+                    if (id == wanted.id) self = std::move(tag);
+                    else tags[id] = std::move(tag);
+                } else if (id == wanted.id) {
+                    self = {};
+                }
             }
             std::scoped_lock guard(lock);
             if (Text(message, "room") == wanted.room) {
                 members = std::move(next);
                 memberCustomRoles = std::move(tags);
+                myCustomRole = std::move(self);
             }
         }
 
