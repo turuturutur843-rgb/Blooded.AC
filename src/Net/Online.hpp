@@ -53,6 +53,7 @@ namespace BloodedVR::Online {
     std::map<std::uint32_t, int> Room();
     std::map<std::uint32_t, CustomRole> RoomCustomRoles();
     CustomRole MyCustomRole();
+    std::string RoleIcon(int id);
     int RoomCount();
     void SetBlackHole(bool active, float x, float y, float z, float size, int phase);
     std::map<std::uint32_t, BlackHoleState> BlackHoles();
