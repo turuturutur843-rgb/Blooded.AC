@@ -609,7 +609,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
     account_id = entry[0]
     ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
     await ws.prepare(request)
-    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0}
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "joinable": False, "joinable_room": "", "join_random_at": 0.0}
     CONNECTIONS[ws] = state
     await broadcast_online()
     try:
@@ -735,6 +735,44 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         REMOTE_SESSIONS.pop(token, None)
                         peer = session[1] if session[0] is ws else session[0]
                         await send_ws(peer, {"t": "remote_revoke", "token": token})
+                elif kind == "joinable":
+                    enabled = message.get("enabled") is True
+                    requested_room = str(message.get("room") or "")[:128]
+                    current_room = str(state.get("room") or "")
+                    game_id = int(state.get("game_id") or 0)
+                    allowed = enabled and current_room and game_id > 0 and requested_room == current_room
+                    state["joinable"] = bool(allowed)
+                    state["joinable_room"] = current_room if allowed else ""
+                elif kind == "join_random":
+                    try:
+                        seq = int(message.get("seq") or 0)
+                    except (TypeError, ValueError):
+                        seq = 0
+                    now = time.monotonic()
+                    last_request = float(state.get("join_random_at") or 0.0)
+                    if last_request and now - last_request < 2.0:
+                        await result(ws, seq, error="Please wait before searching again")
+                        continue
+                    state["join_random_at"] = now
+                    candidates = [
+                        candidate_state for candidate_ws, candidate_state in list(CONNECTIONS.items())
+                        if candidate_ws is not ws and not candidate_ws.closed
+                        and candidate_state.get("hello")
+                        and candidate_state.get("account_id") != account_id
+                        and candidate_state.get("joinable") is True
+                        and candidate_state.get("room")
+                        and candidate_state.get("joinable_room") == candidate_state.get("room")
+                        and int(candidate_state.get("game_id") or 0) > 0
+                        and candidate_state.get("room") != state.get("room")
+                    ]
+                    if not candidates:
+                        await result(ws, seq, error="No one has made their room joinable")
+                        continue
+                    picked = secrets.choice(candidates)
+                    await result(ws, seq, data={
+                        "name": safe_display_name(picked.get("display_name")) or "Menu User",
+                        "code": str(picked.get("joinable_room") or ""),
+                    })
                 elif kind == "room_teleport":
                     room = state.get("room", "")
                     game_id = int(state.get("game_id") or 0)
