@@ -50,7 +50,12 @@ MAX_BUILD_BYTES = 48_000
 MAX_WS_BYTES = 64 * 1024
 MAX_EVENT_ASSET_BYTES = 64 * 1024 * 1024
 EVENT_ASSET_ORIGIN = "https://astro-online.astro-online.workers.dev"
-EVENT_SHOWS = {"titanic": "Titanic Concert", "newyear": "New Year 2027"}
+EVENT_SHOWS = {
+    "titanic": "Titanic Concert",
+    "newyear": "New Year 2027",
+    "travis": "Travis Concert",
+    "fight": "Stickman Fight",
+}
 EVENT_LOCAL = ROOT / "events"
 # New Year 2027: the show is scheduled so that second NEWYEAR_PRE_SECONDS of the show lands on real midnight.
 # NEWYEAR_PRE_SECONDS must match NewYearBuild.Midnight in tools/newyear-show.
@@ -1777,7 +1782,6 @@ async def event_asset(request: web.Request) -> web.Response:
             digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
             body = json.dumps({"file": candidate.name, "size": size, "sha256": digest}, separators=(",", ":"))
             return web.Response(text=body, content_type="application/json", headers={"Cache-Control": "no-store"})
-        return web.Response(status=404, text="event sound not found")
     local_file = local_dir / filename
     if local_file.is_file():
         if local_file.stat().st_size > limit:
