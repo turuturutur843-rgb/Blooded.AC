@@ -123,7 +123,7 @@ namespace BloodedVR::BotBrain {
             {"upsidedown", "upside down"},
             {"vampirehunter", "vampire hunter"},
             {"vhs", "vhs"},
-            {"vhs-core", "vhs core"},
+            {"vhs-core", "core"},
             {"wheelhandle", "wheel handle"},
             {"wyrmpiercer", "worm pierce"},
             {"xmas", "christmas"},
