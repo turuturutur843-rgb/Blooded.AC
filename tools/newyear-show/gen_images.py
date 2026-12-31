@@ -7,6 +7,10 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "Assets" / "Textures"
 OUT.mkdir(parents=True, exist_ok=True)
 FONTS = Path("C:/Windows/Fonts")
+LINUX = {
+    "georgiab.ttf": ("/usr/share/fonts/truetype/google-fonts/ofl/gelasio/Gelasio[wght].ttf", "Bold"),
+    "bahnschrift.ttf": ("/usr/share/fonts/truetype/google-fonts/ofl/montserrat/Montserrat[wght].ttf", "Medium"),
+}
 
 GOLD = (255, 217, 138, 255)
 GOLD_DEEP = (232, 180, 86, 255)
@@ -17,7 +21,16 @@ PLATE_EDGE = (255, 210, 130, 210)
 
 
 def font(name, size):
-    return ImageFont.truetype(str(FONTS / name), size)
+    """Windows fonts when present, otherwise look-alike Linux fonts (used when generating off-Windows)."""
+    if (FONTS / name).is_file():
+        return ImageFont.truetype(str(FONTS / name), size)
+    path, variation = LINUX[name]
+    f = ImageFont.truetype(path, size)
+    try:
+        f.set_variation_by_name(variation)
+    except Exception:
+        pass
+    return f
 
 
 def spaced(draw, cx, y, text, fnt, fill, tracking=0.0, anchor="ma"):
@@ -93,7 +106,32 @@ def digit(name, text):
     img.save(OUT / f"{name}.png")
 
 
+def clock_assets():
+    """Glyph atlas for the live clock: 6 columns x 2 rows, cells 320x448 (0-9 then colon)."""
+    cw, ch = 320, 448
+    atlas = Image.new("RGBA", (cw * 6, ch * 2), (0, 0, 0, 0))
+    fnt = font("bahnschrift.ttf", 340)
+    try:
+        fnt.set_variation_by_name("Bold")   # Montserrat fallback; Bahnschrift keeps its own weight
+    except Exception:
+        pass
+    for g in range(11):
+        ch_text = str(g) if g < 10 else ":"
+        cell = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+        layer = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+        ImageDraw.Draw(layer).text((cw // 2, ch - 90), ch_text, font=fnt, fill=(255, 190, 90, 150), anchor="ms")
+        layer = layer.filter(ImageFilter.GaussianBlur(14))
+        cell.alpha_composite(layer)
+        ImageDraw.Draw(cell).text((cw // 2, ch - 90), ch_text, font=fnt, fill=(255, 255, 255, 255), anchor="ms")
+        atlas.alpha_composite(cell, ((g % 6) * cw, (g // 6) * ch))
+    atlas.save(OUT / "clock_digits.png")
+    label = Image.new("RGBA", (1400, 200), (0, 0, 0, 0))
+    glow_text(label, 700, 46, "NEW YEAR 2027 IN", font("bahnschrift.ttf", 84), GOLD, tracking=16.0, glow=(255, 190, 90, 120), blur=14)
+    label.save(OUT / "card_clocklabel.png")
+
+
 def main():
+    clock_assets()
     # Intro (0-3 s)
     card("card_intro", (1400, 600), "DECEMBER 31, 2026", "NEW YEAR 2027",
          "BLOODED.AC  \u2022  A LOOK BACK AT 2026", big_size=104, sub_size=46)

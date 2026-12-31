@@ -6,7 +6,8 @@ from pathlib import Path
 import numpy as np
 
 SR = 48000
-DUR = 128.0
+MIDNIGHT = 150.0   # must match NewYearBuild.Midnight
+DUR = MIDNIGHT + 64.0
 N = int(SR * DUR)
 rng = np.random.default_rng(2027)
 
@@ -183,59 +184,71 @@ def tick(freq=1500.0, gain=1.0):
 
 
 # ---------------------------------------------------------------- arrangement
-# bars: (start, end, chord)
+M = MIDNIGHT
 BARS = []
 
 
-def section(start, chords):
-    for i, name in enumerate(chords):
-        BARS.append((start + i * 2.0, start + (i + 1) * 2.0, name))
+def section(start, end, chords):
+    n = int(round((end - start) / 2.0))
+    for i in range(n):
+        BARS.append((start + i * 2.0, start + (i + 1) * 2.0, chords[i % len(chords)]))
 
 
-section(0.0, ["C", "G"])                     # intro 0-3 handled below (cut at 3)
-section(3.0, ["Am", "Am", "F", "G", "Am"])   # countdown 3-13
-section(13.0, ["C", "G", "Am", "F"])         # title 13-21
-section(21.0, ["C", "G", "Am", "F", "C", "G"])      # blood bot
-section(33.0, ["F", "C", "G", "Am", "F", "G"])      # inventions
-section(45.0, ["Am", "F", "C", "G", "Am", "G"])     # car mode
-section(57.0, ["C", "Am", "F", "G", "C", "G"])      # community
-section(69.0, ["G", "C", "Am", "F", "G", "C"])      # menu
-section(81.0, ["Am", "F", "C", "G", "Am", "G"])     # finale build
-section(93.0, ["C", "G", "Am", "F", "C", "G", "F", "G"])   # happy new year
-section(109.0, ["F", "C", "G", "Am", "F", "C", "G", "C"])  # thanks
-BARS.append((125.0, 128.0, "C"))
+section(0.0, 8.0, ["C", "G"])                                # intro
+section(8.0, M - 82.0, ["C", "G", "Am", "F"])                # look back at 2026
+section(M - 82.0, M - 10.0, ["Am", "F", "C", "G"])           # night sky, building
+section(M - 10.0, M, ["Am", "Am", "F", "G", "Am"])           # countdown
+section(M, M + 50.0, ["C", "G", "Am", "F"])                  # midnight and party
+section(M + 50.0, M + 62.0, ["F", "C", "G", "Am", "F", "C"]) # outro
+BARS.append((M + 62.0, DUR, "C"))
 
-# Pad everywhere (soft intro, stronger later)
+
+def phase(start):
+    if start < 8.0:
+        return "intro"
+    if start < M - 82.0:
+        return "recap"
+    if start < M - 10.0:
+        return "build"
+    if start < M:
+        return "count"
+    if start < M + 50.0:
+        return "peak"
+    if start < M + 62.0:
+        return "outro"
+    return "tail"
+
+
+LEVEL = {"intro": 0.085, "recap": 0.10, "build": 0.095, "count": 0.075, "peak": 0.11, "outro": 0.095, "tail": 0.09}
+
+# Pads under everything
 for start, end, name in BARS:
     bass, notes = CHORDS[name]
-    is_intro = start < 3.0
-    is_outro = start >= 109.0
-    is_countdown = 3.0 <= start < 13.0
-    g = 0.085 if is_intro else (0.075 if is_countdown else (0.095 if is_outro else 0.11))
+    ph = phase(start)
     dur = end - start
-    atk = 0.7 if is_intro else (0.35 if is_countdown else 0.18)
-    rel = 0.6 if (is_outro or start >= 125) else 0.28
+    atk = 0.7 if ph == "intro" else (0.35 if ph == "count" else 0.22)
+    rel = 0.6 if ph in ("outro", "tail") else 0.28
     chord = [notes[0] - 12, notes[0], notes[1], notes[2], notes[2] + 12]
-    add(start, pad(chord, dur + 0.1, atk, rel, 0.45 if is_outro else 0.6), g, -0.25)
-    add(start, pad(chord, dur + 0.1, atk, rel, 0.45 if is_outro else 0.6), g, 0.25)
+    bright = 0.45 if ph in ("outro", "tail") else 0.6
+    add(start, pad(chord, dur + 0.1, atk, rel, bright), LEVEL[ph], -0.25)
+    add(start, pad(chord, dur + 0.1, atk, rel, bright), LEVEL[ph], 0.25)
 
 # Intro swell
-add(0.0, pad([72, 76, 79, 84], 3.2, 1.6, 0.6, 0.8), 0.12, 0.0)
-for i, m in enumerate([72, 76, 79, 84, 88]):
-    add(0.25 + i * 0.42, bell(hz(m), 1.2, 4.0), 0.085, (-0.5 if i % 2 else 0.5))
+add(0.0, pad([72, 76, 79, 84], 5.0, 2.4, 1.0, 0.8), 0.12, 0.0)
+for i, m in enumerate([72, 76, 79, 84, 88, 91]):
+    add(0.4 + i * 0.6, bell(hz(m), 1.4, 3.8), 0.085, (-0.5 if i % 2 else 0.5))
 
-# Countdown: ticks each second, heartbeat, snare roll, riser
+# Countdown: ticks each second, heartbeat, snare roll, riser (ten seconds before midnight)
 for k in range(10):
-    t = 3.0 + k
+    t = M - 10.0 + k
     add(t, tick(1300.0 + k * 55.0, 0.55 + k * 0.035), 0.42, -0.2 if k % 2 else 0.2)
     if k >= 4:
         add(t, kick(0.5 + 0.06 * (k - 4)), 0.55, 0.0)
-add(3.0, pad([57, 64, 69], 10.0, 0.4, 0.2, 0.7), 0.07, 0.0)
-add(9.0, riser(4.0), 0.32, 0.0)
+add(M - 10.0, pad([57, 64, 69], 10.0, 0.4, 0.2, 0.7), 0.07, 0.0)
+add(M - 14.0, riser(14.0), 0.34, 0.0)
 for i in range(24):
-    add(11.0 + i * 0.083, snare(0.25 + 0.03 * i), 0.42, 0.15 * np.sin(i))
+    add(M - 2.0 + i * 0.083, snare(0.25 + 0.03 * i), 0.42, 0.15 * np.sin(i))
 
-# Percussion + bass + melody for 13 onwards
 MELODY_PATTERNS = [
     [0, 2, 4, 2, 5, 4, 2, 0],
     [0, 2, 4, 5, 4, 2, 4, 0],
@@ -248,30 +261,49 @@ SCALE = [0, 2, 4, 7, 9, 12, 14, 16]
 bar_i = 0
 for start, end, name in BARS:
     bar_i += 1
-    if start < 3.0:
-        continue
+    ph = phase(start)
     bass, notes = CHORDS[name]
-    is_countdown = start < 13.0
-    is_build = 81.0 <= start < 93.0
-    is_peak = 93.0 <= start < 109.0
-    is_outro = start >= 109.0
-    is_tail = start >= 125.0
-    if is_tail:
+    if ph == "intro":
+        continue
+    if ph == "tail":
         add(start, impact(0.4), 0.4, 0.0)
         add(start, crash(0.5), 0.35, 0.0)
         for i, m in enumerate([72, 76, 79, 84, 88, 84, 79, 76, 72]):
             add(start + 0.05 + i * 0.22, bell(hz(m), 1.8, 2.6), 0.11 * (1 - i * 0.06), (-0.4 if i % 2 else 0.4))
         continue
-
-    if is_countdown:
-        # light pickup arps only
+    if ph == "count":
         for i in range(8):
             m = notes[i % 3] + 12 + (12 if (i // 3) % 2 else 0)
             add(start + i * 0.25, bell(hz(m), 0.5, 7.0), 0.055, 0.4 * np.sin(bar_i + i))
         continue
 
-    # Drums
-    if is_outro:
+    rel_t = start
+    # drums by phase
+    drums = "none"
+    if ph == "recap":
+        drums = "soft" if start < 20.0 else "full"
+    elif ph == "build":
+        drums = "none" if start < M - 50.0 else ("soft" if start < M - 26.0 else "full")
+    elif ph == "peak":
+        drums = "peak"
+    elif ph == "outro":
+        drums = "outro"
+    if drums in ("soft", "full", "peak"):
+        for b in range(4):
+            if drums == "soft" and b in (1, 3):
+                pass
+            else:
+                add(start + b * 0.5, kick(0.95 if drums == "peak" else 0.85), 0.62 if drums != "soft" else 0.45, 0.0)
+            if b in (1, 3) and drums != "soft":
+                add(start + b * 0.5, snare(0.75 if drums == "peak" else 0.62), 0.36, 0.08)
+                if drums == "peak":
+                    add(start + b * 0.5 + 0.01, snare(0.5), 0.26, -0.2)
+            add(start + b * 0.5, hat(0.5), 0.15, 0.35)
+            add(start + b * 0.5 + 0.25, hat(0.42, (b == 3)), 0.16, -0.35)
+        if drums == "peak":
+            for i in range(16):
+                add(start + i * 0.125, hat(0.3), 0.09, 0.5 * np.sin(i * 1.7))
+    elif drums == "outro":
         for b in range(4):
             if b in (0, 2):
                 add(start + b * 0.5, kick(0.85), 0.62, 0.0)
@@ -279,76 +311,64 @@ for start, end, name in BARS:
                 add(start + b * 0.5, snare(0.55), 0.30, 0.05)
             add(start + b * 0.5 + 0.25, hat(0.45), 0.16, 0.3)
         add(start + 3.5, hat(0.5, True), 0.14, -0.3)
-    else:
-        for b in range(4):
-            add(start + b * 0.5, kick(0.95 if is_peak else 0.9), 0.66, 0.0)
-            if b in (1, 3):
-                add(start + b * 0.5, snare(0.75 if is_peak else 0.65), 0.36, 0.08)
-                if is_peak:
-                    add(start + b * 0.5 + 0.01, snare(0.5), 0.26, -0.2)
-            add(start + b * 0.5, hat(0.5), 0.15, 0.35)
-            add(start + b * 0.5 + 0.25, hat(0.42, (b == 3)), 0.16, -0.35)
-        # extra shaker in peak
-        if is_peak:
-            for i in range(16):
-                add(start + i * 0.125, hat(0.3), 0.09, 0.5 * np.sin(i * 1.7))
 
-    # Crash on section starts
-    if start in (13.0, 21.0, 33.0, 45.0, 57.0, 69.0, 81.0, 93.0, 109.0):
-        add(start, crash(0.9 if start != 93.0 else 1.2), 0.34 if start != 93.0 else 0.45, 0.0)
-    if start in (13.0, 93.0):
-        add(start, impact(1.0), 0.55, 0.0)
+    if start in (8.0, 20.0, 32.0, 44.0, 56.0, M - 82.0, M + 8.0, M + 28.0, M + 50.0):
+        add(start, crash(0.8), 0.28, 0.0)
+    if start == M:
+        add(start, crash(1.2), 0.45, 0.0)
+        add(start, impact(1.0), 0.6, 0.0)
 
-    # Bass line (8ths)
-    bmid = bass
-    bass_pat = [0, 0, 12, 0, 7, 0, 12, 7]
-    for i, off in enumerate(bass_pat):
-        f = hz(bmid + off)
+    # Bass line (8ths) - quieter in the sky section
+    gain_b = {"recap": 0.24, "build": 0.18, "peak": 0.30, "outro": 0.24}[ph]
+    if ph == "build" and start < M - 50.0:
+        gain_b = 0.12
+    for i, off in enumerate([0, 0, 12, 0, 7, 0, 12, 7]):
+        f = hz(bass + off)
         w = tone(f, 0.24, "saw") * envelope(int(0.24 * SR), 0.005, 0.12)
         w += 0.8 * tone(f, 0.24, "sine") * envelope(int(0.24 * SR), 0.005, 0.12)
-        g = 0.30 if is_peak else (0.24 if is_outro else 0.27)
-        add(start + i * 0.25, w, g, 0.0)
+        add(start + i * 0.25, w, gain_b, 0.0)
 
     # Arp pluck (16ths)
-    arp_g = 0.075 if is_peak else (0.06 if is_outro else 0.07)
+    arp_g = {"recap": 0.07, "build": 0.06, "peak": 0.075, "outro": 0.06}[ph]
     for i in range(16):
         idx = [0, 1, 2, 1, 0, 2, 1, 2][i % 8]
         m = notes[idx] + 12 + (12 if (i // 8) % 2 else 0)
-        w = bell(hz(m), 0.4, 9.0)
-        add(start + i * 0.125, w, arp_g, 0.55 * np.sin(i * 0.9 + bar_i))
+        add(start + i * 0.125, bell(hz(m), 0.4, 9.0), arp_g, 0.55 * np.sin(i * 0.9 + bar_i))
 
     # Melody bells (8ths)
-    pat = MELODY_PATTERNS[(bar_i + (3 if is_peak else 0)) % len(MELODY_PATTERNS)]
+    pat = MELODY_PATTERNS[(bar_i + (3 if ph == "peak" else 0)) % len(MELODY_PATTERNS)]
     for i, step in enumerate(pat):
-        if is_outro and i % 2 == 1 and start > 112.0:
+        if ph == "outro" and i % 2 == 1 and start > M + 54.0:
+            continue
+        if ph == "build" and start < M - 50.0 and i % 2 == 1:
             continue
         m = notes[0] + 12 + SCALE[step]
         if m > notes[2] + 24:
             m -= 12
-        dur = 0.9 if is_outro else 0.65
-        w = bell(hz(m), dur, 4.2 if is_outro else 5.0)
-        g = 0.13 if is_outro else (0.15 if is_peak else 0.135)
-        add(start + i * 0.25, w, g, 0.3 if i % 2 else -0.3)
-    # Harmony bell an octave down on 1 and 3
-    if not is_outro:
+        dur = 0.9 if ph == "outro" else 0.65
+        g = 0.13 if ph in ("outro", "build") else (0.15 if ph == "peak" else 0.135)
+        add(start + i * 0.25, bell(hz(m), dur, 4.2 if ph == "outro" else 5.0), g, 0.3 if i % 2 else -0.3)
+    if ph != "outro":
         for b in (0, 2):
             add(start + b * 0.5, bell(hz(notes[0] + 12), 0.8, 5.0), 0.07, 0.0)
 
-# Finale build: snare roll + riser into 93
-add(89.0, riser(4.0), 0.36, 0.0)
-for i in range(28):
-    t = 90.4 + i * (2.6 / 28.0)
-    add(t, snare(0.3 + 0.025 * i), 0.34, 0.1 * np.sin(i * 1.3))
+# Snare roll into midnight (the countdown ticks carry it the rest of the way)
+add(M - 38.0, riser(8.0), 0.20, 0.0)
+add(M - 24.0, riser(10.0), 0.26, 0.0)
 
-# Firework pops (soft) at midnight and big finale
-for i in range(14):
-    t = 13.05 + i * 0.38
-    add(t, impact(0.35), 0.22, 0.6 * np.sin(i * 2.1))
-for i in range(18):
-    t = 93.05 + i * 0.33
-    add(t, impact(0.35), 0.24, 0.6 * np.sin(i * 1.7))
-for i in range(6):
-    add(101.0 + i * 3.4, impact(0.3), 0.18, 0.5 * np.sin(i * 2.3))
+# Fireworks pops, in step with the sky shader's volleys
+for k in range(29):
+    add(7.0 + k * 4.5, impact(0.25), 0.10, 0.6 * np.sin(k * 2.1))
+for k in range(11):
+    add(M - 10.0 + k * 0.9, impact(0.30), 0.14, 0.6 * np.sin(k * 1.3))
+for k in range(26):
+    add(M + k * 0.28, impact(0.35), 0.22, 0.6 * np.sin(k * 2.1))
+for k in range(0, 42, 2):
+    add(M + 8.0 + k * 0.9, impact(0.30), 0.16, 0.6 * np.sin(k * 1.7))
+for k in range(0, 52):
+    add(M + 42.0 + k * 0.18, impact(0.30), 0.14, 0.6 * np.sin(k * 2.3))
+for k in range(6):
+    add(M + 55.0 + k * 2.4, impact(0.28), 0.14, 0.5 * np.sin(k * 2.3))
 
 # Final mix
 mix_l = np.tanh(L * 1.15) * 0.9
@@ -374,3 +394,11 @@ with wave.open(str(WAV), "wb") as f:
     f.setframerate(SR)
     f.writeframes(stereo.tobytes())
 print("wav done", WAV)
+
+# Compress to mp3 for the server when ffmpeg is on the PATH
+import shutil
+import subprocess
+if shutil.which("ffmpeg"):
+    mp3 = OUT / "sound.mp3"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(WAV), "-codec:a", "libmp3lame", "-b:a", "192k", str(mp3)], check=True)
+    print("mp3 done", mp3)

@@ -17,6 +17,9 @@ public static class NewYearBuild
     static readonly List<Buzz> buzzes = new List<Buzz>();
     static readonly List<string> nodeNames = new List<string>();
 
+    // Second of the show that lands on real midnight. Must match NEWYEAR_PRE_SECONDS in server/server.py
+    public const float Midnight = 150.0f;
+
     static Mesh quadMesh;
     static Mesh sphereMesh;
 
@@ -38,55 +41,49 @@ public static class NewYearBuild
         ConfigureTextures();
         EnsureMeshes();
 
-        // Show lengths (seconds)
-        const float end = 128.0f;
+        // Show clock (seconds). The server starts the show so that second `Midnight` lands on real
+        // midnight, so everything before it is the pre-show and everything after it is the party.
+        const float end = Midnight + 64.0f;
         const float hideFrom = 0.2f;
-        const float hideTo = 126.6f;
+        const float hideTo = end - 1.4f;
 
         var root = new GameObject("show");
         nodeNames.Add("show");
 
-        // Sky dome
+        // Night sky dome (stars, galaxy, moon, lake, skyline and all the fireworks)
         var skyMat = MakeMaterial("NewYearSky", "Blooded/NewYearSky");
         skyMat.SetFloat("_Exposure", 1.0f);
+        skyMat.SetFloat("_Midnight", Midnight);
+        EditorUtility.SetDirty(skyMat);
         var sky = AddMeshObject(root.transform, "sky", sphereMesh, skyMat);
         sky.transform.localPosition = new Vector3(0f, 1.5f, 0f);
         sky.transform.localScale = new Vector3(700f, 700f, 700f);
         nodeNames.Add("sky");
 
-        var cards = new List<CardDef>
-        {
-            new CardDef { node = "intro", tex = "card_intro", w = 7.4f, h = 3.17f, pos = new Vector3(0f, 5.2f, 8.5f), start = 0.15f, end = 3.0f, fadeIn = 0.5f, fadeOut = 0.4f, rise = 0.10f },
-            new CardDef { node = "title", tex = "card_title", w = 12.0f, h = 6.32f, pos = new Vector3(0f, 6.8f, 13.5f), start = 13.0f, end = 21.0f, fadeIn = 0.65f, fadeOut = 0.6f, rise = 0.10f },
-            new CardDef { node = "bloodbot", tex = "card_bloodbot", w = 9.2f, h = 4.65f, pos = new Vector3(0f, 6.4f, 11.5f), start = 21.0f, end = 33.0f, fadeIn = 0.55f, fadeOut = 0.5f, rise = 0.10f },
-            new CardDef { node = "inventions", tex = "card_inventions", w = 9.2f, h = 4.65f, pos = new Vector3(0f, 6.4f, 11.5f), start = 33.0f, end = 45.0f, fadeIn = 0.55f, fadeOut = 0.5f, rise = 0.10f },
-            new CardDef { node = "carmode", tex = "card_carmode", w = 9.2f, h = 4.65f, pos = new Vector3(0f, 6.4f, 11.5f), start = 45.0f, end = 57.0f, fadeIn = 0.55f, fadeOut = 0.5f, rise = 0.10f },
-            new CardDef { node = "community", tex = "card_community", w = 9.2f, h = 4.65f, pos = new Vector3(0f, 6.4f, 11.5f), start = 57.0f, end = 69.0f, fadeIn = 0.55f, fadeOut = 0.5f, rise = 0.10f },
-            new CardDef { node = "menu", tex = "card_menu", w = 9.2f, h = 4.65f, pos = new Vector3(0f, 6.4f, 11.5f), start = 69.0f, end = 81.0f, fadeIn = 0.55f, fadeOut = 0.5f, rise = 0.10f },
-            new CardDef { node = "year2027", tex = "card_2027", w = 9.8f, h = 5.62f, pos = new Vector3(0f, 6.6f, 12.0f), start = 81.0f, end = 93.0f, fadeIn = 0.7f, fadeOut = 0.6f, rise = 0.10f },
-            new CardDef { node = "happy", tex = "card_happy", w = 12.6f, h = 6.63f, pos = new Vector3(0f, 6.9f, 13.0f), start = 93.0f, end = 109.0f, fadeIn = 0.35f, fadeOut = 0.8f, rise = 0.18f },
-            new CardDef { node = "thanks", tex = "card_thanks", w = 12.0f, h = 6.32f, pos = new Vector3(0f, 6.9f, 12.5f), start = 109.0f, end = 125.0f, fadeIn = 0.8f, fadeOut = 0.9f, rise = 0.10f },
-        };
-
-        // Countdown digits 10..1 from t=3 to t=13
+        // Countdown digits 10..1, the last ten seconds before midnight
         for (int n = 10; n >= 1; n--)
         {
-            float start = 3.0f + (10 - n);
-            float endT = start + 1.0f;
-            var d = new CardDef { node = "digit" + n, tex = "digit" + n, w = 3.3f, h = 3.3f, pos = new Vector3(0f, 6.3f, 9.5f), start = start, end = endT, fadeIn = 0.14f, fadeOut = 0.2f, rise = 0.28f };
+            float start = Midnight - 10.0f + (10 - n);
+            var d = new CardDef { node = "digit" + n, tex = "digit" + n, w = 3.3f, h = 3.3f, pos = new Vector3(0f, 6.3f, 9.5f), start = start, end = start + 1.0f, fadeIn = 0.14f, fadeOut = 0.2f, rise = 0.28f };
             MakeCard(root.transform, d);
         }
-        foreach (var c in cards) MakeCard(root.transform, c);
+
+        foreach (var c in CardList()) MakeCard(root.transform, c);
+
+        // Live clock: label above, MM:SS below, both pinned to the real countdown
+        MakeCard(root.transform, new CardDef { node = "clocklabel", tex = "card_clocklabel", w = 4.6f, h = 0.66f, pos = new Vector3(0f, 3.55f, 10.8f), start = 0.3f, end = Midnight + 2.4f, fadeIn = 0.9f, fadeOut = 1.2f, rise = 0.12f });
+        MakeClock(root.transform);
 
         // Haptics
         for (int k = 0; k < 10; k++)
-            buzzes.Add(new Buzz { time = 3.0f + k, strength = 0.15f + 0.03f * k, seconds = 0.08f });
-        foreach (float t in new float[] { 21f, 33f, 45f, 57f, 69f, 81f })
-            buzzes.Add(new Buzz { time = t, strength = 0.35f, seconds = 0.12f });
-        buzzes.Add(new Buzz { time = 13.0f, strength = 0.9f, seconds = 0.35f });
-        buzzes.Add(new Buzz { time = 93.0f, strength = 1.0f, seconds = 0.45f });
-        buzzes.Add(new Buzz { time = 109.0f, strength = 0.4f, seconds = 0.15f });
-        buzzes.Add(new Buzz { time = 125.0f, strength = 0.3f, seconds = 0.15f });
+            buzzes.Add(new Buzz { time = Midnight - 10.0f + k, strength = 0.15f + 0.03f * k, seconds = 0.08f });
+        foreach (float t in HighlightStarts())
+            buzzes.Add(new Buzz { time = t, strength = 0.30f, seconds = 0.10f });
+        buzzes.Add(new Buzz { time = Midnight, strength = 1.0f, seconds = 0.45f });
+        buzzes.Add(new Buzz { time = Midnight + 8.0f, strength = 0.4f, seconds = 0.15f });
+        buzzes.Add(new Buzz { time = Midnight + 42.0f, strength = 0.7f, seconds = 0.25f });
+        buzzes.Add(new Buzz { time = Midnight + 60.0f, strength = 0.3f, seconds = 0.15f });
+        buzzes.Sort((x, y) => x.time.CompareTo(y.time));
 
         // Timeline bytes
         byte[] timeline = BuildTimeline(end, hideFrom, hideTo);
@@ -137,6 +134,45 @@ public static class NewYearBuild
         ab.Unload(true);
         Debug.Log("NEWYEAR_DONE");
         EditorApplication.Exit(0);
+    }
+
+    // Highlight cards of the pre-show, then the party. Edit this list to change the show.
+    static List<CardDef> CardList()
+    {
+        var list = new List<CardDef>();
+        list.Add(Card("intro", "card_intro", 7.4f, 3.17f, new Vector3(0f, 5.2f, 8.5f), 0.15f, 8.0f, 0.5f, 0.4f));
+        list.Add(Card("bloodbot", "card_bloodbot", 9.2f, 4.65f, new Vector3(0f, 6.4f, 11.5f), 8.0f, 20.0f));
+        list.Add(Card("inventions", "card_inventions", 9.2f, 4.65f, new Vector3(0f, 6.4f, 11.5f), 20.0f, 32.0f));
+        list.Add(Card("carmode", "card_carmode", 9.2f, 4.65f, new Vector3(0f, 6.4f, 11.5f), 32.0f, 44.0f));
+        list.Add(Card("community", "card_community", 9.2f, 4.65f, new Vector3(0f, 6.4f, 11.5f), 44.0f, 56.0f));
+        list.Add(Card("menu", "card_menu", 9.2f, 4.65f, new Vector3(0f, 6.4f, 11.5f), 56.0f, 68.0f));
+        list.Add(Card("year2027", "card_2027", 9.8f, 5.62f, new Vector3(0f, 6.6f, 12.0f), Midnight - 30.0f, Midnight - 10.5f, 0.7f, 0.6f));
+        list.Add(Card("happy", "card_happy", 12.6f, 6.63f, new Vector3(0f, 6.9f, 13.0f), Midnight, Midnight + 28.0f, 0.35f, 0.8f, 0.18f));
+        list.Add(Card("thanks", "card_thanks", 12.0f, 6.32f, new Vector3(0f, 6.9f, 12.5f), Midnight + 40.0f, Midnight + 62.0f, 0.8f, 0.9f));
+        return list;
+    }
+
+    static float[] HighlightStarts() { return new float[] { 8f, 20f, 32f, 44f, 56f }; }
+
+    static CardDef Card(string node, string tex, float w, float h, Vector3 pos, float start, float end, float fadeIn = 0.55f, float fadeOut = 0.5f, float rise = 0.10f)
+    {
+        return new CardDef { node = node, tex = tex, w = w, h = h, pos = pos, start = start, end = end, fadeIn = fadeIn, fadeOut = fadeOut, rise = rise };
+    }
+
+    static void MakeClock(Transform parent)
+    {
+        var mat = MakeMaterial("clock", "Blooded/NewYearClock");
+        mat.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/clock_digits.png"));
+        mat.SetFloat("_Midnight", Midnight);
+        mat.SetFloat("_Start", 0.3f);
+        mat.SetFloat("_Hold", 1.0f);
+        EditorUtility.SetDirty(mat);
+        var go = AddMeshObject(parent, "clock", quadMesh, mat);
+        go.transform.localPosition = new Vector3(0f, 2.45f, 10.8f);
+        go.transform.localScale = new Vector3(4.9f, 1.45f, 1f);
+        go.SetActive(false);
+        nodeNames.Add("clock");
+        spans.Add(new Span { node = nodeNames.Count - 1, from = 0.3f, to = Midnight + 2.6f });
     }
 
     static void MakeCard(Transform parent, CardDef d)
