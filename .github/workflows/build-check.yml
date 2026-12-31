@@ -1,0 +1,61 @@
+name: Build Check
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches: [main]
+    paths:
+      - src/**
+      - assets/**
+      - extern/**
+      - CMakeLists.txt
+      - build.ps1
+      - Emote-Sounds/**
+      - plugin-template/**
+      - .github/workflows/build-check.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Check server syntax
+        shell: pwsh
+        run: |
+          python -m py_compile server\server.py
+          if ($LASTEXITCODE -ne 0) { throw 'The server Python file does not compile.' }
+
+      - name: Build native library
+        shell: pwsh
+        run: |
+          .\build.ps1 -Number 1
+          if ($LASTEXITCODE -ne 0) { throw "Native build failed with exit code $LASTEXITCODE." }
+          if (-not (Test-Path libBlooded.AC.so)) { throw 'The native library was not produced.' }
+
+      - name: Check native library
+        shell: pwsh
+        run: |
+          $nm = Join-Path $env:ANDROID_NDK_HOME 'toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
+          $symbols = & $nm -D --defined-only libBlooded.AC.so
+          if ($LASTEXITCODE -ne 0) { throw 'The build is not a valid shared library.' }
+          if (-not ($symbols -match ' T JNI_OnLoad$')) { throw 'JNI_OnLoad is missing.' }
+          if ((Get-Item libBlooded.AC.so).Length -lt 40MB) { throw 'The build is too small, so assets may be missing.' }
