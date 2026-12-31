@@ -609,7 +609,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
     account_id = entry[0]
     ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
     await ws.prepare(request)
-    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0}
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "joinable": False}
     CONNECTIONS[ws] = state
     await broadcast_online()
     try:
@@ -660,7 +660,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     break
                 ban = current_ban(account_id)
                 if ban["banned"] and kind != "ban_check":
-                    if kind in {"build_save", "build_get", "build_delete"}:
+                    if kind in {"build_save", "build_get", "build_delete", "join_random", "owner_poke", "owner_grant"}:
                         await result(ws, int(message.get("seq") or 0), error="This account is banned")
                     continue
 
@@ -735,6 +735,101 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         REMOTE_SESSIONS.pop(token, None)
                         peer = session[1] if session[0] is ws else session[0]
                         await send_ws(peer, {"t": "remote_revoke", "token": token})
+                elif kind == "set_joinable":
+                    requested_room = str(message.get("room") or "")[:128]
+                    state["joinable"] = bool(message.get("enabled") is True and requested_room
+                                              and requested_room == state.get("room")
+                                              and int(state.get("game_id") or 0) > 0)
+                elif kind == "join_random":
+                    seq = int(message.get("seq") or 0)
+                    candidates = [
+                        (candidate_ws, candidate_state)
+                        for candidate_ws, candidate_state in list(CONNECTIONS.items())
+                        if candidate_ws is not ws and not candidate_ws.closed and candidate_state.get("hello")
+                        and candidate_state.get("joinable") and candidate_state.get("room")
+                        and candidate_state.get("room") != state.get("room")
+                        and int(candidate_state.get("game_id") or 0) > 0
+                        and not current_ban(candidate_state.get("account_id", "")).get("banned", False)
+                    ]
+                    if not candidates:
+                        await result(ws, seq, error="No joinable menu users are online")
+                    else:
+                        _, chosen = secrets.choice(candidates)
+                        await result(ws, seq, data={"name": chosen.get("display_name") or "Player", "code": chosen.get("room", "")})
+                elif kind == "owner_poke":
+                    seq = int(message.get("seq") or 0)
+                    if account_role(account_id) != ROLE_OWNER:
+                        await result(ws, seq, error="Only the owner can use this control")
+                        continue
+                    room = str(message.get("room") or "")[:128]
+                    payload = str(message.get("payload") or "")[:256]
+                    try:
+                        target_id = int(message.get("net") or 0)
+                    except (TypeError, ValueError):
+                        target_id = 0
+                    valid_payload = payload.startswith("set:") and (payload.endswith(":on") or payload.endswith(":off"))
+                    mod_name = payload[4:payload.rfind(":")] if valid_payload else ""
+                    if (not room or room != state.get("room") or int(state.get("game_id") or 0) <= 0
+                            or target_id <= 0 or not mod_name or len(mod_name) > 128
+                            or any(not character.isprintable() for character in payload)):
+                        await result(ws, seq, error="The target or action is invalid")
+                        continue
+                    target_ws = next((candidate_ws for candidate_ws, candidate_state in list(CONNECTIONS.items())
+                                      if candidate_ws is not ws and not candidate_ws.closed and candidate_state.get("hello")
+                                      and candidate_state.get("room") == room
+                                      and int(candidate_state.get("game_id") or 0) == target_id), None)
+                    if target_ws is None:
+                        await result(ws, seq, error="That menu user is no longer in this room")
+                        continue
+                    await send_ws(target_ws, {"t": "owner_poke", "by": state.get("display_name") or "Owner", "payload": payload})
+                    await result(ws, seq, data={"sent": True})
+                elif kind == "owner_grant":
+                    seq = int(message.get("seq") or 0)
+                    if account_role(account_id) != ROLE_OWNER:
+                        await result(ws, seq, error="Only the owner can change roles")
+                        continue
+                    room = str(message.get("room") or "")[:128]
+                    try:
+                        target_id = int(message.get("net") or 0)
+                        role_value = int(message.get("role"))
+                    except (TypeError, ValueError):
+                        target_id = 0
+                        role_value = -1
+                    if (not room or room != state.get("room") or int(state.get("game_id") or 0) <= 0
+                            or target_id <= 0 or role_value not in {0, 1, 2, ROLE_ADMIN, 5, 6}):
+                        await result(ws, seq, error="The target or role is invalid")
+                        continue
+                    target_state = next((candidate_state for candidate_ws, candidate_state in list(CONNECTIONS.items())
+                                         if candidate_ws is not ws and not candidate_ws.closed and candidate_state.get("hello")
+                                         and candidate_state.get("room") == room
+                                         and int(candidate_state.get("game_id") or 0) == target_id), None)
+                    if target_state is None:
+                        await result(ws, seq, error="That menu user is no longer in this room")
+                        continue
+                    target_account = target_state.get("account_id", "")
+                    with connect_db() as db:
+                        row = db.execute("SELECT id FROM accounts WHERE id=?", (target_account,)).fetchone()
+                        if not row:
+                            await result(ws, seq, error="The target account was not found")
+                            continue
+                        db.execute("UPDATE accounts SET role=? WHERE id=?", (role_value, target_account))
+                        role_info = db.execute("SELECT id,name FROM roles WHERE id=?", (role_value,)).fetchone()
+                    role_names = {0: "Player", 1: "Beta Tester", 2: "Event Host", 3: "Admin", 5: "VIP", 6: "Cool Person"}
+                    role_name = role_info["name"] if role_info else role_names[role_value]
+                    update = {"t": "role", "role": role_value}
+                    if role_info:
+                        update["role_info"] = {"id": int(role_info["id"]), "name": role_info["name"]}
+                    affected_rooms = set()
+                    for target_ws, target_connection in list(CONNECTIONS.items()):
+                        if target_connection.get("account_id") == target_account and not target_ws.closed:
+                            target_connection["role"] = role_value
+                            await send_ws(target_ws, update)
+                            if target_connection.get("room"):
+                                affected_rooms.add(target_connection["room"])
+                    for affected_room in affected_rooms:
+                        await send_room(affected_room)
+                    audit(account_id, "owner_role_changed", target_account, str(role_value))
+                    await result(ws, seq, data={"roleName": role_name})
                 elif kind == "room_teleport":
                     room = state.get("room", "")
                     game_id = int(state.get("game_id") or 0)
@@ -810,6 +905,8 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         await drop_remote_for(ws)
                     state["room"] = room if room and game_id > 0 else ""
                     state["game_id"] = max(0, min(game_id, 0xFFFFFFFF)) if state["room"] else 0
+                    if not state["room"]:
+                        state["joinable"] = False
                     if state["room"] and all(key in message for key in ("px", "py", "pz", "yaw")):
                         try:
                             px, py, pz, yaw = [float(message.get(key)) for key in ("px", "py", "pz", "yaw")]

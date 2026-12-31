@@ -107,6 +107,7 @@ namespace BloodedVR::Online {
         int nextQuestion = 0;
         std::map<int, std::string> roleIcons;
         std::set<int> roleIconsLoading;
+        Heard heard;
 
         std::string Text(const json& from, const char* key) {
             return from.is_object() && from.contains(key) && from[key].is_string() ? from[key].get<std::string>() : "";
@@ -334,6 +335,16 @@ namespace BloodedVR::Online {
             if (kind == "welcome") Welcome(message, claimed);
             else if (kind == "room") ShowRoom(message);
             else if (kind == "show") TakeShow(message);
+            else if (kind == "owner_poke") {
+                const std::string by = Text(message, "by");
+                const std::string payload = Text(message, "payload");
+                Heard listener;
+                {
+                    std::scoped_lock guard(lock);
+                    listener = heard;
+                }
+                if (listener && payload.size() <= 256) Runtime::Post([listener, by, payload] { listener(by, payload); });
+            }
             else if (kind == "remote_request") {
                 RemoteRequest request;
                 request.id = static_cast<std::uint32_t>(Number(message, "from"));
@@ -961,6 +972,36 @@ namespace BloodedVR::Online {
     bool RemoteController() { std::scoped_lock guard(lock); return remoteController; }
     bool RemotePending() { std::scoped_lock guard(lock); return remotePending; }
     std::string RemotePeer() { std::scoped_lock guard(lock); return remotePeer; }
+
+    void SetJoinable(bool on, const std::string& room) {
+        std::scoped_lock guard(lock);
+        if (connected) outbox.push_back(json({{"t", "set_joinable"}, {"enabled", on}, {"room", room}}).dump());
+    }
+
+    void JoinRandom(Found done) {
+        Ask({{"t", "join_random"}}, [done = std::move(done)](const json& answer) {
+            const json data = Part(answer, "data");
+            if (Worked(answer)) done(true, Text(data, "name"), Text(data, "code"));
+            else done(false, Problem(answer), "");
+        });
+    }
+
+    void OwnerPoke(std::uint32_t net, const std::string& room, const std::string& payload, Told done) {
+        Ask({{"t", "owner_poke"}, {"net", net}, {"room", room}, {"payload", payload}},
+            [done = std::move(done)](const json& answer) { done(Worked(answer), Worked(answer) ? "" : Problem(answer)); });
+    }
+
+    void OwnerGrant(std::uint32_t net, const std::string& room, int role, Told done) {
+        Ask({{"t", "owner_grant"}, {"net", net}, {"room", room}, {"role", role}},
+            [done = std::move(done)](const json& answer) {
+                done(Worked(answer), Worked(answer) ? Text(Part(answer, "data"), "roleName") : Problem(answer));
+            });
+    }
+
+    void SetHeard(Heard listener) {
+        std::scoped_lock guard(lock);
+        heard = std::move(listener);
+    }
 
     void SaveBuild(const std::string& name, const std::string& data, Saved done) {
         Ask({{"t", "build_save"}, {"name", name}, {"data", data}}, [done = std::move(done)](const json& answer) {

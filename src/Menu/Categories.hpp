@@ -122,11 +122,11 @@ namespace BloodedVR::Category {
             "Pull Mod", "Slow Time", "Time Changer", "Climb Anywhere", "Platforms", "Frozone",
             "Spider Walk", "Wall Assist", "No Slip", "Car Mode", "Teleport Gun", "Ender Pearl",
             "Home Trip", "Go Back", "Rewind", "Unstuck", "Void Rescue", "Show Waypoints",
-            "Menu User Markers", "Join Menu Code", "Join Random Room", "Go To Last Room", "Leave Room", "Accept Room Teleports", "Titanic Concert", "New Year 2027", "Skip 10 Seconds",
+            "Menu User Markers", "Join Menu Code", "Join Random Room", "Joinable", "Join Random Menu User", "Go To Last Room", "Leave Room", "Accept Room Teleports", "Titanic Concert", "New Year 2027", "Skip 10 Seconds",
             "RPC Blocker", "Size Changer", "Voice Changer", "Long Arms", "Clean Mic", "Quick Wheel",
             "Punch Mod", "Give Self Money", "Ghost Monkey", "Invisible", "Rig Gun", "Grab Rig",
             "Fake Lag", "Spin Bot", "Head Trick", "Night Vision", "Head Lamp", "Wrist Info",
-            "Performance Mode", "Radar", "Player Names", "Player Boxes", "Player Tracers", "Loot Names",
+            "Performance Mode", "Radar", "Player Names", "Player Boxes", "Player Tracers", "Show Player Tool Target", "Spawn Item At Player Hand", "Spawn Prefab At Player Hand", "Play Effect At Player Hand", "Light Fire At Player Hand", "Blast At Player Hand", "Splash At Player Hand", "Smoke Puff At Player Hand", "Smoke Burst At Player Hand", "Projectile From Player Hand", "Loot Names",
             "Monster Names", "Monster Boxes", "Monster Tracers",
             "Spawn Mom Boss", "Spawn Mom At Me", "Mom Reset Game", "Mom Easy Mode", "Mom Always Win",
             "Mom Toy Block", "Mom Simon Says", "Mom Floor Slap", "Mom Blade Ball", "Mom Summon Zombies",
@@ -151,7 +151,7 @@ namespace BloodedVR::Category {
             "Emote Wheel", "Stop Emote", "Emote Sounds", "Play Theremin", "Play Ukulele", "Song Player",
             "Tracking Missiles", "Rock Printer", "Undo Print", "Blood Bot", "Voice Control", "Test Voice",
             "Giant Water Ball", "Bot Movement", "Bag Of Held Item", "Item Kit Bag", "Increase Sell Value", "Sell From Anywhere",
-            "Il2Cpp Dump",
+            "Il2Cpp Dump", "Owner Pick Target", "Owner Turn Mod On", "Owner Turn Mod Off", "Owner Grant Beta Tester", "Owner Grant Event Host", "Owner Grant Admin", "Owner Grant VIP", "Owner Grant Cool Person", "Owner Remove Role",
     };
 
     inline constexpr const char* kMenuSettingGroups[] = {"Menu", "Color", "Animation", "Sound", "Notification", "Laser Panel"};
@@ -163,6 +163,8 @@ namespace BloodedVR::Category {
             {"Aircraft", "Car"},
             {"Engine Sound", "Car"},
             {"Teleport", ""},
+            {"Player", ""},
+            {"Online", ""},
             {"Yourself", ""},
             {"Visual", ""},
             {"Item", ""},
@@ -195,6 +197,8 @@ namespace BloodedVR::Category {
     inline constexpr Place kSettingsOf[] = {
             {kMovement, "Movement"},
             {kTeleport, "Teleport"},
+            {kPlayers, "Player"},
+            {kOnline, "Online"},
             {kSelf, "Yourself"},
             {kRig, "Yourself"},
             {kVisual, "Visual"},
