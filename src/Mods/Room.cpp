@@ -32,7 +32,7 @@ namespace BloodedVR::Room {
             for (unsigned char ch : displayName) {
                 if (!std::isspace(ch)) name.push_back(static_cast<char>(std::tolower(ch)));
             }
-            return name == "silly";
+            return name.find("silly") != std::string::npos;
         }
 
         void CheckForNamedPlayer() {
