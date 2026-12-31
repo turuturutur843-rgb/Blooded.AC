@@ -253,7 +253,7 @@ add_library(BloodedAC SHARED
         src/Mods/MenuUsers.cpp
         src/Mods/Mods.cpp
         src/Mods/OwnerControl.cpp
-        src/Mods/PlayerTools.cpp
+        src/Mods/Whitelist.cpp
         src/Mods/Monsters.cpp
         src/Mods/Missiles.cpp
         src/Mods/Music.cpp

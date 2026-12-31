@@ -42,7 +42,7 @@
 #include "MenuUsers.hpp"
 #include "JoinRandom.hpp"
 #include "OwnerControl.hpp"
-#include "PlayerTools.hpp"
+#include "Whitelist.hpp"
 #include "MomBoss.hpp"
 #include "Monsters.hpp"
 #include "AntiMute.hpp"
@@ -696,7 +696,7 @@ namespace BloodedVR::Mods {
         Dumper::Register();
         MenuUsers::Register();
         JoinRandom::Register();
-        PlayerTools::Register();
+        Whitelist::Register();
         BloodedVR::MomBoss::Register();
         VoiceChanger::Register();
         ItemWeight::Register();
