@@ -989,7 +989,7 @@ namespace BloodedVR::BotBrain {
             add(name + "s");
         }
         for (const auto& group : {kSpawnWords, kGoWords}) for (const std::string& word : group) add(word);
-        for (const Named& item : Items()) {
+        for (const struct Named& item : Items()) {
             for (const List& alias : item.names) {
                 const std::string name = Join(alias);
                 for (const char* before : {" spawn a ", " spawn "}) add(wake + before + name);
