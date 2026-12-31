@@ -39,6 +39,7 @@ namespace BloodedVR::BotBrain {
             {"new years", "item_new_year_ball"}, {"new year", "item_new_year_ball"},
             {"christmas ball", "item_metal_ball_xmas"}, {"peppermint ball", "item_metal_ball_xmas"}, {"pet", "item_pet"},
             {"xmas ball", "item_metal_ball_xmas"}, {"metal christmas ball", "item_metal_ball_xmas"},
+            {"gta six", "item_gorillathiccaura"}, {"grand theft auto six", "item_gorillathiccaura"},
             {"dice", "item_d20"}, {"card", "item_rare_card"}, {"pokemon card", "item_rare_card"}, {"egg", "item_egg"}, {"soda", "item_ac_cola"},
             {"coke", "item_cola"}, {"safe zone", "item_portable_safe_zone"}, {"guitar", "item_ukulele"}, {"nuke", "item_c4_explosive"},
             {"sticky bomb", "item_sticky_dynamite"}, {"flash", "item_flashbang"}, {"duck", "item_rubberducky"}, {"backpack", "item_backpack"},
