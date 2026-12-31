@@ -239,11 +239,11 @@ Shader "Blooded/NewYearSky" {
                     float gx = 6.0 * u * a * a - 2.0 * u * v * v * v;
                     float gy = 6.0 * v * a * a - 3.0 * u * u * v * v;
                     float dh = f / max(length(float2(gx, gy)), 0.7);
-                    float line = exp(-pow(dh / (0.06 + 0.10 * p), 2.0));
+                    float ringLine = exp(-pow(dh / (0.06 + 0.10 * p), 2.0));
                     float fill = smoothstep(0.0, -0.7, f) * 0.10;
                     float tw = 0.55 + 0.45 * sin(u * 37.0 + v * 29.0 + age * 9.0);
-                    glow = (line * (0.55 + 0.45 * tw) + fill) * fade;
-                    spark = line * pow(tw, 4.0) * fade;
+                    glow = (ringLine * (0.55 + 0.45 * tw) + fill) * fade;
+                    spark = ringLine * pow(tw, 4.0) * fade;
                     tint = lerp(float3(1.0, 0.28, 0.45), col, 0.25);
                 } else {
                     // ring tilted by a random angle
@@ -255,10 +255,10 @@ Shader "Blooded/NewYearSky" {
                     float v = (qa * sa + qs * ca) / s;
                     float tilt = 0.38 + 0.4 * frac(seed * 3.7);
                     float rr = length(float2(u, v / tilt));
-                    float line = exp(-pow((rr - 1.0) / (0.075 + 0.11 * p), 2.0));
+                    float ringLine = exp(-pow((rr - 1.0) / (0.075 + 0.11 * p), 2.0));
                     float tw = 0.5 + 0.5 * sin(atan2(v, u) * 24.0 + age * 6.0 + seed * 9.0);
-                    glow = line * (0.5 + 0.5 * tw) * fade;
-                    spark = line * pow(tw, 5.0) * fade;
+                    glow = ringLine * (0.5 + 0.5 * tw) * fade;
+                    spark = ringLine * pow(tw, 5.0) * fade;
                 }
                 float3 hot = float3(1.0, 0.96, 0.88);
                 return tint * (glow * 1.15 + core * 1.6) + hot * (spark * 0.9 + core * 0.9);
@@ -365,9 +365,9 @@ Shader "Blooded/NewYearSky" {
                 float reveal = saturate((a / 1.6 - (p.x + 0.44) / 0.88) * 7.0);
                 float life = saturate(a / 0.4) * (1.0 - smoothstep(6.0, 8.5, a));
                 float tw = 0.7 + 0.3 * sin(t * 31.0 + p.x * 140.0 + p.y * 90.0);
-                float line = exp(-pow(dist / 0.10, 2.0)) * 1.4 + exp(-pow(dist / 0.32, 2.0)) * 0.25;
+                float ringLine = exp(-pow(dist / 0.10, 2.0)) * 1.4 + exp(-pow(dist / 0.32, 2.0)) * 0.25;
                 float3 colr = lerp(float3(1.0, 0.76, 0.32), float3(1.0, 0.96, 0.85), exp(-pow(dist / 0.07, 2.0)));
-                return colr * line * tw * reveal * life;
+                return colr * ringLine * tw * reveal * life;
             }
 
             float3 Fireworks(float3 dir, float t, float M) {
