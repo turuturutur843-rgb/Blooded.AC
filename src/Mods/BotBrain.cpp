@@ -973,7 +973,7 @@ namespace BloodedVR::BotBrain {
                                    "i love you", "i hate you", "good bot", "bad bot", "good job", "you're stupid", "you're dumb", "you're cool", "awesome", "goodbye", "bye", "good morning", "good night",
                                    "tell me a fact", "sing a song", "should i", "will i", "am i", "is it", "does", "did", "give everyone a", "everybody", "someone", "nearest player", "closest player", "random player",
                                    "something to eat", "something to drink", "i'm hungry", "i'm thirsty", "i'm bored", "for", "on", "couple of", "a dozen", "pair of", "hundred", "any", "whatever", "hand me a", "in", "instead",
-                                   "giveaway", "giveaways", "giveaway bag", "giveaway bags", "a giveaway bag", "do a giveaway", "start a giveaway", "host a giveaway", "give away", "bag", "bags", "money bag", "money bags", "a money bag", "bag of money", "bags of money", "a bag of money", "bag of cash", "cash bag", "bag of gold", "bags of gold", "sack of money", "moneybags", "hundred and fifty", "two hundred and fifty"}) {
+                                   "giveaway", "giveaways", "giveaway bag", "giveaway bags", "a giveaway bag", "do a giveaway", "start a giveaway", "host a giveaway", "give away", "bag", "bags", "money bag", "money bags", "a money bag", "bag of money", "bags of money", "a bag of money", "bag of cash", "cash bag", "bag of gold", "bags of gold", "sack of money", "moneybags", "hundred and fifty", "two hundred and fifty", "accept every friend request", "accept all friend requests", "decline every friend request", "decline all friend requests", "decline all my pending requests", "cancel all my pending requests", "friend everyone in the lobby", "add everyone in the lobby", "send everyone a friend request"}) {
             add(phrase);
             add(wake + " " + phrase);
         }
@@ -1180,6 +1180,14 @@ namespace BloodedVR::BotBrain {
             said = empty ? std::move(before) : std::move(tail);
         }
         if (said.empty()) return named ? std::vector<Request>{{Wish::Listen}} : std::vector<Request>{};
+
+        if (named) {
+            const std::string command = Join(said);
+            if (command == "accept every friend request" || command == "accept all friend requests") return {{Wish::AcceptFriendRequests}};
+            if (command == "decline every friend request" || command == "decline all friend requests") return {{Wish::DeclineFriendRequests}};
+            if (command == "decline all my pending requests" || command == "cancel all my pending requests") return {{Wish::CancelFriendRequests}};
+            if (command == "friend everyone in the lobby" || command == "add everyone in the lobby" || command == "send everyone a friend request") return {{Wish::FriendLobby}};
+        }
 
         if (std::vector<Request> switches = Switches(said, level); !switches.empty()) return switches;
 
