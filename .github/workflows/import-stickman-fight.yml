@@ -38,4 +38,5 @@ jobs:
             exit 0
           fi
           git commit -m "Store Stickman Fight assets on the Blooded server"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
