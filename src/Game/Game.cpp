@@ -379,12 +379,6 @@ namespace BloodedVR::Game {
         return text ? text->str() : "Unknown";
     }
 
-    std::string NetPlayer::UserID() {
-        static BNM::Field<BNM::Structures::Mono::String*> field = Type().GetField("_userID");
-        auto* text = field.IsValid() ? field[this].Get() : nullptr;
-        return text ? text->str() : std::string();
-    }
-
     ::Transform* NetPlayer::Part(const char* field) { return NetField<::Transform*>(field)[this].Get(); }
 
     float DeltaTime() { return std::clamp(::Time::GetDeltaTime(), 0.0f, 0.1f); }
