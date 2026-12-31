@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cctype>
 #include <cstdint>
@@ -104,6 +105,7 @@ namespace BloodedVR::ItemMods {
         }
 
         double nextSellValueUpdate = 0.0;
+        std::atomic<int> customSellValue{300000};
         constexpr int kIntegerLimitSellValue = std::numeric_limits<int>::max() - 10000;
 
         bool CanSetAdditionalSellValue() {
@@ -134,6 +136,7 @@ namespace BloodedVR::ItemMods {
 
         void EveryItem300k() { SetEveryItemSellValue(300000); }
         void EveryItemIntegerLimit() { SetEveryItemSellValue(kIntegerLimitSellValue); }
+        void EveryItemCustomValue() { SetEveryItemSellValue(customSellValue.load()); }
 
         BNM::Method<BNM::Structures::Mono::String*>& ItemIdGetter() {
             static BNM::Method<BNM::Structures::Mono::String*> method = ItemType().GetMethod("get_itemID", 0);
@@ -905,6 +908,23 @@ namespace BloodedVR::ItemMods {
 
     void EndInventionSpawn() { if (inventionSpawnDepth > 0) --inventionSpawnDepth; }
 
+    int CustomSellValue() { return customSellValue.load(); }
+
+    bool SetCustomSellValue(const std::string& text) {
+        int value = 0;
+        const char* first = text.data();
+        const char* last = first + text.size();
+        const auto result = std::from_chars(first, last, value);
+        if (text.empty() || result.ec != std::errc{} || result.ptr != last || value < 0 || value > kIntegerLimitSellValue) {
+            Runtime::Notify("Invalid custom sell value", "Enter a whole number from 0 to " + std::to_string(kIntegerLimitSellValue));
+            return false;
+        }
+        customSellValue.store(value);
+        nextSellValueUpdate = 0.0;
+        Runtime::Notify("Custom sell value saved", std::to_string(value) + ". Enable Every Item = Custom Value to apply it.");
+        return true;
+    }
+
     void Register() {
         using namespace Registry;
 
@@ -973,9 +993,11 @@ namespace BloodedVR::ItemMods {
         AddButton(Category::kItems, "Giant All Items", "Sets every loose or held room item to maximum size (127)", GiantAllItems)
                 .supported = CanEdit;
         AddToggle(Category::kItems, "Every Item = 300k", "Repeatedly sets every active item's additional sell value to 300,000", EveryItem300k,
-                  {}, {}, {"Every Item = Integer Limit"}).supported = CanSetAdditionalSellValue;
+                  {}, {}, {"Every Item = Integer Limit", "Every Item = Custom Value"}).supported = CanSetAdditionalSellValue;
         AddToggle(Category::kItems, "Every Item = Integer Limit", "Repeatedly sets every active item's additional sell value to INT_MAX minus 10,000 (2,147,473,647)",
-                  EveryItemIntegerLimit, {}, {}, {"Every Item = 300k"}).supported = CanSetAdditionalSellValue;
+                  EveryItemIntegerLimit, {}, {}, {"Every Item = 300k", "Every Item = Custom Value"}).supported = CanSetAdditionalSellValue;
+        AddToggle(Category::kItems, "Every Item = Custom Value", "Repeatedly sets every active item's additional sell value to your chosen custom amount",
+                  EveryItemCustomValue, {}, {}, {"Every Item = 300k", "Every Item = Integer Limit"}).supported = CanSetAdditionalSellValue;
         AddToggle(Category::kItems, "Item Finder", "Lines to every copy of the picked item on the map", ItemFinder, {}, StopFinder).supported = CanReadId;
     }
 }
