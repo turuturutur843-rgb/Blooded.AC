@@ -27,6 +27,7 @@
 #include "Swarm.hpp"
 #include "WaterPump.hpp"
 #include "AirStrike.hpp"
+#include "WorldExploits.hpp"
 #include "BlackHole.hpp"
 #include "Builder.hpp"
 #include "BurgerBot.hpp"
@@ -217,6 +218,7 @@ namespace {
         Builder::Tick();
         BlackHole::Tick();
         AirStrike::Tick();
+        WorldExploits::Tick();
         Missiles::Tick();
         RockPrinter::Tick();
         BurgerBot::Tick();
