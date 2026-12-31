@@ -34,6 +34,7 @@ Order of the show: countdown first, then the best of Blooded.AC, then the owner,
 | 150-160 | HAPPY NEW YEAR, midnight flash and two shockwave rings, midnight volley, confetti, "2027" written in the sky | big midnight hit and twelve bell strokes |
 | 160-190 | **BEST OF BLOODED.AC**: five slides, 6 s each (160, 166, 172, 178, 184): flying, items, themes, emotes, plugins | Auld Lang Syne (verse 1 160-176, verse 2 176-192), a soft bell on every slide |
 | 161.5-170 and 193.5-202 | "BLOODED.AC" written in the sky above the cards (wipe in 2.2 s, fade out at 8.5 s), one bell per letter | soft rising bells |
+| 190-208 | finale on the lake: reflections about 80% brighter, stronger ripples, and a fading afterglow trail (the sky 0.7 s earlier) | |
 | 190.5-203.9 | **THE OWNER OF BLOODED.AC** with **BLOODEDVR** under it | reverse crash and crash into 190.5, finale 192-204 |
 | 203.5-212.5 | **THANK YOU to the Blooded.AC community** card | final chord 202, music-box outro, fade out |
 

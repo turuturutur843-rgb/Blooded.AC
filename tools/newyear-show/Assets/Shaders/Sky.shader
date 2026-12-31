@@ -604,15 +604,23 @@ Shader "Blooded/NewYearSky" {
                 if (el > -0.02) {
                     col = Scene(dir, t, _Midnight);
                 } else {
-                    // dark lake: mirror the sky with a little ripple
-                    float3 mdir = normalize(float3(dir.x + 0.012 * sin(dir.z * 55.0 + t * 1.1),
+                    // dark lake: mirror the sky with a little ripple. In the finale the reflections get brighter,
+                    // ripple more and leave a lingering afterglow (the same sky 0.7 s ago, fading).
+                    float fin = Win(t, _Midnight + 40.0, _Midnight + 58.0, 1.0, 3.0);
+                    float rip = 0.012 * (1.0 + 1.5 * fin);
+                    float3 mdir = normalize(float3(dir.x + rip * sin(dir.z * 55.0 + t * 1.1),
                                                    -dir.y,
-                                                   dir.z + 0.012 * cos(dir.x * 63.0 + t * 0.9)));
+                                                   dir.z + rip * cos(dir.x * 63.0 + t * 0.9)));
                     float3 refl = Scene(mdir, t, _Midnight);
                     float depth = saturate(-el * 3.0);
-                    float fres = lerp(0.62, 0.20, depth);
+                    float fres = lerp(0.62, 0.20, depth) * (1.0 + 0.8 * fin);
                     float3 water = lerp(float3(0.020, 0.030, 0.070), float3(0.004, 0.008, 0.022), depth);
                     col = water + refl * fres;
+                    if (fin > 0.01) {
+                        float3 ghost = Scene(mdir, t - 0.7, _Midnight);
+                        col += ghost * fres * 0.45 * fin;
+                        col += float3(1.0, 0.6, 0.3) * exp(-depth * 6.0) * fin * 0.04;
+                    }
                 }
                 col *= _Exposure;
                 // Midnight: a quick warm flash and two shockwave rings expanding from the front of the sky
