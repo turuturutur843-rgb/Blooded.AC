@@ -39,13 +39,17 @@ OUT.mkdir(parents=True, exist_ok=True)
 WAV = Path(__file__).resolve().parent / "sound.wav"
 
 # Must match NewYearBuild.SlideStart / SlideLength / SlideCount
-SLIDE_START, SLIDE_LEN, SLIDE_COUNT = 8.0, 15.0, 8
+SLIDE_START, SLIDE_LEN, SLIDE_COUNT = MIDNIGHT + 10.0, 6.0, 5   # best of Blooded.AC, after midnight
+OWNER_START = SLIDE_START + SLIDE_COUNT * SLIDE_LEN + 0.5      # THE OWNER OF BLOODED.AC card
 SLIDE_STARTS = [SLIDE_START + i * SLIDE_LEN for i in range(SLIDE_COUNT)]
 
 # Volleys, copied from Sky.shader: (name, start, spacing, count, level).
 # The burst happens at start + k*spacing; the rocket launches 0.75 s earlier.
 VOLLEYS = [
-    ("quiet", 7.0, 4.5, 29, 0.55),
+    ("quiet", 7.0, 4.5, 14, 0.55),
+    ("warm", 66.0, 2.5, 18, 0.65),
+    ("rise", 110.0, 1.2, 16, 0.75),
+    ("ready", 130.0, 0.6, 14, 0.80),
     ("count", M - 10.0, 0.9, 11, 0.8),
     ("midnight", M, 0.28, 26, 1.0),
     ("party", M + 8.0, 0.9, 42, 0.8),
@@ -787,11 +791,13 @@ def build_music():
         add("lead", 212.0 + i * 0.3, bell(hz(m), 2.0, 3.0), 0.04, (-0.6 + 0.4 * i), hall=0.9)
 
     # --- slide cues: reverse crash into each start, bell and soft crash on it
+    # The slides now play over Auld Lang Syne, so they only get a soft bell; the owner card gets a bigger cue
     for i, t0 in enumerate(SLIDE_STARTS):
-        add("fx", t0 - 1.3, reverse_crash(1.3), 0.16 + 0.015 * i, 0.0, hall=0.2)
-        add("fx", t0, crash(2.0), 0.12 + 0.01 * i, 0.0, hall=0.2)
-        add("lead", t0, bell(hz(88), 1.8, 2.8), 0.09, 0.0, hall=0.6)
-        add("lead", t0 + 0.12, bell(hz(95), 1.4, 3.2), 0.05, 0.2, hall=0.6)
+        add("lead", t0, bell(hz(88), 1.8, 2.8), 0.05, 0.0, hall=0.6)
+    add("fx", OWNER_START - 1.0, reverse_crash(1.0), 0.12, 0.0, hall=0.2)
+    add("fx", OWNER_START, crash(2.0), 0.12, 0.0, hall=0.2)
+    add("lead", OWNER_START, bell(hz(88), 1.8, 2.8), 0.09, 0.0, hall=0.6)
+    add("lead", OWNER_START + 0.12, bell(hz(95), 1.4, 3.2), 0.05, 0.2, hall=0.6)
     add("fx", 128.0 - 1.0, reverse_crash(1.0), 0.18, 0.0)   # GET READY card
     add("fx", 128.0, crash(2.4), 0.20, 0.0, hall=0.3)
     add("lead", 128.0, bell(hz(84), 2.0, 2.4), 0.10, 0.0, hall=0.6)
@@ -814,6 +820,7 @@ def build_music():
             add("fx", tb, boom(var, size), 0.30 * level, pan, hall=0.35 if size > 0 else 0.2)
 
     # --- fountains ignite at M-10 (half strength), M and M+42 (Fountains() in Sky.shader)
+    add("fx", 110.0, fountain(29.5, 0.3), 0.08, 0.0, hall=0.1)   # build-up fountains (110 to M-10.5)
     add("fx", M - 10.0, fountain(9.7, 0.5), 0.12, 0.0, hall=0.1)
     add("fx", M, fountain(24.0, 0.9), 0.14, 0.0, hall=0.1)
     add("fx", M + 42.0, fountain(15.0, 0.9), 0.13, 0.0, hall=0.1)

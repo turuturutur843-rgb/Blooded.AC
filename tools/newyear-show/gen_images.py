@@ -191,7 +191,7 @@ def slide(name, number, title, lines, images, text_w=760, title_size=122, line_s
     d = ImageDraw.Draw(img)
     x = text_x
     y = 118
-    d.text((x, y), f"BEST OF 2026  \u2022  {number:02d}", font=font("bahnschrift.ttf", 38), fill=GOLD_DEEP, anchor="la")
+    d.text((x, y), f"BEST OF BLOODED.AC  \u2022  {number:02d}", font=font("bahnschrift.ttf", 38), fill=GOLD_DEEP, anchor="la")
     y += 74
     tfont = font("georgiab.ttf", title_size)
     for t in wrap(d, title, tfont, text_w, 2):
@@ -283,6 +283,19 @@ def slides():
                    ("JOYSTICK FLY  \u2022  VELO FLY", (255, 190, 90, 255))], 1000, 46), right, mid)], title_size=104)
 
 
+def owner_card():
+    """THE OWNER OF BLOODED.AC, with BLOODEDVR big underneath."""
+    size = (1900, 1000)
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    plate(img, [28, 28, size[0] - 28, size[1] - 28], radius=64)
+    cx = size[0] // 2
+    glow_text(img, cx, 285, "THE OWNER OF BLOODED.AC", font("bahnschrift.ttf", 78), CREAM, tracking=6, glow=(255, 190, 90, 90), blur=10)
+    d = ImageDraw.Draw(img)
+    divider(d, cx, 430, 640)
+    glow_text(img, cx, 490, "BLOODEDVR", font("georgiab.ttf", 205), GOLD, tracking=4)
+    img.save(OUT / "card_owner.png")
+
+
 def main():
     clock_assets()
     # Intro (0-3 s)
@@ -294,7 +307,7 @@ def main():
         digit(f"digit{n}", str(n))
 
     # Main title (13-21 s)
-    card("card_title", (1900, 1000), "BLOODED.AC PRESENTS", "BLOODED.AC", ["THE BEST OF 2026"],
+    card("card_title", (1900, 1000), "BLOODED.AC PRESENTS", "BLOODED.AC", ["THE BEST OF BLOODED.AC"],
          big_size=210, sub_size=76)
 
     slides()
@@ -307,8 +320,11 @@ def main():
     card("card_happy", (1900, 1000), None, "HAPPY NEW YEAR!", ["2027  \u2022  BLOODED.AC"],
          big_size=170, sub_size=66)
 
-    # Outro (109-125 s)
-    card("card_thanks", (1900, 1000), None, "THANK YOU", ["FOR AN INCREDIBLE 2026!", "SEE YOU IN 2027  \u2022  BLOODED.AC"],
+    # The owner (shown after the best-of slides)
+    owner_card()
+
+    # Outro: thanks to the community
+    card("card_thanks", (1900, 1000), None, "THANK YOU", ["TO THE BLOODED.AC COMMUNITY", "FOR AN INCREDIBLE 2026!", "SEE YOU IN 2027"],
          big_size=210, sub_size=58)
     print("images done")
 

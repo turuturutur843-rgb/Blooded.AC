@@ -99,6 +99,8 @@ public static class NewYearBuild
             buzzes.Add(new Buzz { time = Midnight - 10.0f + k, strength = 0.15f + 0.03f * k, seconds = 0.08f });
         foreach (float t in HighlightStarts())
             buzzes.Add(new Buzz { time = t, strength = 0.30f, seconds = 0.10f });
+        buzzes.Add(new Buzz { time = OwnerStart, strength = 0.45f, seconds = 0.18f });   // the owner card
+        buzzes.Add(new Buzz { time = ThanksStart, strength = 0.35f, seconds = 0.15f });  // thanks to the community
         buzzes.Add(new Buzz { time = Midnight, strength = 1.0f, seconds = 0.45f });
         // Midnight chime: strokes 2..12 of the bell on every beat (gen_music.py), fading out
         for (int k = 1; k < 12; k++)
@@ -163,27 +165,35 @@ public static class NewYearBuild
         ExitIfBatch(0);
     }
 
-    // Highlight cards of the pre-show, then the party. Edit this list to change the show.
+    // Cards of the show: intro, countdown, midnight, best of Blooded.AC, owner, thanks. Edit this list to change the show.
     static List<CardDef> CardList()
     {
         var list = new List<CardDef>();
-        list.Add(Card("intro", "card_intro", 7.4f, 3.17f, new Vector3(0f, 5.2f, 8.5f), 0.15f, 8.0f, 0.5f, 0.4f));
-        // Eight "Best of 2026" slides, 15 s each, second 8 to 128
-        string[] names = { "fly", "items", "themes", "emotes", "plugins", "search", "bot", "more" };
+        // Intro with the live clock while the sky warms up, then GET READY, then the countdown digits (added in Run)
+        list.Add(Card("intro", "card_intro", 7.4f, 3.17f, new Vector3(0f, 5.2f, 8.5f), 0.15f, 12.0f, 0.5f, 0.4f));
+        list.Add(Card("year2027", "card_2027", 9.8f, 5.62f, new Vector3(0f, 6.6f, 12.0f), GetReadyStart, Midnight - 10.5f, 0.7f, 0.6f));
+        // Midnight
+        list.Add(Card("happy", "card_happy", 12.6f, 6.63f, new Vector3(0f, 6.9f, 13.0f), Midnight, SlideStart - 0.2f, 0.35f, 0.8f, 0.18f));
+        // After the countdown: the best of Blooded.AC, 6 s per slide, 160 to 190
+        string[] names = { "fly", "items", "themes", "emotes", "plugins" };
         for (int i = 0; i < SlideCount; i++)
         {
             float t0 = SlideStart + i * SlideLength;
             list.Add(Card("slide" + (i + 1), "card_s" + (i + 1) + "_" + names[i], 8.9f, 5.0f, new Vector3(0f, 6.65f, 11.5f), t0, t0 + SlideLength, 0.6f, 0.5f));
         }
-        list.Add(Card("year2027", "card_2027", 9.8f, 5.62f, new Vector3(0f, 6.6f, 12.0f), SlideStart + SlideCount * SlideLength, Midnight - 10.5f, 0.7f, 0.6f));
-        list.Add(Card("happy", "card_happy", 12.6f, 6.63f, new Vector3(0f, 6.9f, 13.0f), Midnight, Midnight + 28.0f, 0.35f, 0.8f, 0.18f));
-        list.Add(Card("thanks", "card_thanks", 12.0f, 6.32f, new Vector3(0f, 6.9f, 12.5f), Midnight + 40.0f, Midnight + 62.0f, 0.8f, 0.9f));
+        // THE OWNER OF BLOODED.AC with BLOODEDVR under it, then the thanks to the community
+        list.Add(Card("owner", "card_owner", 11.4f, 6.0f, new Vector3(0f, 6.8f, 12.5f), OwnerStart, ThanksStart + 0.4f, 0.8f, 0.8f, 0.12f));
+        list.Add(Card("thanks", "card_thanks", 12.0f, 6.32f, new Vector3(0f, 6.9f, 12.5f), ThanksStart, Midnight + 62.5f, 0.8f, 0.9f));
         return list;
     }
 
-    const int SlideCount = 8;
-    const float SlideStart = 8.0f;
-    const float SlideLength = 15.0f;
+    // Best of Blooded.AC slides: 5 slides of 6 s straight after the midnight card (keep in sync with gen_music.py)
+    const int SlideCount = 5;
+    const float SlideLength = 6.0f;
+    const float SlideStart = Midnight + 10.0f;
+    const float GetReadyStart = 128.0f;
+    const float OwnerStart = SlideStart + SlideCount * SlideLength + 0.5f;   // 190.5
+    const float ThanksStart = OwnerStart + 13.0f;                              // 203.5
 
     static float[] HighlightStarts()
     {
