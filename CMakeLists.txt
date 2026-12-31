@@ -172,6 +172,7 @@ add_library(BloodedAC SHARED
         src/Mods/ItemProtect.cpp
         src/Mods/MobAccess.cpp
         src/Mods/BagInBag.cpp
+        src/Mods/StashDupe.cpp
         src/Mods/Blast.cpp
         src/Mods/CarAircraft.cpp
         src/Mods/CarCabin.cpp
