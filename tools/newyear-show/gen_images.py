@@ -130,6 +130,159 @@ def clock_assets():
     label.save(OUT / "card_clocklabel.png")
 
 
+import os
+# docs/ holds the real menu screenshots: <repo>/docs when this runs from tools/newyear-show, or set BLOODED_DOCS
+DOCS = Path(os.environ.get("BLOODED_DOCS") or (ROOT.parent.parent / "docs"))
+SLIDE = (2048, 1152)
+
+# crop boxes (pixels) inside the real menu screenshots in docs/
+MENU_BOXES = {
+    "fly": (168, 98, 968, 610),
+    "items": (1032, 98, 1832, 610),
+    "search": (168, 1322, 968, 2192),
+    "hand": (1030, 1322, 1850, 1900),
+}
+
+
+def shot(path, box=None, fit=(1000, 800), radius=34, border=GOLD_DEEP):
+    """Crop a real screenshot, scale it to fit, give it rounded corners, a border and a soft glow."""
+    im = Image.open(path).convert("RGBA")
+    if box:
+        im = im.crop(box)
+    k = min(fit[0] / im.width, fit[1] / im.height)
+    im = im.resize((max(1, int(im.width * k)), max(1, int(im.height * k))), Image.LANCZOS)
+    pad = 40
+    out = Image.new("RGBA", (im.width + pad * 2, im.height + pad * 2), (0, 0, 0, 0))
+    glow = Image.new("RGBA", out.size, (0, 0, 0, 0))
+    ImageDraw.Draw(glow).rounded_rectangle([pad - 6, pad - 6, pad + im.width + 6, pad + im.height + 6],
+                                           radius=radius + 6, fill=(255, 170, 70, 120))
+    out.alpha_composite(glow.filter(ImageFilter.GaussianBlur(20)))
+    mask = Image.new("L", im.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, im.width - 1, im.height - 1], radius=radius, fill=255)
+    bg = Image.new("RGBA", im.size, (12, 14, 30, 255))
+    bg.alpha_composite(im)
+    out.paste(bg, (pad, pad), mask)
+    ImageDraw.Draw(out).rounded_rectangle([pad, pad, pad + im.width - 1, pad + im.height - 1],
+                                          radius=radius, outline=border, width=4)
+    return out
+
+
+def wrap(draw, text, fnt, width, tracking):
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        trial = (cur + " " + w).strip()
+        tw = sum(draw.textlength(c, font=fnt) for c in trial) + tracking * (len(trial) - 1)
+        if tw <= width or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def slide(name, number, title, lines, images, text_w=760, title_size=122, line_size=50, text_x=96):
+    """A 2048x1152 'best of 2026' slide: title and lines on the left, real menu pictures on the right.
+    images = list of (PIL image, centre_x, centre_y)."""
+    w, h = SLIDE
+    img = Image.new("RGBA", SLIDE, (0, 0, 0, 0))
+    plate(img, [28, 28, w - 28, h - 28], radius=56)
+    d = ImageDraw.Draw(img)
+    x = text_x
+    y = 118
+    d.text((x, y), f"BEST OF 2026  \u2022  {number:02d}", font=font("bahnschrift.ttf", 38), fill=GOLD_DEEP, anchor="la")
+    y += 74
+    tfont = font("georgiab.ttf", title_size)
+    for t in wrap(d, title, tfont, text_w, 2):
+        layer = Image.new("RGBA", SLIDE, (0, 0, 0, 0))
+        ImageDraw.Draw(layer).text((x, y), t, font=tfont, fill=(255, 190, 90, 140), anchor="la")
+        img.alpha_composite(layer.filter(ImageFilter.GaussianBlur(14)))
+        d = ImageDraw.Draw(img)
+        d.text((x, y), t, font=tfont, fill=GOLD, anchor="la")
+        y += int(title_size * 1.12)
+    y += 22
+    d.polygon([(x, y), (x + 14, y + 14), (x, y + 28), (x - 14, y + 14)], fill=GOLD)
+    d.line([x + 30, y + 14, x + 330, y + 14], fill=GOLD_DEEP, width=4)
+    y += 74
+    lfont = font("bahnschrift.ttf", line_size)
+    for line in lines:
+        parts = wrap(d, line, lfont, text_w - 40, 1)
+        d.ellipse([x, y + 17, x + 14, y + 31], fill=GOLD_DEEP)
+        for p in parts:
+            d.text((x + 38, y), p, font=lfont, fill=CREAM, anchor="la")
+            y += int(line_size * 1.3)
+        y += 20
+    for pic, cx, cy in images:
+        img.alpha_composite(pic, (int(cx - pic.width / 2), int(cy - pic.height / 2)))
+    img.save(OUT / f"{name}.png")
+
+
+def blood_drop(size, scale=1.0):
+    """Simple original droplet icon, drawn with polygons (used where no screenshot exists)."""
+    s = int(size * scale)
+    im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    r = s * 0.30
+    cx, cy = s / 2, s * 0.62
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 40, 70, 255))
+    d.polygon([(cx, s * 0.06), (cx - r * 0.93, cy - r * 0.35), (cx + r * 0.93, cy - r * 0.35)], fill=(255, 40, 70, 255))
+    d.ellipse([cx - r * 0.55, cy - r * 0.2, cx - r * 0.2, cy + r * 0.35], fill=(255, 150, 160, 200))
+    return im
+
+
+def chips(items, width=900, size=52):
+    """Stack of rounded 'command' chips (original art, not a screenshot)."""
+    fnt = font("bahnschrift.ttf", size)
+    gap = 36
+    hh = size + 64
+    im = Image.new("RGBA", (width + 80, len(items) * (hh + gap) + 40), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    y = 40
+    for label, accent in items:
+        d.rounded_rectangle([40, y, 40 + width, y + hh], radius=34, fill=(40, 10, 24, 235), outline=accent, width=5)
+        d.ellipse([40 + 34, y + hh // 2 - 14, 40 + 62, y + hh // 2 + 14], fill=accent)
+        d.text((40 + 100, y + hh // 2), label, font=fnt, fill=CREAM, anchor="lm")
+        y += hh + gap
+    return im
+
+
+def slides():
+    menu = DOCS / "menu.png"
+    right = 1470          # centre x of the picture area
+    mid = SLIDE[1] // 2 + 6
+    # 1 flying
+    slide("card_s1_fly", 1, "FLYING", ["Joystick Fly and Velo Fly", "Head Fly, Iron Man, Up and Down", "Fly Towards Gun"],
+          [(shot(menu, MENU_BOXES["fly"], (1160, 860)), right, mid)])
+    # 2 items
+    slide("card_s2_items", 2, "ITEMS", ["Spawn, edit and loot items", "Item Kit, Bags, Builder, Prefabs", "Goop Builds and Inventions"],
+          [(shot(menu, MENU_BOXES["items"], (1160, 860)), right, mid)])
+    # 3 themes (big grid, names readable)
+    slide("card_s3_themes", 3, "20 THEMES", ["From Blooded Red to Mint", "Dark, neon and light looks", "Pick yours in Settings"],
+          [(shot(DOCS / "themes.png", None, (1260, 1020)), 1380, mid)], text_w=560, title_size=104, line_size=44)
+    # 4 emote wheel
+    slide("card_s4_emotes", 4, "EMOTE WHEEL", ["A wheel of emotes under your thumb", "Dance Moves, Electro Swing, Fresh", "and a lot more"],
+          [(shot(DOCS / "emote-wheel.png", None, (860, 900), radius=60), right, mid)])
+    # 5 plugins
+    pl = DOCS / "plugins.png"
+    slide("card_s5_plugins", 5, "PLUGINS", ["Add-ons made by other people", "Hand Lasers, Item Fountain and more", "Only turn on plugins you trust"],
+          [(shot(pl, (45, 100, 835, 605), (740, 470)), 1530, 330),
+           (shot(pl, (910, 100, 1700, 605), (740, 470)), 1530, 830)], text_w=700, line_size=46)
+    # 6 search and hand
+    slide("card_s6_search", 6, "SEARCH AND HAND", ["Type to find any mod or setting", "Hold the menu on your hand", "or float it in front of you"],
+          [(shot(menu, MENU_BOXES["search"], (600, 760)), 1060, mid),
+           (shot(menu, MENU_BOXES["hand"], (500, 430)), 1700, mid)], text_w=600, title_size=92, line_size=42)
+    # 7 blood bot (no screenshot exists, so original art)
+    slide("card_s7_bot", 7, "BLOOD BOT", ["Spawn items just by asking", "Voice commands and text to speech", "Room-wide item actions"],
+          [(chips([("SPAWN ITEMS", (255, 60, 90, 255)), ("VOICE COMMANDS", (255, 190, 90, 255)),
+                   ("TEXT TO SPEECH", (255, 60, 90, 255)), ("ROOM-WIDE ITEM ACTIONS", (255, 190, 90, 255))], 960, 50), right, mid),
+           (blood_drop(200), 1020, 168)])
+    # 8 car mode and more
+    slide("card_s8_more", 8, "CAR MODE AND MORE", ["Get in and drive anywhere", "A remote menu that asks for consent", "Plus Joystick Fly and Velo Fly"],
+          [(chips([("CAR MODE", (255, 190, 90, 255)), ("CONSENT-BASED REMOTE MENU", (255, 60, 90, 255)),
+                   ("JOYSTICK FLY  \u2022  VELO FLY", (255, 190, 90, 255))], 1000, 46), right, mid)], title_size=104)
+
+
 def main():
     clock_assets()
     # Intro (0-3 s)
@@ -144,17 +297,7 @@ def main():
     card("card_title", (1900, 1000), "BLOODED.AC PRESENTS", "BLOODED.AC", ["THE BEST OF 2026"],
          big_size=210, sub_size=76)
 
-    # Highlights
-    card("card_bloodbot", (1700, 860), "2026 HIGHLIGHT  \u2022  01", "BLOOD BOT",
-         ["SPAWN ITEMS  \u2022  VOICE COMMANDS", "AND MORE"], big_size=190, sub_size=52)
-    card("card_inventions", (1700, 860), "2026 HIGHLIGHT  \u2022  02", "INVENTIONS",
-         ["THEMES  \u2022  EMOTE WHEEL  \u2022  PLUGINS"], big_size=190, sub_size=52)
-    card("card_carmode", (1700, 860), "2026 HIGHLIGHT  \u2022  03", "CAR MODE",
-         ["GET IN AND DRIVE ANYWHERE"], big_size=190, sub_size=52)
-    card("card_community", (1700, 860), "2026 HIGHLIGHT  \u2022  04", "COMMUNITY",
-         ["BUILT TOGETHER WITH YOU"], big_size=190, sub_size=52)
-    card("card_menu", (1700, 860), "2026 HIGHLIGHT  \u2022  05", "MENU",
-         ["EVERYTHING IN ONE PLACE"], big_size=190, sub_size=52)
+    slides()
 
     # Finale build (81-93 s)
     card("card_2027", (1500, 860), "GET READY", "2027", ["THE FINAL MOMENTS OF 2026"],

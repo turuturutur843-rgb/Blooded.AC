@@ -167,6 +167,7 @@ Shader "Blooded/NewYearSky" {
             }
 
             // ------------------------------------------------------------ fireworks
+            // kind: 0 peony, 1 willow (gold, long droop), 2 double ring, 3 crackle, 4 palm, 5 heart, 6 tilted ring
             float3 burst(float3 dir, float3 center, float age, float3 col, float seed, float size, float kind) {
                 float3 o = float3(0.0, 0.0, 0.0);
                 if (age < 0.0) {
@@ -187,28 +188,83 @@ Shader "Blooded/NewYearSky" {
                 float d0 = dot(dir, center);
                 float reachMax = min(reach + 0.42, 3.0);
                 if (d0 < cos(reachMax)) return o;
-                float droop = (kind < 0.5 ? 0.05 : (kind < 1.5 ? 0.34 : 0.10)) * p * p;
+                float droop = (kind < 0.5 ? 0.05 : (kind < 1.5 ? 0.34 : (kind < 2.5 ? 0.10 : (kind < 3.5 ? 0.08 : (kind < 4.5 ? 0.22 : 0.04))))) * p * p;
                 float3 q = normalize(dir + float3(0.0, droop, 0.0));
                 float theta = acos(clamp(dot(q, center), -1.0, 1.0));
                 float width = 0.020 + 0.075 * p;
-                float ring = exp(-pow((theta - reach) / width, 2.0));
-                float inner = exp(-pow((theta - reach * 0.56) / (width * 0.8), 2.0)) * (kind > 1.5 ? 1.0 : 0.0);
                 float fade = pow(saturate(1.0 - p), 1.6);
                 float core = exp(-theta * theta / 0.004) * exp(-age * 7.0);
                 float3 axis = normalize(cross(center, float3(0.0, 1.0, 0.13)));
                 float3 side = cross(center, axis);
-                float phi = atan2(dot(q, side), dot(q, axis));
-                float rays = 0.45 + 0.55 * sin(phi * (33.0 + kind * 13.0) + seed * 21.0 + age * 1.5);
+                float qa = dot(q, axis);
+                float qs = dot(q, side);
+                float phi = atan2(qs, qa);
                 float fine = 0.5 + 0.5 * sin(phi * 91.0 - seed * 13.0);
-                float shape = ring + inner * 0.8;
-                float glow = shape * (0.35 + 0.65 * fine) * max(rays, 0.0) * fade;
-                float spark = pow(fine, 6.0) * shape * fade;
+                float glow = 0.0;
+                float spark = 0.0;
+                float3 tint = col;
+                if (kind < 2.5) {
+                    // peony, willow, double ring
+                    float ring = exp(-pow((theta - reach) / width, 2.0));
+                    float inner = exp(-pow((theta - reach * 0.56) / (width * 0.8), 2.0)) * (kind > 1.5 ? 1.0 : 0.0);
+                    float rays = 0.45 + 0.55 * sin(phi * (33.0 + kind * 13.0) + seed * 21.0 + age * 1.5);
+                    float shape = ring + inner * 0.8;
+                    glow = shape * (0.35 + 0.65 * fine) * max(rays, 0.0) * fade;
+                    spark = pow(fine, 6.0) * shape * fade;
+                    if (kind > 0.5 && kind < 1.5) tint = lerp(col, float3(1.0, 0.78, 0.36), 0.6);
+                } else if (kind < 3.5) {
+                    // crackle: a thin shell that breaks into flickering white-gold sparks
+                    float ring = exp(-pow((theta - reach) / (width * 0.8), 2.0));
+                    float wide = exp(-pow((theta - reach * 0.94) / (width * 2.4), 2.0));
+                    float cell = hash21(floor(float2(phi * 46.0, theta * 120.0)) + floor(age * 13.0) * 7.31 + seed);
+                    float crack = step(0.87, cell) * saturate((p - 0.18) * 3.5);
+                    glow = ring * (0.25 + 0.5 * fine) * fade * (1.0 - saturate((p - 0.25) * 2.5));
+                    spark = wide * crack * fade * 2.4;
+                    tint = lerp(col, float3(1.0, 0.86, 0.55), 0.5);
+                } else if (kind < 4.5) {
+                    // palm: eight heavy arms with bright tips
+                    float arms = pow(abs(cos(phi * 4.0 + seed * 6.28)), 9.0);
+                    float tip = exp(-pow((theta - reach) / (width * 1.3), 2.0));
+                    float shaft = smoothstep(reach * 0.15, reach, theta) * (1.0 - smoothstep(reach, reach + width, theta));
+                    glow = arms * (tip * 1.5 + shaft * 0.55) * fade;
+                    spark = arms * tip * fade;
+                    tint = lerp(col, float3(1.0, 0.8, 0.4), 0.5);
+                } else if (kind < 5.5) {
+                    // heart, drawn in the plane facing the viewer
+                    float s = max(reach * 0.58, 0.01);
+                    float u = qa / s;
+                    float v = qs / s + 0.12;
+                    float a = u * u + v * v - 1.0;
+                    float f = a * a * a - u * u * v * v * v;
+                    float gx = 6.0 * u * a * a - 2.0 * u * v * v * v;
+                    float gy = 6.0 * v * a * a - 3.0 * u * u * v * v;
+                    float dh = f / max(length(float2(gx, gy)), 0.7);
+                    float line = exp(-pow(dh / (0.06 + 0.10 * p), 2.0));
+                    float fill = smoothstep(0.0, -0.7, f) * 0.10;
+                    float tw = 0.55 + 0.45 * sin(u * 37.0 + v * 29.0 + age * 9.0);
+                    glow = (line * (0.55 + 0.45 * tw) + fill) * fade;
+                    spark = line * pow(tw, 4.0) * fade;
+                    tint = lerp(float3(1.0, 0.28, 0.45), col, 0.25);
+                } else {
+                    // ring tilted by a random angle
+                    float s = max(reach * 0.92, 0.01);
+                    float ang = seed * 6.28;
+                    float ca = cos(ang);
+                    float sa = sin(ang);
+                    float u = (qa * ca - qs * sa) / s;
+                    float v = (qa * sa + qs * ca) / s;
+                    float tilt = 0.38 + 0.4 * frac(seed * 3.7);
+                    float rr = length(float2(u, v / tilt));
+                    float line = exp(-pow((rr - 1.0) / (0.075 + 0.11 * p), 2.0));
+                    float tw = 0.5 + 0.5 * sin(atan2(v, u) * 24.0 + age * 6.0 + seed * 9.0);
+                    glow = line * (0.5 + 0.5 * tw) * fade;
+                    spark = line * pow(tw, 5.0) * fade;
+                }
                 float3 hot = float3(1.0, 0.96, 0.88);
-                float3 tint = (kind > 0.5 && kind < 1.5) ? lerp(col, float3(1.0, 0.78, 0.36), 0.6) : col;
                 return tint * (glow * 1.15 + core * 1.6) + hot * (spark * 0.9 + core * 0.9);
             }
 
-            float3 Volley(float3 dir, float t, float s0, float dt, float count, float idBase, float sizeBase, float wide, int need) {
+            float3 Volley(float3 dir, float t, float s0, float dt, float count, float idBase, float sizeBase, float wide, int need, float kinds) {
                 float3 sum = float3(0.0, 0.0, 0.0);
                 float k0 = floor((t - s0) / dt) + 1.0;
                 for (int j = 0; j < 14; j++) {
@@ -227,27 +283,139 @@ Shader "Blooded/NewYearSky" {
                     float el = 0.28 + h2 * 0.95;
                     float3 center = normalize(float3(cos(el) * sin(az), sin(el), cos(el) * cos(az)));
                     float size = sizeBase * (0.7 + 0.6 * h3);
-                    float kind = floor(h4 * 3.0);
+                    float kind = min(floor(hash11(id * 2.71 + 6.1) * kinds), kinds - 1.0);
                     sum += burst(dir, center, age, palette(h3 + id * 0.17), id * 1.37 + 0.5, size, kind);
                 }
                 return sum;
             }
 
+            float Win(float t, float a, float b, float fin, float fout) {
+                return smoothstep(a, a + fin, t) * (1.0 - smoothstep(b - fout, b, t));
+            }
+
+            // Ground fountains: nine sparkler plumes standing behind the skyline
+            float3 Fountains(float3 dir, float t, float M) {
+                float act = 0.5 * Win(t, M - 10.0, M - 0.3, 2.5, 0.3)
+                          + Win(t, M, M + 24.0, 0.2, 4.0)
+                          + Win(t, M + 42.0, M + 57.0, 0.5, 3.0);
+                float el = dir.y;
+                if (act < 0.01 || el < -0.004 || el > 0.34) return float3(0.0, 0.0, 0.0);
+                float az = atan2(dir.x, dir.z) + 3.14159265;
+                const float SP = 0.6981317;
+                float cell = floor(az / SP);
+                float x = (az - (cell + 0.5) * SP) * sqrt(max(1.0 - el * el, 0.0));
+                float y = max(el, 0.0);
+                float spread = 0.012 + 0.50 * y;
+                float cone = exp(-x * x / (spread * spread));
+                if (cone < 0.02) return float3(0.0, 0.0, 0.0);
+                float top = 0.30 * (0.7 + 0.3 * hash11(cell * 3.1));
+                float h = saturate(1.0 - y / top);
+                float2 g = float2(x * 240.0, (y - t * 0.34) * 240.0);
+                float2 gc = floor(g);
+                float hh = hash21(gc + cell * 17.0);
+                float2 fr = frac(g) - 0.5;
+                float dot1 = step(0.80, hh) * saturate(1.0 - length(fr) * 2.2);
+                float tw = 0.6 + 0.4 * sin(t * 25.0 + hh * 80.0);
+                float3 warm = lerp(float3(1.0, 0.72, 0.30), float3(1.0, 0.95, 0.80), hash11(cell * 5.3 + gc.x));
+                float base = exp(-y * 60.0) * exp(-x * x / 0.0006);
+                return warm * (dot1 * tw * h * h * 2.4 + cone * h * h * 0.16 + base * 1.2) * act;
+            }
+
+            // Distance helpers for the seven-segment "2027" written in the sky
+            float Seg2(float2 p, float2 a, float2 b) {
+                float2 ab = b - a;
+                float h = saturate(dot(p - a, ab) / dot(ab, ab));
+                return length(p - (a + ab * h));
+            }
+
+            float Digit2(float2 p) {
+                float d = Seg2(p, float2(-1.0, 1.0), float2(1.0, 1.0));
+                d = min(d, Seg2(p, float2(1.0, 1.0), float2(1.0, 0.0)));
+                d = min(d, Seg2(p, float2(-1.0, 0.0), float2(1.0, 0.0)));
+                d = min(d, Seg2(p, float2(-1.0, 0.0), float2(-1.0, -1.0)));
+                return min(d, Seg2(p, float2(-1.0, -1.0), float2(1.0, -1.0)));
+            }
+
+            float Digit0(float2 p) {
+                float d = Seg2(p, float2(-1.0, 1.0), float2(1.0, 1.0));
+                d = min(d, Seg2(p, float2(1.0, 1.0), float2(1.0, -1.0)));
+                d = min(d, Seg2(p, float2(1.0, -1.0), float2(-1.0, -1.0)));
+                return min(d, Seg2(p, float2(-1.0, -1.0), float2(-1.0, 1.0)));
+            }
+
+            float Digit7(float2 p) {
+                float d = Seg2(p, float2(-1.0, 1.0), float2(1.0, 1.0));
+                return min(d, Seg2(p, float2(1.0, 1.0), float2(-0.35, -1.0)));
+            }
+
+            float3 Year2027(float3 dir, float t, float M) {
+                float a = t - (M + 2.2);
+                if (a < 0.0 || a > 8.5) return float3(0.0, 0.0, 0.0);
+                const float EL = 0.95;
+                float3 c = float3(0.0, sin(EL), cos(EL));
+                float3 up = float3(0.0, cos(EL), -sin(EL));
+                float d = dot(dir, c);
+                if (d < 0.5) return float3(0.0, 0.0, 0.0);
+                float2 p = float2(dir.x, dot(dir, up)) / d;
+                float id = floor((p.x + 0.44) / 0.22);
+                if (id < 0.0 || id > 3.0) return float3(0.0, 0.0, 0.0);
+                float2 lp = float2((p.x - (-0.33 + id * 0.22)) / 0.075, p.y / 0.135);
+                if (abs(lp.x) > 1.6 || abs(lp.y) > 1.6) return float3(0.0, 0.0, 0.0);
+                float dist = (id < 0.5 || (id > 1.5 && id < 2.5)) ? Digit2(lp) : (id < 1.5 ? Digit0(lp) : Digit7(lp));
+                float reveal = saturate((a / 1.6 - (p.x + 0.44) / 0.88) * 7.0);
+                float life = saturate(a / 0.4) * (1.0 - smoothstep(6.0, 8.5, a));
+                float tw = 0.7 + 0.3 * sin(t * 31.0 + p.x * 140.0 + p.y * 90.0);
+                float line = exp(-pow(dist / 0.10, 2.0)) * 1.4 + exp(-pow(dist / 0.32, 2.0)) * 0.25;
+                float3 colr = lerp(float3(1.0, 0.76, 0.32), float3(1.0, 0.96, 0.85), exp(-pow(dist / 0.07, 2.0)));
+                return colr * line * tw * reveal * life;
+            }
+
             float3 Fireworks(float3 dir, float t, float M) {
                 float3 fw = float3(0.0, 0.0, 0.0);
                 // quiet pre-midnight bursts, one every few seconds
-                fw += Volley(dir, t, 7.0, 4.5, 29.0, 100.0, 0.30, 3.6, 2);
+                fw += Volley(dir, t, 7.0, 4.5, 29.0, 100.0, 0.30, 3.6, 2, 4.0);
                 // the last ten seconds speed up
-                fw += Volley(dir, t, M - 10.0, 0.9, 11.0, 200.0, 0.38, 4.2, 5);
+                fw += Volley(dir, t, M - 10.0, 0.9, 11.0, 200.0, 0.38, 4.2, 5, 5.0);
                 // midnight volley
-                fw += Volley(dir, t, M, 0.28, 26.0, 300.0, 0.74, 5.4, 14);
+                fw += Volley(dir, t, M, 0.28, 26.0, 300.0, 0.74, 5.4, 14, 7.0);
                 // celebration
-                fw += Volley(dir, t, M + 8.0, 0.9, 42.0, 400.0, 0.48, 4.6, 5);
+                fw += Volley(dir, t, M + 8.0, 0.9, 42.0, 400.0, 0.48, 4.6, 5, 7.0);
                 // grand finale
-                fw += Volley(dir, t, M + 42.0, 0.18, 52.0, 500.0, 0.56, 6.28, 14);
+                fw += Volley(dir, t, M + 42.0, 0.18, 52.0, 500.0, 0.56, 6.28, 14, 7.0);
                 // gentle outro
-                fw += Volley(dir, t, M + 55.0, 2.4, 6.0, 600.0, 0.40, 4.0, 3);
+                fw += Volley(dir, t, M + 55.0, 2.4, 6.0, 600.0, 0.40, 4.0, 3, 3.0);
+                fw += Fountains(dir, t, M);
+                fw += Year2027(dir, t, M);
                 return fw;
+            }
+
+            // Sky lanterns rising after midnight: two columns-and-rows layers, one lookup each
+            float3 Lanterns(float3 dir, float t, float M) {
+                float act = Win(t, M + 4.0, M + 62.0, 8.0, 4.0);
+                float y = dir.y;
+                if (act < 0.01 || y < 0.0 || y > 1.0) return float3(0.0, 0.0, 0.0);
+                float az = atan2(dir.x, dir.z) + 3.14159265;
+                float3 sum = float3(0.0, 0.0, 0.0);
+                for (int L = 0; L < 2; L++) {
+                    float N = 22.0 + float(L) * 14.0;
+                    float P = 0.62 + float(L) * 0.18;
+                    float speed = 0.030 + float(L) * 0.014;
+                    float u = az / 6.2831853 * N;
+                    float col = floor(u);
+                    float h0 = hash11(col * 1.37 + float(L) * 41.0);
+                    float yy = y / P - t * speed / P + h0;
+                    float row = floor(yy);
+                    float hh = hash21(float2(col, row) + float(L) * 13.0);
+                    float cw = 6.2831853 / N;
+                    float px = ((frac(u) - 0.5) * cw) - (hh - 0.5) * cw * 0.45 + sin(t * 0.7 + hh * 30.0) * 0.004;
+                    float py = (frac(yy) - 0.5) * P - (hh - 0.5) * P * 0.40;
+                    float r2 = px * px * 1.0 + py * py * 1.9;
+                    float rad = 0.010 + 0.004 * hh;
+                    float flick = 0.8 + 0.2 * sin(t * 6.0 + hh * 50.0);
+                    float lan = (exp(-r2 / (rad * rad)) * 1.5 + exp(-r2 / (rad * rad * 14.0)) * 0.22) * step(0.5, hh) * flick;
+                    sum += float3(1.0, 0.55, 0.20) * lan;
+                }
+                return sum * act * smoothstep(0.02, 0.18, y) * (1.0 - smoothstep(0.7, 1.0, y));
             }
 
             // ------------------------------------------------------------ the scene above the horizon
@@ -303,6 +471,7 @@ Shader "Blooded/NewYearSky" {
             float3 Scene(float3 dir, float t, float M) {
                 float3 col = NightSky(dir, t);
                 col += Fireworks(dir, t, M);
+                col += Lanterns(dir, t, M);
                 return Skyline(dir, col);
             }
 

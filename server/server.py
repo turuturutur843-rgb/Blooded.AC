@@ -52,11 +52,47 @@ MAX_EVENT_ASSET_BYTES = 64 * 1024 * 1024
 EVENT_ASSET_ORIGIN = "https://astro-online.astro-online.workers.dev"
 EVENT_SHOWS = {"titanic": "Titanic Concert", "newyear": "New Year 2027"}
 EVENT_LOCAL = ROOT / "events"
+# New Year 2027: the show is scheduled so that second NEWYEAR_PRE_SECONDS of the show lands on real midnight.
+# NEWYEAR_PRE_SECONDS must match NewYearBuild.Midnight in tools/newyear-show.
+NEWYEAR_MIDNIGHT = os.environ.get("NEWYEAR_MIDNIGHT", "2027-01-01T00:00:00+01:00")
+NEWYEAR_PRE_SECONDS = 150.0
+NEWYEAR_WINDOW_SECONDS = float(os.environ.get("NEWYEAR_WINDOW_SECONDS", "1800"))
+NEWYEAR_MODE = os.environ.get("NEWYEAR_MODE", "auto").strip().lower()
+NEWYEAR_AUTOSTART = os.environ.get("NEWYEAR_AUTOSTART", "0").strip().lower() in {"1", "true", "yes", "on"}
+NEWYEAR_REHEARSAL_LEAD = 8.0
 ROLE_MENU = 0
 ROLE_ADMIN = 3
 ROLE_OWNER = 4
 
 DATA.mkdir(parents=True, exist_ok=True)
+
+
+def newyear_midnight_epoch() -> float | None:
+    try:
+        moment = datetime.fromisoformat(NEWYEAR_MIDNIGHT)
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.timestamp()
+
+
+def new_show_clock(show_name: str) -> tuple[float, str]:
+    """Return (monotonic start time, mode) for a show that is starting now.
+
+    A start in the future is allowed: clients receive a negative elapsed time and wait.
+    """
+    now = time.monotonic()
+    if show_name != "newyear":
+        return now, "normal"
+    midnight = newyear_midnight_epoch()
+    if NEWYEAR_MODE != "rehearsal" and midnight is not None:
+        to_midnight = midnight - time.time()
+        if 0.0 < to_midnight <= NEWYEAR_PRE_SECONDS + NEWYEAR_WINDOW_SECONDS:
+            # Show second NEWYEAR_PRE_SECONDS lands on real midnight (joins in progress if already late).
+            return now + (to_midnight - NEWYEAR_PRE_SECONDS), "live"
+    # Too early (or too late): run the whole show once, with a pretend midnight, so it can be tested.
+    return now + NEWYEAR_REHEARSAL_LEAD, "rehearsal"
 
 
 def utc_now() -> str:
@@ -364,6 +400,8 @@ def event_snapshot() -> dict:
         "title": EVENT_SHOWS.get(show["show"], show["show"]),
         "owner": owner_name,
         "elapsed_seconds": max(0, int(time.monotonic() - show["started"])),
+        "starts_in_seconds": max(0, int(show["started"] - time.monotonic())),
+        "mode": show.get("mode", "normal"),
         "online_count": connected_count(),
         "x": show.get("x", 0.0), "y": show.get("y", 0.0), "z": show.get("z", 0.0), "yaw": show.get("yaw", 0.0),
         "shows": shows,
@@ -378,7 +416,7 @@ async def send_show(target: web.WebSocketResponse | None = None) -> None:
             "show": show["show"],
             "id": show["id"],
             "by": show["by"],
-            "at": max(0, int((time.monotonic() - show["started"]) * 1000)),
+            "at": int((time.monotonic() - show["started"]) * 1000),
             "x": show["x"],
             "y": show["y"],
             "z": show["z"],
@@ -810,18 +848,20 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     if ACTIVE_SHOW is not None:
                         await result(ws, int(message.get("seq") or 0), error="An event is already running")
                         continue
+                    started, mode = new_show_clock(show_name)
                     ACTIVE_SHOW = {
                         "show": show_name,
                         "id": secrets.randbelow(0x7FFFFFFE) + 1,
                         "by": game_id,
                         "owner_account": account_id,
-                        "started": time.monotonic(),
+                        "started": started,
+                        "mode": mode,
                         "x": x,
                         "y": y,
                         "z": z,
                         "yaw": yaw,
                     }
-                    await result(ws, int(message.get("seq") or 0), data={"started": True})
+                    await result(ws, int(message.get("seq") or 0), data={"started": True, "mode": mode})
                     await send_show()
                 elif kind == "show_skip":
                     show = ACTIVE_SHOW
@@ -1593,13 +1633,15 @@ async def staff_start_event(request: web.Request) -> web.Response:
             return json_response(ok=False, status=400, error="The event position is invalid")
         if not all(math.isfinite(value) for value in (x, y, z, yaw)) or any(abs(value) > 100000 for value in (x, y, z)):
             return json_response(ok=False, status=400, error="The event position is invalid")
+    started, mode = new_show_clock(show_name)
     ACTIVE_SHOW = {
         "show": show_name,
         "id": secrets.randbelow(0x7FFFFFFE) + 1,
         "by": by,
         "owner_account": "",
         "owner_name": str(session.get("username") or "Staff")[:64],
-        "started": time.monotonic(),
+        "started": started,
+        "mode": mode,
         "x": x, "y": y, "z": z, "yaw": yaw,
     }
     await send_show()
@@ -1681,8 +1723,46 @@ async def security_headers(request: web.Request, handler):
     return response
 
 
+async def newyear_autostart_loop() -> None:
+    """Optional: start the New Year show on its own so it ends up on real midnight (NEWYEAR_AUTOSTART=1)."""
+    global ACTIVE_SHOW
+    fired = False
+    while True:
+        await asyncio.sleep(1.0)
+        midnight = newyear_midnight_epoch()
+        if fired or midnight is None or ACTIVE_SHOW is not None:
+            continue
+        to_midnight = midnight - time.time()
+        if to_midnight <= 0.0:
+            fired = to_midnight < -30.0
+            continue
+        if to_midnight <= NEWYEAR_PRE_SECONDS + 15.0:
+            started, mode = new_show_clock("newyear")
+            ACTIVE_SHOW = {
+                "show": "newyear", "id": secrets.randbelow(0x7FFFFFFE) + 1, "by": 0, "owner_account": "",
+                "owner_name": "Blooded.AC", "started": started, "mode": mode,
+                "x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0,
+            }
+            fired = True
+            await send_show()
+            print("New Year 2027 show started automatically", mode)
+
+
+async def start_background(app: web.Application) -> None:
+    if NEWYEAR_AUTOSTART:
+        app["newyear_task"] = asyncio.create_task(newyear_autostart_loop())
+
+
+async def stop_background(app: web.Application) -> None:
+    task = app.get("newyear_task")
+    if task:
+        task.cancel()
+
+
 def make_app() -> web.Application:
     app = web.Application(client_max_size=256 * 1024, middlewares=[security_headers])
+    app.on_startup.append(start_background)
+    app.on_cleanup.append(stop_background)
     app.router.add_get("/", lambda _: web.HTTPFound("/staff/"))
     app.router.add_get("/healthz", health)
     app.router.add_post("/ac/api/register", register)

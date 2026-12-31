@@ -36,7 +36,7 @@ namespace BloodedVR::Concert {
 
         constexpr ShowDef kShows[] = {
             {"Titanic Concert", "titanic", 165.0, "Starts the Titanic concert globally for connected Blooded.AC users in every room, with the sound downloaded automatically"},
-            {"New Year 2027", "newyear", 122.0, "Starts the New Year 2027 event globally for connected Blooded.AC users in every room: a 2026 recap with a countdown, fireworks and music, downloaded automatically"},
+            {"New Year 2027", "newyear", 208.0, "Starts the New Year 2027 event globally for connected Blooded.AC users in every room: a night-sky look back at 2026 with a live countdown to midnight, fireworks and music, downloaded automatically"},
         };
         constexpr std::size_t kShowCount = sizeof(kShows) / sizeof(kShows[0]);
 

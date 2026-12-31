@@ -185,6 +185,9 @@ def tick(freq=1500.0, gain=1.0):
 
 # ---------------------------------------------------------------- arrangement
 M = MIDNIGHT
+# Must match NewYearBuild.SlideStart / SlideLength / SlideCount (the eight 'best of 2026' slides)
+SLIDE_START, SLIDE_LEN, SLIDE_COUNT = 8.0, 15.0, 8
+SLIDE_STARTS = [SLIDE_START + i * SLIDE_LEN for i in range(SLIDE_COUNT)]
 BARS = []
 
 
@@ -312,7 +315,7 @@ for start, end, name in BARS:
             add(start + b * 0.5 + 0.25, hat(0.45), 0.16, 0.3)
         add(start + 3.5, hat(0.5, True), 0.14, -0.3)
 
-    if start in (8.0, 20.0, 32.0, 44.0, 56.0, M - 82.0, M + 8.0, M + 28.0, M + 50.0):
+    if start in (M + 8.0, M + 28.0, M + 50.0):
         add(start, crash(0.8), 0.28, 0.0)
     if start == M:
         add(start, crash(1.2), 0.45, 0.0)
@@ -369,6 +372,26 @@ for k in range(0, 52):
     add(M + 42.0 + k * 0.18, impact(0.30), 0.14, 0.6 * np.sin(k * 2.3))
 for k in range(6):
     add(M + 55.0 + k * 2.4, impact(0.28), 0.14, 0.5 * np.sin(k * 2.3))
+
+# A soft crash and a bell on every slide change, so the cards feel cued to the music
+for t0 in SLIDE_STARTS:
+    add(t0, crash(0.6), 0.20, 0.0)
+    add(t0, bell(hz(88), 1.6, 3.2), 0.10, 0.0)
+
+# Ground fountains ignite at M-10, M and M+42 (see Fountains() in Sky.shader): a short hiss
+def hiss(dur, gain=1.0):
+    n = int(dur * SR)
+    t = np.arange(n, dtype=np.float64) / SR
+    x = noise(n)
+    x = x - soften(x, 12)
+    return x * envelope(n, 0.15, dur * 0.5) * gain
+add(M - 10.0, hiss(9.5, 0.5), 0.07, 0.0)
+add(M, hiss(8.0, 0.8), 0.10, 0.0)
+add(M + 42.0, hiss(10.0, 0.8), 0.09, 0.0)
+
+# '2027' is written in the sky from M+2.2 (Year2027() in Sky.shader): a rising bell sparkle
+for i, m in enumerate([84, 88, 91, 96, 100, 103, 108]):
+    add(M + 2.2 + i * 0.23, bell(hz(m), 1.4, 3.4), 0.07, (-0.5 if i % 2 else 0.5))
 
 # Final mix
 mix_l = np.tanh(L * 1.15) * 0.9

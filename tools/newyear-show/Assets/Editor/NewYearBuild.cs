@@ -60,6 +60,18 @@ public static class NewYearBuild
         sky.transform.localScale = new Vector3(700f, 700f, 700f);
         nodeNames.Add("sky");
 
+        // Confetti dome: a small transparent sphere around the player, only active after midnight
+        var confMat = MakeMaterial("NewYearConfetti", "Blooded/NewYearConfetti");
+        confMat.SetFloat("_Midnight", Midnight);
+        confMat.SetFloat("_Stop", end - 2.0f);
+        EditorUtility.SetDirty(confMat);
+        var conf = AddMeshObject(root.transform, "confetti", sphereMesh, confMat);
+        conf.transform.localPosition = new Vector3(0f, 1.5f, 0f);
+        conf.transform.localScale = new Vector3(9f, 9f, 9f);
+        conf.SetActive(false);
+        nodeNames.Add("confetti");
+        spans.Add(new Span { node = nodeNames.Count - 1, from = Midnight - 0.2f, to = end - 1.6f });
+
         // Countdown digits 10..1, the last ten seconds before midnight
         for (int n = 10; n >= 1; n--)
         {
@@ -80,6 +92,7 @@ public static class NewYearBuild
         foreach (float t in HighlightStarts())
             buzzes.Add(new Buzz { time = t, strength = 0.30f, seconds = 0.10f });
         buzzes.Add(new Buzz { time = Midnight, strength = 1.0f, seconds = 0.45f });
+        buzzes.Add(new Buzz { time = Midnight + 2.2f, strength = 0.35f, seconds = 0.20f }); // 2027 written in the sky
         buzzes.Add(new Buzz { time = Midnight + 8.0f, strength = 0.4f, seconds = 0.15f });
         buzzes.Add(new Buzz { time = Midnight + 42.0f, strength = 0.7f, seconds = 0.25f });
         buzzes.Add(new Buzz { time = Midnight + 60.0f, strength = 0.3f, seconds = 0.15f });
@@ -141,18 +154,29 @@ public static class NewYearBuild
     {
         var list = new List<CardDef>();
         list.Add(Card("intro", "card_intro", 7.4f, 3.17f, new Vector3(0f, 5.2f, 8.5f), 0.15f, 8.0f, 0.5f, 0.4f));
-        list.Add(Card("bloodbot", "card_bloodbot", 9.2f, 4.65f, new Vector3(0f, 6.4f, 11.5f), 8.0f, 20.0f));
-        list.Add(Card("inventions", "card_inventions", 9.2f, 4.65f, new Vector3(0f, 6.4f, 11.5f), 20.0f, 32.0f));
-        list.Add(Card("carmode", "card_carmode", 9.2f, 4.65f, new Vector3(0f, 6.4f, 11.5f), 32.0f, 44.0f));
-        list.Add(Card("community", "card_community", 9.2f, 4.65f, new Vector3(0f, 6.4f, 11.5f), 44.0f, 56.0f));
-        list.Add(Card("menu", "card_menu", 9.2f, 4.65f, new Vector3(0f, 6.4f, 11.5f), 56.0f, 68.0f));
-        list.Add(Card("year2027", "card_2027", 9.8f, 5.62f, new Vector3(0f, 6.6f, 12.0f), Midnight - 30.0f, Midnight - 10.5f, 0.7f, 0.6f));
+        // Eight "Best of 2026" slides, 15 s each, second 8 to 128
+        string[] names = { "fly", "items", "themes", "emotes", "plugins", "search", "bot", "more" };
+        for (int i = 0; i < SlideCount; i++)
+        {
+            float t0 = SlideStart + i * SlideLength;
+            list.Add(Card("slide" + (i + 1), "card_s" + (i + 1) + "_" + names[i], 8.9f, 5.0f, new Vector3(0f, 6.65f, 11.5f), t0, t0 + SlideLength, 0.6f, 0.5f));
+        }
+        list.Add(Card("year2027", "card_2027", 9.8f, 5.62f, new Vector3(0f, 6.6f, 12.0f), SlideStart + SlideCount * SlideLength, Midnight - 10.5f, 0.7f, 0.6f));
         list.Add(Card("happy", "card_happy", 12.6f, 6.63f, new Vector3(0f, 6.9f, 13.0f), Midnight, Midnight + 28.0f, 0.35f, 0.8f, 0.18f));
         list.Add(Card("thanks", "card_thanks", 12.0f, 6.32f, new Vector3(0f, 6.9f, 12.5f), Midnight + 40.0f, Midnight + 62.0f, 0.8f, 0.9f));
         return list;
     }
 
-    static float[] HighlightStarts() { return new float[] { 8f, 20f, 32f, 44f, 56f }; }
+    const int SlideCount = 8;
+    const float SlideStart = 8.0f;
+    const float SlideLength = 15.0f;
+
+    static float[] HighlightStarts()
+    {
+        var t = new float[SlideCount];
+        for (int i = 0; i < SlideCount; i++) t[i] = SlideStart + i * SlideLength;
+        return t;
+    }
 
     static CardDef Card(string node, string tex, float w, float h, Vector3 pos, float start, float end, float fadeIn = 0.55f, float fadeOut = 0.5f, float rise = 0.10f)
     {
