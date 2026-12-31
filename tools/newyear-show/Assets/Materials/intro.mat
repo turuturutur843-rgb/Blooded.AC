@@ -30,7 +30,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Bob: 0.008
-    - _End: 3
+    - _End: 8
     - _FadeIn: 0.5
     - _FadeOut: 0.4
     - _Rise: 0.1

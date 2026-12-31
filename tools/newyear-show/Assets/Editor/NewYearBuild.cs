@@ -23,9 +23,17 @@ public static class NewYearBuild
     static Mesh quadMesh;
     static Mesh sphereMesh;
 
+    [MenuItem("Blooded/Build New Year Android Bundle")]
     public static void Build() { Run(BuildTarget.Android, "out"); }
 
+    [MenuItem("Blooded/Build New Year Windows Bundle")]
     public static void BuildWindows() { Run(BuildTarget.StandaloneWindows64, "out-win"); }
+
+    static void ExitIfBatch(int code)
+    {
+        if (Application.isBatchMode)
+            EditorApplication.Exit(code);
+    }
 
     static void Run(BuildTarget target, string outName)
     {
@@ -124,7 +132,7 @@ public static class NewYearBuild
         if (manifest == null)
         {
             Debug.Log("NEWYEAR_BUILD_FAILED");
-            EditorApplication.Exit(2);
+            ExitIfBatch(2);
             return;
         }
         Debug.Log("NEWYEAR_BUILD_OK target=" + target + " " + string.Join(",", manifest.GetAllAssetBundles()) + " size=" + new FileInfo(Path.Combine(outDir, "quest-1.bundle")).Length);
@@ -134,7 +142,7 @@ public static class NewYearBuild
         if (ab == null)
         {
             Debug.Log("NEWYEAR_VERIFY_FAILED no bundle");
-            EditorApplication.Exit(3);
+            ExitIfBatch(3);
             return;
         }
         var show = ab.LoadAsset<GameObject>("show");
@@ -152,7 +160,7 @@ public static class NewYearBuild
         }
         ab.Unload(true);
         Debug.Log("NEWYEAR_DONE");
-        EditorApplication.Exit(0);
+        ExitIfBatch(0);
     }
 
     // Highlight cards of the pre-show, then the party. Edit this list to change the show.
@@ -231,12 +239,24 @@ public static class NewYearBuild
         var shader = Shader.Find(shaderName);
         if (shader == null)
         {
-            Debug.Log("NEWYEAR_BUILD_FAILED missing shader " + shaderName);
-            EditorApplication.Exit(4);
+            string message = "NEWYEAR_BUILD_FAILED missing shader " + shaderName;
+            Debug.LogError(message);
+            ExitIfBatch(4);
+            throw new System.InvalidOperationException(message);
         }
-        var mat = new Material(shader);
-        mat.name = name;
-        AssetDatabase.CreateAsset(mat, path);
+
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(shader);
+            mat.name = name;
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        else
+        {
+            mat.shader = shader;
+            mat.name = name;
+        }
         return mat;
     }
 

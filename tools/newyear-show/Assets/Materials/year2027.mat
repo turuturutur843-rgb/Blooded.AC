@@ -30,11 +30,11 @@ Material:
     m_Ints: []
     m_Floats:
     - _Bob: 0.008
-    - _End: 93
+    - _End: 139.5
     - _FadeIn: 0.7
     - _FadeOut: 0.6
     - _Rise: 0.1
-    - _Start: 81
+    - _Start: 128
     m_Colors:
     - _Tint: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
