@@ -25,7 +25,9 @@ namespace BloodedVR::BotBrain {
         const std::map<std::string, float, std::less<>> kSteps = {{"bigger", 0.4f}, {"larger", 0.4f}, {"smaller", -0.4f}, {"tinier", -0.4f}};
         const std::map<std::string, int, std::less<>> kTens = {{"thirty", 30}, {"forty", 40}, {"fifty", 50}, {"sixty", 60}, {"seventy", 70}, {"eighty", 80}, {"ninety", 90}};
         const std::map<std::string, const char*, std::less<>> kSame = {{"golden", "gold"}, {"gigantic", "giant"}, {"massive", "giant"}, {"enormous", "huge"}, {"violet", "purple"},
-                                                                       {"magenta", "pink"}, {"lime", "green"}, {"dont", "don't"}};
+                                                                       {"magenta", "pink"}, {"lime", "green"}, {"dont", "don't"},
+                                                                       {"max", "maximum"}, {"maxximum", "maximum"}, {"maximun", "maximum"}, {"maximumm", "maximum"},
+                                                                       {"maximize", "maximum"}, {"maximise", "maximum"}};
         constexpr int kGoldHue = 35;
         constexpr float kNear = 0.8f;
 
@@ -973,7 +975,13 @@ namespace BloodedVR::BotBrain {
                                    "i love you", "i hate you", "good bot", "bad bot", "good job", "you're stupid", "you're dumb", "you're cool", "awesome", "goodbye", "bye", "good morning", "good night",
                                    "tell me a fact", "sing a song", "should i", "will i", "am i", "is it", "does", "did", "give everyone a", "everybody", "someone", "nearest player", "closest player", "random player",
                                    "something to eat", "something to drink", "i'm hungry", "i'm thirsty", "i'm bored", "for", "on", "couple of", "a dozen", "pair of", "hundred", "any", "whatever", "hand me a", "in", "instead",
-                                   "giveaway", "giveaways", "giveaway bag", "giveaway bags", "a giveaway bag", "do a giveaway", "start a giveaway", "host a giveaway", "give away", "bag", "bags", "money bag", "money bags", "a money bag", "bag of money", "bags of money", "a bag of money", "bag of cash", "cash bag", "bag of gold", "bags of gold", "sack of money", "moneybags", "hundred and fifty", "two hundred and fifty", "accept every friend request", "accept all friend requests", "decline every friend request", "decline all friend requests", "decline all my pending requests", "cancel all my pending requests", "friend everyone in the lobby", "add everyone in the lobby", "send everyone a friend request"}) {
+                                   "giveaway", "giveaways", "giveaway bag", "giveaway bags", "a giveaway bag", "do a giveaway", "start a giveaway", "host a giveaway", "give away", "bag", "bags", "money bag", "money bags", "a money bag", "bag of money", "bags of money", "a bag of money", "bag of cash", "cash bag", "bag of gold", "bags of gold", "sack of money", "moneybags", "hundred and fifty", "two hundred and fifty",
+            "make everyone get max money", "make everybody get max money", "make everyone get maximum money", "make everybody get maximum money",
+            "give everyone max money", "give everybody max money", "give everyone maximum money", "give everybody maximum money",
+            "max everyone money", "maximum money for everyone", "max money for everyone", "maximum money for everybody", "max money for everybody",
+            "make all players get maximum money", "make all players max money", "give all players maximum money", "get everyone to maximum money",
+            "get everybody to max money", "give the whole lobby max money", "make the whole lobby rich", "maximise everyones money", "maximize everyones money",
+            "make everyone get maxximum money", "make everyone get maximun money", "nine million nine hundred ninety nine thousand nine hundred ninety nine money"}) {
             add(phrase);
             add(wake + " " + phrase);
         }
@@ -1183,10 +1191,15 @@ namespace BloodedVR::BotBrain {
 
         if (named) {
             const std::string command = Join(said);
-            if (command == "accept every friend request" || command == "accept all friend requests") return {{Wish::AcceptFriendRequests}};
-            if (command == "decline every friend request" || command == "decline all friend requests") return {{Wish::DeclineFriendRequests}};
-            if (command == "decline all my pending requests" || command == "cancel all my pending requests") return {{Wish::CancelFriendRequests}};
-            if (command == "friend everyone in the lobby" || command == "add everyone in the lobby" || command == "send everyone a friend request") return {{Wish::FriendLobby}};
+            if (command == "make everyone get maximum money" || command == "make everybody get maximum money"
+                    || command == "give everyone maximum money" || command == "give everybody maximum money"
+                    || command == "maximum everyone money" || command == "maximum money for everyone" || command == "maximum money for everybody"
+                    || command == "make all players get maximum money" || command == "give all players maximum money" || command == "get everyone to maximum money"
+                    || command == "get everybody to maximum money" || command == "give the whole lobby maximum money" || command == "make the whole lobby rich"
+                    || command == "maximize everyones money" || command == "maximise everyones money"
+                    || command == "nine million nine hundred ninety nine thousand nine hundred ninety nine money") {
+                return {{Wish::MaxEveryoneMoney}};
+            }
         }
 
         if (std::vector<Request> switches = Switches(said, level); !switches.empty()) return switches;
