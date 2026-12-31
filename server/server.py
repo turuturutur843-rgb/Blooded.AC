@@ -1787,6 +1787,8 @@ async def event_asset(request: web.Request) -> web.Response:
         if local_file.stat().st_size > limit:
             return web.Response(status=413, text="event asset is too large")
         return web.FileResponse(local_file, headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"})
+    if show == "fight":
+        return web.Response(status=404, text="event asset is not stored on this server")
     timeout = ClientTimeout(total=180, connect=10, sock_read=150)
     url = f"{EVENT_ASSET_ORIGIN}/ac/api/event/{show}/{filename}"
     try:
