@@ -324,6 +324,7 @@ namespace BloodedVR::Concert {
             Stage& stage = *run.stage;
             Follow(run, seconds);
             stage.Place(run.centre, run.show.yaw);
+            if (::Camera* eye = ::Camera::GetMain(); eye && eye->Alive()) stage.Fit(eye->GetTransform()->GetPosition(), eye->GetFarClipPlane());
             MoveIce(run);
             if (clock < run.warm) return stage.Light(time, false, 0.0f);
             Switch(run, time, seconds);

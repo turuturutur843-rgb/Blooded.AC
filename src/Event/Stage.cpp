@@ -121,6 +121,7 @@ namespace BloodedVR {
         root.Set(made);
         ::GameObject::DontDestroyOnLoad(made);
         CheckShaders(made);
+        FindSky(made);
         nodes = Children<::Transform>(made, ::Transform::GetType(), held);
         std::uint32_t names = Timeline::kNoNames;
         for (std::size_t i = 1; i < nodes.size(); ++i) {
@@ -158,6 +159,35 @@ namespace BloodedVR {
             if (!checked.insert(shader).second) continue;
             if (!shader || !usable(shader)) throw std::runtime_error("This headset can't show the concert");
         }
+    }
+
+    // The New Year sky dome is drawn at the Background queue without writing depth, so the game's own skybox painted
+    // over it (normal sky, nothing but black below the horizon). Draw it after the skybox instead.
+    void Stage::FindSky(::GameObject* made) {
+        constexpr int kAfterSkybox = 2999;
+        static const EngineCall<::Material*()> material("Renderer", "get_sharedMaterial");
+        static const EngineCall<void(int)> setQueue("Material", "set_renderQueue");
+        Pin renderers;
+        for (::Renderer* renderer : Children<::Renderer>(made, ::Renderer::GetType(), renderers)) {
+            ::Material* painted = material(renderer);
+            ::Shader* shader = painted && painted->Alive() ? painted->GetShader() : nullptr;
+            if (!shader || shader->GetName() != "Blooded/NewYearSky") continue;
+            setQueue(painted, kAfterSkybox);
+            sky = renderer->GetTransform();
+            skyObject.Set(sky->GetGameObject());
+        }
+    }
+
+    void Stage::Fit(Vector3 eye, float farClip) {
+        ::GameObject* dome = skyObject.Get();
+        if (!sky || !dome) return;
+        // keep the dome inside the camera's far plane and centred on the eyes
+        const float size = farClip > 1.0f ? std::clamp(farClip * 0.9f, 8.0f, 700.0f) : 700.0f;
+        if (std::fabs(size - skyScale) > 0.5f) {
+            skyScale = size;
+            sky->SetLocalScale({size, size, size});
+        }
+        sky->SetPosition(eye);
     }
 
     void Stage::Switch(Part& part, bool on) {
@@ -220,5 +250,13 @@ namespace BloodedVR {
         const Vector4 value{time, visible ? 1.0f : 0.0f, Scene::Linear() ? 1.0f : 0.0f, flash};
         SetGlobal(shown, value);
         SetGlobal(legacy, value);
+        // the sky shader paints black while the show is hidden, so keep the dome off until it is needed
+        if (::GameObject* dome = skyObject.Get()) {
+            const bool wanted = visible || flash > 0.001f;
+            if (wanted != skyOn) {
+                skyOn = wanted;
+                dome->SetActive(wanted);
+            }
+        }
     }
 }

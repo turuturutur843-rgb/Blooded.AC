@@ -31,6 +31,7 @@ namespace BloodedVR {
         void Place(Game::Vector3 centre, float yaw);
         void Float(int floe, std::optional<Game::Vector3> place);
         void Light(float time, bool visible, float flash);
+        void Fit(Game::Vector3 eye, float farClip);
 
     private:
         struct Part {
@@ -48,6 +49,7 @@ namespace BloodedVR {
 
         void Build();
         void CheckShaders(::GameObject* made);
+        void FindSky(::GameObject* made);
         void Switch(Part& part, bool on);
 
         Game::Pin opening;
@@ -61,6 +63,10 @@ namespace BloodedVR {
         std::map<int, Part> parts;
         std::map<int, Game::Ref<::SkinnedMeshRenderer>> faces;
         std::array<Floe, kFloes> floes;
+        Game::Ref<::GameObject> skyObject;
+        ::Transform* sky = nullptr;
+        float skyScale = 700.0f;
+        bool skyOn = true;
         Game::Vector3 centre;
         float turn = 0.0f;
         bool placed = false;
