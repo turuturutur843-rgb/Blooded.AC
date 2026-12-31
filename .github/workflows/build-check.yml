@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - fix-world-exploits-registry-20270101
   pull_request:
     branches: [main]
     paths:
