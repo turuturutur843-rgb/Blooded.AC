@@ -1,3 +1,4 @@
+#include "WorldExploits.hpp"
 #include "Sound.hpp"
 #include "CleanMic.hpp"
 #include "EngineVoice.hpp"
@@ -415,6 +416,11 @@ namespace BloodedVR {
             }
             if (!data || count <= 0 || channels <= 0) return;
             if (rate < 8000 || rate > 192000) rate = kBoardRate;
+            if constexpr (std::is_same_v<T, float>) {
+                WorldExploits::MixVoice(data, count, channels, rate);
+            } else if constexpr (std::is_same_v<T, std::int16_t>) {
+                WorldExploits::MixVoice(data, count, channels, rate);
+            }
             if (CleanMic::On()) CleanMic::Clean(source, data, count / channels, channels, rate);
             EngineVoice::Send(path, data, count / channels, channels, rate);
             if (!Options::boardMic.On()) return;
