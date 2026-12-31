@@ -10,7 +10,7 @@ public static class NewYearBuild
     struct Buzz { public float time; public float strength; public float seconds; }
     struct CardDef {
         public string node; public string tex; public float w; public float h; public Vector3 pos;
-        public float start; public float end; public float fadeIn; public float fadeOut; public float rise;
+        public float start; public float end; public float fadeIn; public float fadeOut; public float rise; public float punch;
     }
 
     static readonly List<Span> spans = new List<Span>();
@@ -172,39 +172,52 @@ public static class NewYearBuild
         // Intro with the live clock while the sky warms up, then GET READY, then the countdown digits (added in Run)
         list.Add(Card("intro", "card_intro", 7.4f, 3.17f, new Vector3(0f, 5.2f, 8.5f), 0.15f, 12.0f, 0.5f, 0.4f));
         list.Add(Card("year2027", "card_2027", 9.8f, 5.62f, new Vector3(0f, 6.6f, 12.0f), GetReadyStart, Midnight - 10.5f, 0.7f, 0.6f));
-        // Midnight
-        list.Add(Card("happy", "card_happy", 12.6f, 6.63f, new Vector3(0f, 6.9f, 13.0f), Midnight, SlideStart - 0.2f, 0.35f, 0.8f, 0.18f));
-        // After the countdown: the best of Blooded.AC, 6 s per slide, 160 to 190
-        string[] names = { "fly", "items", "themes", "emotes", "plugins" };
+        // Midnight, hard cut into the edit at 160
+        list.Add(Card("happy", "card_happy", 12.6f, 6.63f, new Vector3(0f, 6.9f, 13.0f), Midnight, SlideStart, 0.35f, 0.08f, 0.18f));
+        // The edit, all cuts on the 120 BPM beat grid (0.5 s). Round 1: eight slides, 2 s each, 160 to 176.
+        string[] names = { "fly", "items", "themes", "emotes", "plugins", "search", "bot", "more" };
         for (int i = 0; i < SlideCount; i++)
         {
             float t0 = SlideStart + i * SlideLength;
-            list.Add(Card("slide" + (i + 1), "card_s" + (i + 1) + "_" + names[i], 8.9f, 5.0f, new Vector3(0f, 6.65f, 11.5f), t0, t0 + SlideLength, 0.6f, 0.5f));
+            list.Add(Card("slide" + (i + 1), "card_s" + (i + 1) + "_" + names[i], 8.9f, 5.0f, new Vector3(0f, 6.65f, 11.5f), t0, t0 + SlideLength, 0.05f, 0.05f, 0.0f, (i % 2 == 0) ? 1f : -1f));
         }
+        // Round 2: the same eight again, 1 s each, 176 to 184 (rapid-fire recap)
+        for (int i = 0; i < SlideCount; i++)
+        {
+            float t0 = FastStart + i * FastLength;
+            list.Add(Card("fast" + (i + 1), "card_s" + (i + 1) + "_" + names[i], 8.9f, 5.0f, new Vector3(0f, 6.65f, 11.5f), t0, t0 + FastLength, 0.04f, 0.04f, 0.0f, (i % 2 == 0) ? -1.3f : 1.3f));
+        }
+        // Title slam, 184 to 190.5
+        list.Add(Card("title", "card_title", 12.0f, 6.32f, new Vector3(0f, 6.9f, 12.5f), TitleStart, OwnerStart, 0.05f, 0.05f, 0.0f, 1.6f));
         // THE OWNER OF BLOODED.AC with BLOODEDVR under it, then the thanks to the community
-        list.Add(Card("owner", "card_owner", 11.4f, 6.0f, new Vector3(0f, 6.8f, 12.5f), OwnerStart, ThanksStart + 0.4f, 0.8f, 0.8f, 0.12f));
-        list.Add(Card("thanks", "card_thanks", 12.0f, 6.32f, new Vector3(0f, 6.9f, 12.5f), ThanksStart, Midnight + 62.5f, 0.8f, 0.9f));
+        list.Add(Card("owner", "card_owner", 11.4f, 6.0f, new Vector3(0f, 6.8f, 12.5f), OwnerStart, ThanksStart + 0.4f, 0.08f, 0.8f, 0.0f, 1.6f));
+        list.Add(Card("thanks", "card_thanks", 12.0f, 6.32f, new Vector3(0f, 6.9f, 12.5f), ThanksStart, Midnight + 62.5f, 0.12f, 0.9f, 0.0f, 1.2f));
         return list;
     }
 
-    // Best of Blooded.AC slides: 5 slides of 6 s straight after the midnight card (keep in sync with gen_music.py)
-    const int SlideCount = 5;
-    const float SlideLength = 6.0f;
-    const float SlideStart = Midnight + 10.0f;
+    // The edit after midnight (keep in sync with gen_music.py and the beat flashes in Sky.shader)
+    const int SlideCount = 8;
+    const float SlideLength = 2.0f;
+    const float FastLength = 1.0f;
+    const float SlideStart = Midnight + 10.0f;                      // 160
+    const float FastStart = SlideStart + SlideCount * SlideLength;  // 176
+    const float TitleStart = FastStart + SlideCount * FastLength;   // 184
+    const float OwnerStart = Midnight + 40.5f;                      // 190.5
+    const float ThanksStart = OwnerStart + 13.0f;                   // 203.5
     const float GetReadyStart = 128.0f;
-    const float OwnerStart = SlideStart + SlideCount * SlideLength + 0.5f;   // 190.5
-    const float ThanksStart = OwnerStart + 13.0f;                              // 203.5
 
     static float[] HighlightStarts()
     {
-        var t = new float[SlideCount];
-        for (int i = 0; i < SlideCount; i++) t[i] = SlideStart + i * SlideLength;
-        return t;
+        var t = new List<float>();
+        for (int i = 0; i < SlideCount; i++) t.Add(SlideStart + i * SlideLength);
+        for (int i = 0; i < SlideCount; i++) t.Add(FastStart + i * FastLength);
+        t.Add(TitleStart);
+        return t.ToArray();
     }
 
-    static CardDef Card(string node, string tex, float w, float h, Vector3 pos, float start, float end, float fadeIn = 0.55f, float fadeOut = 0.5f, float rise = 0.10f)
+    static CardDef Card(string node, string tex, float w, float h, Vector3 pos, float start, float end, float fadeIn = 0.55f, float fadeOut = 0.5f, float rise = 0.10f, float punch = 0f)
     {
-        return new CardDef { node = node, tex = tex, w = w, h = h, pos = pos, start = start, end = end, fadeIn = fadeIn, fadeOut = fadeOut, rise = rise };
+        return new CardDef { node = node, tex = tex, w = w, h = h, pos = pos, start = start, end = end, fadeIn = fadeIn, fadeOut = fadeOut, rise = rise, punch = punch };
     }
 
     static void MakeClock(Transform parent)
@@ -233,6 +246,7 @@ public static class NewYearBuild
         mat.SetFloat("_FadeOut", d.fadeOut);
         mat.SetFloat("_Rise", d.rise);
         mat.SetFloat("_Bob", 0.008f);
+        mat.SetFloat("_Punch", d.punch);
         EditorUtility.SetDirty(mat);
         var go = AddMeshObject(parent, d.node, quadMesh, mat);
         go.transform.localPosition = d.pos;

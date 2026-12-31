@@ -38,10 +38,14 @@ OUT = Path(__file__).resolve().parents[2] / "server" / "events" / "newyear"
 OUT.mkdir(parents=True, exist_ok=True)
 WAV = Path(__file__).resolve().parent / "sound.wav"
 
-# Must match NewYearBuild.SlideStart / SlideLength / SlideCount
-SLIDE_START, SLIDE_LEN, SLIDE_COUNT = MIDNIGHT + 10.0, 6.0, 5   # best of Blooded.AC, after midnight
-OWNER_START = SLIDE_START + SLIDE_COUNT * SLIDE_LEN + 0.5      # THE OWNER OF BLOODED.AC card
+# The edit after midnight. Must match NewYearBuild.cs (SlideStart, SlideLength, FastStart, TitleStart, OwnerStart)
+# and the beat flashes in Sky.shader. Every cut is on the 0.5 s beat grid.
+SLIDE_START, SLIDE_LEN, SLIDE_COUNT = MIDNIGHT + 10.0, 2.0, 8      # round 1: 8 slides, 2 s each (160-176)
+FAST_START, FAST_LEN = SLIDE_START + SLIDE_COUNT * SLIDE_LEN, 1.0  # round 2: same 8 slides, 1 s each (176-184)
+TITLE_START = FAST_START + SLIDE_COUNT * FAST_LEN                  # 184 title slam
+OWNER_START = MIDNIGHT + 40.5                                      # 190.5 THE OWNER OF BLOODED.AC
 SLIDE_STARTS = [SLIDE_START + i * SLIDE_LEN for i in range(SLIDE_COUNT)]
+FAST_STARTS = [FAST_START + i * FAST_LEN for i in range(SLIDE_COUNT)]
 
 # Volleys, copied from Sky.shader: (name, start, spacing, count, level).
 # The burst happens at start + k*spacing; the rocket launches 0.75 s earlier.
@@ -723,12 +727,8 @@ def build_music():
             pad_bar(bt, c, 0.13 if v == 0 else 0.17, atk=0.4, rel=0.4, bright=0.55 if v == 0 else 0.7)
             arp_bar(bt, c, 0.07 if v == 0 else 0.08, 8 if v == 0 else 16, hall=0.45, delay=0.35, octave=0)
             if v == 0:
-                bass_bar(bt, c, 0.18, "sub")
-                for b4 in range(4):
-                    add("drums", bt + b4 * 0.5 + 0.25, shaker(), 0.05, 0.3 * (1 if b4 % 2 else -1))
-                if i % 2 == 0:
-                    kick_at(bt, 0.55, 0, 0.3)
-                    kick_at(bt + 1.0, 0.45, 0, 0.3)
+                bass_bar(bt, c, 0.24, "pulse")
+                drum_bar(bt, 0.8, "four")      # four on the floor from 160, the edit needs a beat
             else:
                 bass_bar(bt, c, 0.28, "pulse")
                 drum_bar(bt, 0.9, "full")
@@ -798,9 +798,19 @@ def build_music():
         add("lead", 212.0 + i * 0.3, bell(hz(m), 2.0, 3.0), 0.04, (-0.6 + 0.4 * i), hall=0.9)
 
     # --- slide cues: reverse crash into each start, bell and soft crash on it
-    # The slides now play over Auld Lang Syne, so they only get a soft bell; the owner card gets a bigger cue
+    # Cut cues for the edit: a hit on every cut (whoosh into the 2 s cuts), bigger on the title slam and the owner card
     for i, t0 in enumerate(SLIDE_STARTS):
-        add("lead", t0, bell(hz(88), 1.8, 2.8), 0.05, 0.0, hall=0.6)
+        add("fx", t0 - 0.3, whoosh(i % 6), 0.08, 0.5 * np.sin(i * 1.7), hall=0.1)
+        add("fx", t0, impact(0), 0.10, 0.0, hall=0.1)
+        add("lead", t0, bell(hz(88), 1.2, 3.0), 0.04, 0.0, hall=0.5)
+    for i, t0 in enumerate(FAST_STARTS):
+        add("fx", t0, impact(0), 0.09, 0.0, hall=0.05)
+        add("drums", t0, clap(), 0.10, 0.4 * np.sin(i * 2.3), plate=0.2)
+    add("fx", TITLE_START - 0.8, reverse_crash(0.8), 0.18, 0.0, hall=0.2)
+    add("fx", TITLE_START, crash(2.4), 0.26, 0.0, hall=0.2)
+    add("fx", TITLE_START, impact(1), 0.30, 0.0, hall=0.2)
+    for i in range(16):   # snare run-up into the finale, 188 to 192
+        add("drums", 188.0 + i * 0.25, snare(1), 0.07 + 0.012 * i, 0.1 * np.sin(i), plate=0.3)
     add("fx", OWNER_START - 1.0, reverse_crash(1.0), 0.12, 0.0, hall=0.2)
     add("fx", OWNER_START, crash(2.0), 0.12, 0.0, hall=0.2)
     add("lead", OWNER_START, bell(hz(88), 1.8, 2.8), 0.09, 0.0, hall=0.6)

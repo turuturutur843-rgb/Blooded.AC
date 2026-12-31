@@ -33,6 +33,7 @@ Material:
     - _End: 147
     - _FadeIn: 0.14
     - _FadeOut: 0.2
+    - _Punch: 0
     - _Rise: 0.28
     - _Start: 146
     m_Colors:

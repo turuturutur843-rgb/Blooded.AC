@@ -639,6 +639,15 @@ Shader "Blooded/NewYearSky" {
                     col += float3(1.0, 0.82, 0.55) * ring * life * 1.3 * side;
                     col += float3(1.0, 0.92, 0.75) * exp(-m * 9.0) * 0.55;
                 }
+                // Edit flashes on the beat: every cut of the best-of slides (2 s, then 1 s) and every beat of the finale
+                float since = -1.0;
+                float amp = 0.0;
+                float s1 = t - (_Midnight + 10.0);
+                if (s1 >= 0.0 && s1 < 16.0) { since = fmod(s1, 2.0); amp = 0.22; }
+                else if (s1 >= 16.0 && s1 < 24.0) { since = fmod(s1, 1.0); amp = 0.16; }
+                float s2 = t - (_Midnight + 42.0);
+                if (s2 >= 0.0 && s2 < 12.0) { since = fmod(s2, 0.5); amp = 0.10; }
+                if (since >= 0.0) col += float3(1.0, 0.88, 0.72) * exp(-since * 10.0) * amp;
                 col = col * vis + float3(1.0, 0.94, 0.82) * flash * 0.55;
                 return fixed4(col, 1.0);
             }
