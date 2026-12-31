@@ -63,7 +63,6 @@ namespace BloodedVR::BurgerBot {
         constexpr int kFriend = 0;
         constexpr int kOutgoingFriendRequest = 1;
         constexpr int kIncomingFriendRequest = 2;
-        constexpr int kBlockedFriend = 3;
 
         bool FriendEntries(std::vector<FriendEntry>& entries) {
             static BNM::Method<Il2CppObject*> getState = Find("App").GetMethod("get_state", 0);
@@ -127,7 +126,7 @@ namespace BloodedVR::BurgerBot {
             if (userIDs.empty()) return 0;
             const BNM::Class stringType("System", "String");
             if (!stringType.IsValid()) return 0;
-            auto* ids = stringType.NewArray<BNM::Structures::Mono::String*>(userIDs.size());
+            auto* ids = stringType.NewArray<BNM::Structures::Mono::String*>(static_cast<int>(userIDs.size()));
             if (!ids) return 0;
             for (std::size_t i = 0; i < userIDs.size(); ++i) ids->GetData()[i] = BNM::CreateMonoString(userIDs[i]);
 
@@ -557,6 +556,10 @@ namespace BloodedVR::BurgerBot {
                     case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: return "Teleporting now.";
                     case Wish::GoBack: return "Going back.";
                     case Wish::Clean: return "Cleaning up.";
+                    case Wish::AcceptFriendRequests: return "Accepting friend requests.";
+                    case Wish::DeclineFriendRequests: return "Declining friend requests.";
+                    case Wish::CancelFriendRequests: return "Canceling pending requests.";
+                    case Wish::FriendLobby: return "Adding the lobby players.";
                     default: break;
                 }
             }
