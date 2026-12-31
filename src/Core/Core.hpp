@@ -356,6 +356,11 @@ namespace BloodedVR {
         extern Setting& warpFar;
         extern Setting& kiRange;
         extern Setting& kiPower;
+        extern Setting& hurtDamage;
+        extern Setting& hurtKill;
+        extern Setting& hurtRadius;
+        extern Setting& launchForce;
+        extern Setting& launchRepeat;
         extern Setting& carEngine;
         extern Setting& carSpeed;
         extern Setting& airSpeed;

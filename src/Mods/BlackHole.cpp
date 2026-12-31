@@ -2,6 +2,7 @@
 #include "Categories.hpp"
 #include "Core.hpp"
 #include "Game.hpp"
+#include "Hurt.hpp"
 #include "Loot.hpp"
 #include "Prefabs.hpp"
 #include "Online.hpp"
@@ -224,6 +225,7 @@ namespace BloodedVR::BlackHole {
                 return;
             }
             MoveItems(static_cast<float>(time));
+            if (Hurt::Active() && phase == Phase::Pulling) Hurt::AtPoint(centre, Options::holeRadius.Float() * Options::hurtRadius.Float());
             const float length = Options::holeTime.Float();
             if (phase == Phase::Pulling) {
                 Show(0.5f + 0.5f * static_cast<float>(time) / length + 0.05f * std::sin(static_cast<float>(time) * 12.0f));

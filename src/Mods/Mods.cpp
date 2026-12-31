@@ -42,6 +42,13 @@
 #include "MenuUsers.hpp"
 #include "MomBoss.hpp"
 #include "Monsters.hpp"
+#include "AntiMute.hpp"
+#include "CosmeticUnlock.hpp"
+#include "HurtPlayers.hpp"
+#include "Hurt.hpp"
+#include "ItemGuns.hpp"
+#include "ItemProtect.hpp"
+#include "MobAccess.hpp"
 #include "Missiles.hpp"
 #include "Music.hpp"
 #include "RockPrinter.hpp"
@@ -613,8 +620,8 @@ namespace BloodedVR::Mods {
         AddToggle(Category::kTeleport, "Ender Pearl", "Hold right grip, throw, and teleport where it lands", EnderPearl, {}, ClearPearl);
         AddToggle(Category::kMovement, "Web Shooters", "Hold a trigger to swing from a web", WebShooters, {}, ClearWebs);
 
-        const auto addGun = [](const char* category, const char* name, const char* description, Gun& gun, float delay, Gun::Action action) {
-            AddToggle(category, name, description, [&gun, delay, action] { gun.Tick(delay == kSpawnRate ? ItemMods::SpawnDelay() : delay, action); }, {}, [&gun] { gun.Hide(); }, kGunNames);
+        const auto addGun = [](const char* category, const char* name, const char* description, Gun& gun, float delay, Gun::Action action) -> Mod& {
+            return AddToggle(category, name, description, [&gun, delay, action] { gun.Tick(delay == kSpawnRate ? ItemMods::SpawnDelay() : delay, action); }, {}, [&gun] { gun.Hide(); }, kGunNames);
         };
         addGun(Category::kFun, "Laser Pointer", "Points at things with the gun beam, does nothing else", blankGun, -1.0f, [](const RaycastHit&) {});
         addGun(Category::kTeleport, "Teleport Gun", "Grip to aim, trigger to teleport there", teleportGun, -1.0f,
@@ -625,16 +632,18 @@ namespace BloodedVR::Mods {
         });
         addGun(Category::kSpawnItems, "Item Gun", "Spawns the item picked in Item Settings", itemGun, kSpawnRate,
                [](const RaycastHit& hit) { SpawnPickedItem(hit.point + kUp * 0.2f); });
-        addGun(Category::kMonsters, "Monster Gun", "Spawns the monster picked in Item Settings", mobGun, kSpawnRate,
+        Mod& monsterGunMod = addGun(Category::kMonsters, "Monster Gun", "Spawns the monster picked in Item Settings", mobGun, kSpawnRate,
                [](const RaycastHit& hit) { SpawnPickedMonster(hit.point); });
+        monsterGunMod.shown = MobAccess::Unlocked;
         addGun(Category::kFun, "Effect Gun", "Plays the effect picked in Item Settings", effectGun, 0.2f,
                [](const RaycastHit& hit) { PlayEffect(Effect(), hit.point, Quaternion()); });
 
         AddButton(Category::kSpawnItems, "Spawn Item", "Spawns the picked item at your right hand",
                   [] { SpawnPickedItem(player->RightHand()->GetPosition()); });
-        AddButton(Category::kMonsters, "Spawn Monster", "Spawns the picked monster in front of you", [] {
+        Mod& spawnMonsterMod = AddButton(Category::kMonsters, "Spawn Monster", "Spawns the picked monster in front of you", [] {
             SpawnPickedMonster(player->Head()->GetPosition() + Flat(player->Head()->GetForward()) * 3.0f);
         });
+        spawnMonsterMod.shown = MobAccess::Unlocked;
         AddButton(Category::kPowers, "Hollow Purple", "Red and blue balls merge into a purple ball that shoots forward", HollowPurple::Cast)
                 .supported = HollowPurple::Supported;
         AddButton(Category::kSelf, "Give Self Money", "Adds 999999 to your own money", [] { AddMoney(999999); });
@@ -702,6 +711,12 @@ namespace BloodedVR::Mods {
         DragonBall::Register();
         WaterBall::Register();
         CleanMic::Register();
+        HurtPlayers::Register();
+        CosmeticUnlock::Register();
+        ItemGuns::Register();
+        ItemProtect::Register();
+        AntiMute::Register();
+        MobAccess::Register();
 
         AddToggle(Category::kEsp, "Player Tracers", "Lines from your hand to every player", [] { Tracers(playerTracers, false); }, {}, [] { playerTracers.Clear(); });
         AddToggle(Category::kEsp, "Player Boxes", "Boxes around every player", [] { Boxes(playerBoxes, false); }, {}, [] { playerBoxes.Clear(); });
@@ -731,6 +746,7 @@ namespace BloodedVR::Mods {
         nextList = now + 1.0;
         const std::vector<NetPlayer*> others = Others();
         MenuUsers::Update(others);
+        MobAccess::Tick();
         BurgerBot::Update(others);
         std::vector<PlayerEntry> entries;
         const Vector3 origin = player->Head()->GetPosition();

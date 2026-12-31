@@ -1,5 +1,6 @@
 #include "Strike.hpp"
 #include "Core.hpp"
+#include "Hurt.hpp"
 #include "Mods.hpp"
 #include "Rockets.hpp"
 
@@ -43,6 +44,9 @@ namespace BloodedVR::Strike {
             if (Rockets::Living(monster) && inside(Rockets::Centre(monster))) count += One(monster);
         }
         std::erase_if(struck, [&present](const auto& entry) { return !present.contains(entry.first); });
+        if (Hurt::Active()) {
+            count += Hurt::Scan([&inside](Game::NetPlayer*, Vector3 body) { return inside(body); });
+        }
         return count;
     }
 
