@@ -133,7 +133,9 @@ namespace BloodedVR {
             Online::EventFile(show, name, part, expected, [&body](std::size_t) { return !body->stopped.load(); });
             std::filesystem::rename(part, files.scenery);
         }
-        files.words = Online::EventText(show, FileName(info, "words"));
+        if (info.contains("words") && info["words"].is_string()) {
+            files.words = Online::EventText(show, FileName(info, "words"));
+        }
         std::scoped_lock guard(body->lock);
         body->files = std::move(files);
     }
