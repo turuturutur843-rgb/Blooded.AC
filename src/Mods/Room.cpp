@@ -26,6 +26,8 @@ namespace BloodedVR::Room {
         double nextNameCheck = 0.0;
         bool namedPlayerPresent = false;
 
+        void Enter(const std::string& code);
+
         bool IsNamedPlayer(const std::string& displayName) {
             std::string name;
             name.reserve(displayName.size());
