@@ -6,6 +6,7 @@
 
 #include <android/log.h>
 
+#include <cctype>
 #include <mutex>
 
 namespace BloodedVR::Room {
@@ -20,6 +21,47 @@ namespace BloodedVR::Room {
         std::string now;
         std::string last;
         double nextLook = 0.0;
+        double nextNameCheck = 0.0;
+        bool namedPlayerPresent = false;
+
+        void Enter(const std::string& code);
+
+        bool IsNamedPlayer(const std::string& displayName) {
+            std::string name;
+            name.reserve(displayName.size());
+            for (unsigned char ch : displayName) {
+                if (!std::isspace(ch)) name.push_back(static_cast<char>(std::tolower(ch)));
+            }
+            return name == "silly";
+        }
+
+        void CheckForNamedPlayer() {
+            const double time = Runtime::Now();
+            if (time < nextNameCheck) return;
+            nextNameCheck = time + 0.25;
+
+            if (Code().empty()) {
+                namedPlayerPresent = false;
+                return;
+            }
+
+            bool found = false;
+            for (UnityObject* object : Objects(NetPlayer::Type())) {
+                auto* other = reinterpret_cast<NetPlayer*>(object);
+                if (other && other->Alive() && !other->IsMine() && IsNamedPlayer(other->DisplayName())) {
+                    found = true;
+                    break;
+                }
+            }
+
+            if (found && !namedPlayerPresent) {
+                namedPlayerPresent = true;
+                Runtime::Notify(kTitle, "A matching player was detected. Joining a random public room.");
+                Enter("");
+            } else if (!found) {
+                namedPlayerPresent = false;
+            }
+        }
 
         BNM::Class Program() { return Find("RoomJoinComputerProgram"); }
 
@@ -120,6 +162,7 @@ namespace BloodedVR::Room {
     }
 
     void Tick() {
+        CheckForNamedPlayer();
         const double time = Runtime::Now();
         if (time < nextLook) return;
         nextLook = time + 1.0;
