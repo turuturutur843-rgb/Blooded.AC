@@ -1,0 +1,41 @@
+name: Import Stickman Fight Assets
+
+on:
+  push:
+    branches:
+      - host-stickman-event-assets-locally-20270101
+    paths:
+      - .github/workflows/import-stickman-fight.yml
+      - tools/import_stickman_fight.py
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Download and verify event assets
+        run: python tools/import_stickman_fight.py
+
+      - name: Commit local event assets
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add server/events/fight
+          if git diff --cached --quiet; then
+            echo "Event assets are already up to date."
+            exit 0
+          fi
+          git commit -m "Store Stickman Fight assets on the Blooded server"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
