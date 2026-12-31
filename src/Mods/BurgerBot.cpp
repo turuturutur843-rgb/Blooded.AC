@@ -508,8 +508,21 @@ namespace BloodedVR::BurgerBot {
 
             if (moneyRun.step == MoneyStep::WaitingForButton) {
                 if (now < moneyRun.next) return;
-                if (!moneyRun.item.Get()) return EndMoneyRun("The Tree Stick left the tray before I could sell it, so I stopped.");
-                if (selling || overheated || exploded) {
+                if (selling) {
+                    moneyRun.step = MoneyStep::Selling;
+                    moneyRun.sawSelling = true;
+                    moneyRun.deadline = now + 18.0;
+                    moneyRun.next = now + 0.15;
+                    return;
+                }
+                if (!moneyRun.item.Get()) {
+                    moneyRun.step = MoneyStep::Selling;
+                    moneyRun.itemMissingAt = now;
+                    moneyRun.deadline = now + 18.0;
+                    moneyRun.next = now + 0.15;
+                    return;
+                }
+                if (overheated || exploded) {
                     if (now >= moneyRun.deadline) return EndMoneyRun("The selling machine did not become ready, so I stopped.");
                     moneyRun.next = now + 0.25;
                     return;
