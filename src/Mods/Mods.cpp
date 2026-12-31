@@ -5,6 +5,7 @@
 #include "Data.hpp"
 #include "BagInBag.hpp"
 #include "StashDupe.hpp"
+#include "WorldExploits.hpp"
 #include "CarMode.hpp"
 #include "CleanMic.hpp"
 #include "Concert.hpp"
@@ -752,6 +753,7 @@ namespace BloodedVR::Mods {
         Holding::Register();
         BagInBag::Register();
         StashDupe::Register();
+        WorldExploits::Register();
         EndlessGuns::Register();
         WaterShapes::Register();
         WaterStream::Register();
