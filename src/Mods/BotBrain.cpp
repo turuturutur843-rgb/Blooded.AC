@@ -147,10 +147,29 @@ namespace BloodedVR::BotBrain {
             List words;
         };
 
+        std::string SpokenId(const std::string& id) {
+            const auto& names = SpokenNames();
+            std::string text;
+            std::istringstream parts(id.starts_with("item_") ? id.substr(5) : id);
+            for (std::string part; std::getline(parts, part, '_');) {
+                const auto found = names.find(part);
+                if (found != names.end()) part = found->second;
+                else if (part.size() == 1 && std::isdigit(static_cast<unsigned char>(part[0]))) part = kNumbers[part[0] - '0'];
+                if (!part.empty()) text += (text.empty() ? "" : " ") + part;
+            }
+            return text;
+        }
+
         const std::vector<Named>& Items() {
             static const std::vector<Named> list = [] {
                 std::vector<Named> all;
-                for (const std::string& id : Data::items) all.push_back({id, Singles(Split(SpokenItem(id)))});
+                for (const std::string& id : Data::items) {
+                    List words = Singles(Split(SpokenItem(id)));
+                    for (const std::string& word : Singles(Split(SpokenId(id)))) {
+                        if (std::find(words.begin(), words.end(), word) == words.end()) words.push_back(word);
+                    }
+                    all.push_back({id, std::move(words)});
+                }
                 return all;
             }();
             return list;
@@ -505,9 +524,15 @@ namespace BloodedVR::BotBrain {
     }
 
     List Choices(const std::string& kind) {
-        if (const auto known = kKinds.find(kind); known != kKinds.end()) return known->second;
-        const List wanted = Split(kind);
         List found;
+        if (const auto known = kKinds.find(kind); known != kKinds.end()) found = known->second;
+        if (const auto catalog = Data::itemKinds.find(kind); catalog != Data::itemKinds.end()) {
+            for (const std::string& id : catalog->second) {
+                if (std::find(found.begin(), found.end(), id) == found.end()) found.push_back(id);
+            }
+        }
+        if (!found.empty()) return found;
+        const List wanted = Split(kind);
         for (const Named& entry : Items()) {
             if (std::all_of(wanted.begin(), wanted.end(), [&](const std::string& word) { return Contains(entry.words, word); })) found.push_back(entry.id);
         }
@@ -515,23 +540,15 @@ namespace BloodedVR::BotBrain {
     }
 
     bool Harmful(const std::string& id) {
-        for (const char* part : {"grenade", "bomb", "dynamite", "c4", "landmine", "tripwire", "seamine", "boomfish", "explosive", "flashbang", "flamethrower"}) {
+        for (const char* part : {"grenade", "bomb", "dynamite", "c4", "landmine", "tripwire", "seamine", "boomfish", "explosive", "flashbang", "flamethrower", "molotov", "new_year_ball", "rpg_barrage", "laser_bomb"}) {
             if (id.find(part) != std::string::npos) return true;
         }
         return false;
     }
 
     std::string SpokenItem(const std::string& id) {
-        const auto& names = SpokenNames();
-        std::string text;
-        std::istringstream parts(id.starts_with("item_") ? id.substr(5) : id);
-        for (std::string part; std::getline(parts, part, '_');) {
-            const auto found = names.find(part);
-            if (found != names.end()) part = found->second;
-            else if (part.size() == 1 && std::isdigit(static_cast<unsigned char>(part[0]))) part = kNumbers[part[0] - '0'];
-            if (!part.empty()) text += (text.empty() ? "" : " ") + part;
-        }
-        return text;
+        const auto found = Data::itemNames.find(id);
+        return found == Data::itemNames.end() ? SpokenId(id) : found->second;
     }
 
     std::string SpokenMonster(const std::string& controller) {
@@ -899,9 +916,11 @@ namespace BloodedVR::BotBrain {
         }
         for (const auto& group : {kSpawnWords, kGoWords}) for (const std::string& word : group) add(word);
         for (const std::string& id : Data::items) {
-            for (const char* before : {" spawn a ", " spawn "}) add(wake + before + SpokenItem(id));
-            add(SpokenItem(id) + " and a");
-            for (const std::string& word : Split(SpokenItem(id))) if (word.size() > 2 && words.Has(word + "s")) add(word + "s");
+            for (const std::string& name : {SpokenItem(id), SpokenId(id)}) {
+                for (const char* before : {" spawn a ", " spawn "}) add(wake + before + name);
+                add(name + " and a");
+                for (const std::string& word : Split(name)) if (word.size() > 2 && words.Has(word + "s")) add(word + "s");
+            }
         }
         for (const std::string& id : Data::mobs) add(wake + " spawn a " + SpokenMonster(id));
         for (const auto& [name, parts] : players) for (const List& choices : parts) for (const std::string& word : choices) add(word);

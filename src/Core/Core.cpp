@@ -219,7 +219,7 @@ namespace BloodedVR {
 
         Setting& quickButton = Choice("Menu", "quick_button", "Quick Wheel Button", 0, {"Left Stick Click", "Right Stick Click", "Left X", "Right A"});
 
-        Setting& item = Choice("Item", "item", "Item", 0, Data::items);
+        Setting& item = Choice("Item", "item", "Item", 0, Data::itemOptions);
         Setting& mob = Choice("Item", "mob", "Monster", 11, Data::mobs);
         Setting& prefab = Choice("Item", "prefab", "Prefab", 0, Data::prefabs);
         Setting& vfx = Choice("Item", "vfx", "Effect", 1, VfxNames());
