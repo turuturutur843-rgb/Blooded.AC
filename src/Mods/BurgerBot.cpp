@@ -92,7 +92,7 @@ namespace BloodedVR::BurgerBot {
         constexpr int kMoneyStickBonus = 300000;
         constexpr int kMoneyStickSales = (kMaxRoomMoney + kMoneyStickBonus - 1) / kMoneyStickBonus;
 
-        enum class MoneyStep { Ready, WaitingForButton, Selling };
+        enum class MoneyStep { Ready, Trigger };
 
         struct MoneyRun {
             Ref<::Component> machine;
@@ -100,15 +100,7 @@ namespace BloodedVR::BurgerBot {
             MoneyStep step = MoneyStep::Ready;
             int sales = 0;
             double next = 0.0;
-            double deadline = 0.0;
-            double itemMissingAt = -1.0;
-            double nextPoll = 0.0;
             bool active = false;
-            bool sawSelling = false;
-            bool sellingNow = false;
-            bool overheatedNow = false;
-            bool explodedNow = false;
-            int soldValueNow = 0;
         };
 
         MoneyRun moneyRun;
@@ -367,6 +359,15 @@ namespace BloodedVR::BurgerBot {
             const BNM::Class type = Game::Find("ItemSellingMachineController");
             if (!type.IsValid()) return nullptr;
 
+            static BNM::Method<Il2CppObject*> getInstance = type.GetMethod("get_instance", 0);
+            if (getInstance.IsValid()) {
+                Il2CppObject* instance = nullptr;
+                if (!BNM::TryInvoke([&] { instance = getInstance(); }).IsValid()) {
+                    auto* machine = reinterpret_cast<::Component*>(instance);
+                    if (machine && machine->Alive()) return machine;
+                }
+            }
+
             ::Transform* head = player ? player->Head() : nullptr;
             ::Component* best = nullptr;
             float closest = 1.0e30f;
@@ -385,57 +386,72 @@ namespace BloodedVR::BurgerBot {
             return best;
         }
 
-        ::Transform* SellingMachineDropPoint(::Component* machine) {
-            static BNM::Field<Il2CppObject*> viewField = Game::Find("ItemSellingMachineController").GetField("_view");
-            using TriggerArray = BNM::Structures::Mono::Array<Il2CppObject*>;
-            static BNM::Field<TriggerArray*> triggerField = Game::Find("ItemSellingMachineView").GetField("_itemTriggers");
-            if (!machine || !machine->Alive() || !viewField.IsValid() || !triggerField.IsValid()) return nullptr;
+        ::Component* MoneyStickItem(::Component* spawned) {
+            if (!spawned || !spawned->Alive()) return nullptr;
+            const BNM::Class type = Game::Find("GrabbableItem");
+            if (!type.IsValid()) return nullptr;
 
-            Il2CppObject* view = nullptr;
-            if (BNM::TryInvoke([&] { view = viewField[machine].Get(); }).IsValid() || !view) return nullptr;
+            auto* item = reinterpret_cast<::Component*>(spawned->GetComponent(type.GetMonoType()));
+            if (item && item->Alive()) return item;
 
-            TriggerArray* triggers = nullptr;
-            if (BNM::TryInvoke([&] { triggers = triggerField[view].Get(); }).IsValid() || !triggers) return nullptr;
-
-            const std::size_t count = std::min<std::size_t>(static_cast<std::size_t>(triggers->GetSize()), 16);
-            Il2CppObject** entries = triggers->GetData();
-            if (!entries || count == 0) return nullptr;
-
-            for (std::size_t i = 0; i < count; ++i) {
-                auto* trigger = reinterpret_cast<::Component*>(entries[i]);
-                if (!trigger || !trigger->Alive()) continue;
-                ::Transform* transform = trigger->GetTransform();
-                if (transform && transform->Alive()) return transform;
-            }
-            return nullptr;
+            item = reinterpret_cast<::Component*>(spawned->GetComponentInChildren(type.GetMonoType(), true));
+            return item && item->Alive() ? item : nullptr;
         }
 
         bool SetMoneyStickValue(::Component* item) {
             static BNM::Method<void> setValue = Game::Find("GrabbableItem").GetMethod("SetAdditionalSellValue", 1);
             static BNM::Method<void> rpcSetValue = Game::Find("GrabbableItem").GetMethod("RPC_SetAdditionalSellValue", 1);
             static BNM::Field<int> additionalValue = Game::Find("GrabbableItem").GetField("_additionalSellValue");
-            if (!item) return false;
+            if (!item || !item->Alive()) return false;
 
-            if (setValue.IsValid() && !BNM::TryInvoke([&] { setValue[item](kMoneyStickBonus); }).IsValid()) return true;
-            if (rpcSetValue.IsValid() && !BNM::TryInvoke([&] { rpcSetValue[item](kMoneyStickBonus); }).IsValid()) return true;
-            if (additionalValue.IsValid()) {
-                additionalValue[static_cast<void*>(item)].Set(kMoneyStickBonus);
-                return true;
-            }
-            return false;
+            bool changed = false;
+            if (setValue.IsValid())
+                changed = !BNM::TryInvoke([&] { setValue[item](kMoneyStickBonus); }).IsValid() || changed;
+            if (additionalValue.IsValid())
+                changed = !BNM::TryInvoke([&] { additionalValue[static_cast<void*>(item)].Set(kMoneyStickBonus); }).IsValid() || changed;
+            if (rpcSetValue.IsValid())
+                changed = !BNM::TryInvoke([&] { rpcSetValue[item](kMoneyStickBonus); }).IsValid() || changed;
+            return changed;
         }
 
-        bool ReadSellingMachine(::Component* machine, bool& selling, bool& overheated, bool& exploded, int& soldValue) {
-            static BNM::Method<bool> getSelling = Game::Find("ItemSellingMachineController").GetMethod("get_isSellingInProgress", 0);
-            static BNM::Method<bool> getOverheated = Game::Find("ItemSellingMachineController").GetMethod("get_isOverheated", 0);
-            static BNM::Method<bool> getExploded = Game::Find("ItemSellingMachineController").GetMethod("get_isExploded", 0);
-            static BNM::Method<int> getSoldValue = Game::Find("ItemSellingMachineController").GetMethod("get_itemSoldValue", 0);
-            if (!machine || !getSelling.IsValid() || !getOverheated.IsValid() || !getExploded.IsValid() || !getSoldValue.IsValid()) return false;
-            if (BNM::TryInvoke([&] { selling = getSelling[machine](); }).IsValid()) return false;
-            if (BNM::TryInvoke([&] { overheated = getOverheated[machine](); }).IsValid()) return false;
-            if (BNM::TryInvoke([&] { exploded = getExploded[machine](); }).IsValid()) return false;
-            if (BNM::TryInvoke([&] { soldValue = getSoldValue[machine](); }).IsValid()) return false;
-            return true;
+        bool PrepareMoneyMachine(::Component* machine) {
+            static BNM::Field<bool> selling = Game::Find("ItemSellingMachineController").GetField("_isSellingInProgress");
+            static BNM::Field<bool> exploded = Game::Find("ItemSellingMachineController").GetField("_isExploded");
+            static BNM::Field<bool> overheated = Game::Find("ItemSellingMachineController").GetField("_isOverheated");
+            static BNM::Field<float> heat = Game::Find("ItemSellingMachineController").GetField("_heatMeter");
+            static BNM::Field<int> soldValue = Game::Find("ItemSellingMachineController").GetField("_itemSoldValue");
+            static BNM::Method<void> setSoldValue = Game::Find("ItemSellingMachineController").GetMethod("set_itemSoldValue", 1);
+            if (!machine || !machine->Alive() || !selling.IsValid() || !exploded.IsValid()
+                    || !overheated.IsValid() || !heat.IsValid() || (!soldValue.IsValid() && !setSoldValue.IsValid())) return false;
+
+            if (BNM::TryInvoke([&] { selling[machine].Set(false); }).IsValid()) return false;
+            if (BNM::TryInvoke([&] { exploded[machine].Set(false); }).IsValid()) return false;
+            if (BNM::TryInvoke([&] { overheated[machine].Set(false); }).IsValid()) return false;
+            if (BNM::TryInvoke([&] { heat[machine].Set(0.0f); }).IsValid()) return false;
+
+            bool valueSet = false;
+            if (soldValue.IsValid())
+                valueSet = !BNM::TryInvoke([&] { soldValue[machine].Set(kMoneyStickBonus); }).IsValid();
+            if (setSoldValue.IsValid())
+                valueSet = !BNM::TryInvoke([&] { setSoldValue[machine](kMoneyStickBonus); }).IsValid() || valueSet;
+            return valueSet;
+        }
+
+        bool StartMoneyMachineSale(::Component* machine) {
+            static BNM::Method<void> recover = Game::Find("ItemSellingMachineController").GetMethod("RPC_RecoverExplosion", 0);
+            static BNM::Method<void> press = Game::Find("ItemSellingMachineController").GetMethod("RPC_ButtonPressed", 1);
+            static BNM::Method<void> start = Game::Find("ItemSellingMachineController").GetMethod("RPC_StartItemSelling", 1);
+            if (!machine || !machine->Alive() || !press.IsValid() || !start.IsValid()) return false;
+
+            if (recover.IsValid()) BNM::TryInvoke([&] { recover[machine](); });
+
+            int pressed = 0;
+            for (int button = 0; button < 11; ++button) {
+                if (!BNM::TryInvoke([&] { press[machine](button); }).IsValid()) ++pressed;
+            }
+            if (pressed == 0) return false;
+
+            return !BNM::TryInvoke([&] { start[machine](0.01f); }).IsValid();
         }
 
         void EndMoneyRun(const std::string& message) {
@@ -449,36 +465,31 @@ namespace BloodedVR::BurgerBot {
         std::string StartMoneyRun() {
             if (moneyRun.active) return "I'm already running the room-wide money routine.";
             if (!ItemMods::CanSpawn()) return "I cannot spawn the Tree Stick right now.";
-            if (!HasMethod("ItemSellingMachineController", "ButtonPressed", 1)
-                    || !HasMethod("ItemSellingMachineController", "get_randomButtonId", 0)
-                    || !HasField("ItemSellingMachineController", "_view")
-                    || !HasField("ItemSellingMachineView", "_itemTriggers")
+            if (!HasMethod("ItemSellingMachineController", "RPC_ButtonPressed", 1)
+                    || !HasMethod("ItemSellingMachineController", "RPC_StartItemSelling", 1)
+                    || !HasField("ItemSellingMachineController", "_isSellingInProgress")
+                    || !HasField("ItemSellingMachineController", "_isExploded")
+                    || !HasField("ItemSellingMachineController", "_isOverheated")
+                    || !HasField("ItemSellingMachineController", "_heatMeter")
+                    || (!HasField("ItemSellingMachineController", "_itemSoldValue")
+                        && !HasMethod("ItemSellingMachineController", "set_itemSoldValue", 1))
                     || (!HasMethod("GrabbableItem", "SetAdditionalSellValue", 1)
                         && !HasMethod("GrabbableItem", "RPC_SetAdditionalSellValue", 1)
                         && !HasField("GrabbableItem", "_additionalSellValue"))) {
-                return "The selling machine or Tree Stick value controls are unavailable in this game version.";
+                return "The Stick = 300k selling controls are unavailable in this game version.";
             }
 
             ::Component* machine = FindSellingMachine();
             if (!machine) return "I cannot find a selling machine in this room.";
-            if (!SellingMachineDropPoint(machine)) return "I found the selling machine, but cannot find its item tray.";
 
             moneyRun.machine.Set(machine);
             moneyRun.item.Set(nullptr);
             moneyRun.step = MoneyStep::Ready;
             moneyRun.sales = 0;
             moneyRun.next = Runtime::Now();
-            moneyRun.deadline = moneyRun.next + 30.0;
-            moneyRun.itemMissingAt = -1.0;
-            moneyRun.nextPoll = 0.0;
-            moneyRun.sellingNow = false;
-            moneyRun.overheatedNow = false;
-            moneyRun.explodedNow = false;
-            moneyRun.soldValueNow = 0;
             moneyRun.active = true;
-            moneyRun.sawSelling = false;
-            return "Starting the room-wide money run. I'll sell up to " + BotBrain::Number(kMoneyStickSales)
-                    + " Tree Sticks with a 300,000 bonus, letting the machine recover between sales, until everyone reaches the 9,999,999 cap.";
+            return "Starting the Stick = 300k loop. I'll repeat the same machine recovery and sell RPC sequence up to "
+                    + BotBrain::Number(kMoneyStickSales) + " times, with a pause between cycles.";
         }
 
         void TickMoneyRun() {
@@ -489,104 +500,40 @@ namespace BloodedVR::BurgerBot {
             ::Component* machine = moneyRun.machine.Get();
             if (!machine) return EndMoneyRun("I stopped the money run because the selling machine disappeared.");
 
-            if (now >= moneyRun.nextPoll) {
-                if (!ReadSellingMachine(machine, moneyRun.sellingNow, moneyRun.overheatedNow, moneyRun.explodedNow, moneyRun.soldValueNow))
-                    return EndMoneyRun("I stopped the money run because I lost access to the selling machine.");
-                moneyRun.nextPoll = now + 0.12;
-            }
-
-            const bool selling = moneyRun.sellingNow;
-            const bool overheated = moneyRun.overheatedNow;
-            const bool exploded = moneyRun.explodedNow;
-            const int soldValue = moneyRun.soldValueNow;
-
             if (moneyRun.step == MoneyStep::Ready) {
                 if (now < moneyRun.next) return;
-                if (selling || overheated || exploded) {
-                    if (now >= moneyRun.deadline) return EndMoneyRun("The selling machine did not recover, so I stopped.");
-                    moneyRun.next = now + 0.25;
-                    return;
-                }
+                ::Transform* transform = machine->GetTransform();
+                if (!transform || !transform->Alive()) return EndMoneyRun("I lost the selling machine position, so I stopped.");
 
-                ::Transform* tray = SellingMachineDropPoint(machine);
-                if (!tray) return EndMoneyRun("I lost the selling machine's item tray, so I stopped.");
-                ::Component* stick = ItemMods::Spawn("item_treestick", tray->GetPosition() + Vector3(0.0f, 0.12f, 0.0f), Quaternion());
+                ::Component* stick = ItemMods::Spawn("item_treestick",
+                        transform->GetPosition() + Vector3(0.0f, 2.0f, 0.0f), Quaternion());
                 if (!stick) return EndMoneyRun("I could not spawn the Tree Stick, so I stopped.");
-                if (!SetMoneyStickValue(stick)) {
+
+                ::Component* item = MoneyStickItem(stick);
+                if (!item || !SetMoneyStickValue(item)) {
                     ItemMods::Despawn(stick);
-                    return EndMoneyRun("I could not set the Tree Stick's 300,000 sell bonus, so I stopped.");
+                    return EndMoneyRun("I could not set the Tree Stick's 300,000 sell value, so I stopped.");
                 }
+                if (!PrepareMoneyMachine(machine))
+                    return EndMoneyRun("I could not prepare the selling machine, so I stopped.");
 
                 moneyRun.item.Set(stick);
-                moneyRun.sawSelling = false;
-                moneyRun.itemMissingAt = -1.0;
-                moneyRun.step = MoneyStep::WaitingForButton;
-                moneyRun.next = now + 0.8;
-                moneyRun.deadline = now + 12.0;
+                moneyRun.step = MoneyStep::Trigger;
+                moneyRun.next = now + 0.5;
                 return;
             }
 
-            if (moneyRun.step == MoneyStep::WaitingForButton) {
-                if (now < moneyRun.next) return;
-                if (selling) {
-                    moneyRun.step = MoneyStep::Selling;
-                    moneyRun.sawSelling = true;
-                    moneyRun.deadline = now + 18.0;
-                    moneyRun.next = now + 0.15;
-                    return;
-                }
-                if (!moneyRun.item.Get()) {
-                    moneyRun.step = MoneyStep::Selling;
-                    moneyRun.itemMissingAt = now;
-                    moneyRun.deadline = now + 18.0;
-                    moneyRun.next = now + 0.15;
-                    return;
-                }
-                if (overheated || exploded) {
-                    if (now >= moneyRun.deadline) return EndMoneyRun("The selling machine did not become ready, so I stopped.");
-                    moneyRun.next = now + 0.25;
-                    return;
-                }
+            if (now < moneyRun.next) return;
+            if (!StartMoneyMachineSale(machine))
+                return EndMoneyRun("The Stick = 300k sale RPC sequence failed, so I stopped.");
 
-                static BNM::Method<int> getButton = Game::Find("ItemSellingMachineController").GetMethod("get_randomButtonId", 0);
-                static BNM::Method<void> pressButton = Game::Find("ItemSellingMachineController").GetMethod("ButtonPressed", 1);
-                if (!getButton.IsValid() || !pressButton.IsValid()) return EndMoneyRun("I cannot operate the selling machine's buttons.");
-                int button = 0;
-                if (BNM::TryInvoke([&] { button = getButton[machine](); }).IsValid())
-                    return EndMoneyRun("I could not read a valid selling-machine button, so I stopped.");
-                if (button < 0) return EndMoneyRun("The selling machine returned an invalid button, so I stopped.");
-                if (BNM::TryInvoke([&] { pressButton[machine](button); }).IsValid())
-                    return EndMoneyRun("The selling machine rejected the button press, so I stopped.");
+            moneyRun.item.Set(nullptr);
+            ++moneyRun.sales;
+            if (moneyRun.sales >= kMoneyStickSales)
+                return EndMoneyRun("The room-wide money loop finished all " + BotBrain::Number(moneyRun.sales) + " Stick = 300k cycles.");
 
-                moneyRun.step = MoneyStep::Selling;
-                moneyRun.next = now + 0.15;
-                moneyRun.deadline = now + 18.0;
-                return;
-            }
-
-            if (moneyRun.step == MoneyStep::Selling) {
-                if (now < moneyRun.next) return;
-                moneyRun.next = now + 0.15;
-                if (selling) moneyRun.sawSelling = true;
-
-                const bool itemAlive = moneyRun.item.Get() != nullptr;
-                if (!itemAlive && moneyRun.itemMissingAt < 0.0) moneyRun.itemMissingAt = now;
-                if (!itemAlive && moneyRun.sawSelling && !selling && soldValue >= kMoneyStickBonus) {
-                    ++moneyRun.sales;
-                    moneyRun.item.Set(nullptr);
-                    if (moneyRun.sales >= kMoneyStickSales) {
-                        return EndMoneyRun("The money run is complete. Everyone has received enough room-wide sales to reach the 9,999,999 money cap.");
-                    }
-                    moneyRun.step = MoneyStep::Ready;
-                    moneyRun.next = now + 0.35;
-                    moneyRun.deadline = now + 25.0;
-                    return;
-                }
-                if (!itemAlive && !selling && moneyRun.itemMissingAt >= 0.0 && now - moneyRun.itemMissingAt >= 3.0)
-                    return EndMoneyRun("The Tree Stick disappeared without a confirmed 300,000 sale, so I stopped.");
-                if (now >= moneyRun.deadline)
-                    return EndMoneyRun("I could not confirm the Tree Stick sale, so I stopped rather than keep spawning items.");
-            }
+            moneyRun.step = MoneyStep::Ready;
+            moneyRun.next = now + 1.5;
         }
 
         std::string Act(const Request& request, const Job& job, ::Transform* head, Other* speaker, std::vector<std::string>& served) {
