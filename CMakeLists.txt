@@ -140,6 +140,7 @@ add_library(BloodedAC SHARED
         src/Game/Drive.cpp
         src/Game/Frozen.cpp
         src/Game/Game.cpp
+        src/Game/Hurt.cpp
         src/Game/Gun.cpp
         src/Game/GrabLock.cpp
         src/Game/Orb.cpp
@@ -164,6 +165,12 @@ add_library(BloodedAC SHARED
         src/Menu/Pages.cpp
         src/Menu/Scene.cpp
         src/Mods/AlmightyPush.cpp
+        src/Mods/AntiMute.cpp
+        src/Mods/CosmeticUnlock.cpp
+        src/Mods/HurtPlayers.cpp
+        src/Mods/ItemGuns.cpp
+        src/Mods/ItemProtect.cpp
+        src/Mods/MobAccess.cpp
         src/Mods/BagInBag.cpp
         src/Mods/Blast.cpp
         src/Mods/CarAircraft.cpp

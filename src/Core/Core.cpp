@@ -369,6 +369,12 @@ namespace BloodedVR {
         Setting& warpFar = Integer("Dragon Ball", "warp_far", "Teleport Distance (m)", 50, 10, 100, 5);
         Setting& kiRange = Integer("Dragon Ball", "ki_range", "Blast Size (m)", 6, 3, 15);
         Setting& kiPower = Integer("Dragon Ball", "ki_power", "Item Blast Speed (0 = Off)", 18, 0, 30);
+
+        Setting& hurtDamage = Integer("Power", "hurt_damage", "Powers Damage To Players", 60, 1, 999, 5);
+        Setting& hurtKill = Toggle("Power", "hurt_kill", "Powers One Shot Players", false);
+        Setting& hurtRadius = Decimal("Power", "hurt_radius", "Player Hit Area %", 1.0f, 0.5f, 2.5f, 0.1f);
+        Setting& launchForce = Decimal("Gun", "launch_force", "Launch Gun Force", 30.0f, 1.0f, 200.0f, 1.0f);
+        Setting& launchRepeat = Decimal("Gun", "launch_repeat", "Launch Gun Repeat", 0.3f, 0.05f, 2.0f, 0.05f);
         Setting& carEngine = Choice("", "car_engine", "Engine", 2, {"4 Cylinder", "V6", "V8", "V10", "V12", "Rally Turbo", "Diesel Truck", "Motorbike", "Chopper", "Electric", "My Files", "Propeller Plane", "Fighter Jet", "Helicopter"});
         Setting& carSpeed = Integer("Car", "car_speed", "Top Speed (mph)", 50, 10, 150, 5);
         Setting& carSeconds = Integer("Car", "car_seconds", "Seconds To Top Speed", 5, 1, 15);
