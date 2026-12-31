@@ -3,11 +3,9 @@
 #include "Core.hpp"
 #include "Game.hpp"
 #include "Scene.hpp"
-#include "Mods.hpp"
 
 #include <android/log.h>
 
-#include <algorithm>
 #include <cctype>
 #include <mutex>
 
@@ -48,8 +46,9 @@ namespace BloodedVR::Room {
             }
 
             bool found = false;
-            for (NetPlayer* other : Mods::OtherPlayers()) {
-                if (other && other->Alive() && IsNamedPlayer(other->DisplayName())) {
+            for (UnityObject* object : Objects(NetPlayer::Type())) {
+                auto* other = reinterpret_cast<NetPlayer*>(object);
+                if (other && other->Alive() && !other->IsMine() && IsNamedPlayer(other->DisplayName())) {
                     found = true;
                     break;
                 }
