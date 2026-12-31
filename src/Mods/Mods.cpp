@@ -26,6 +26,8 @@
 #include "BurgerBot.hpp"
 #include "Domain.hpp"
 #include "Room.hpp"
+#include "JoinRandom.hpp"
+#include "Whitelist.hpp"
 #include "Wings.hpp"
 #include "Dumper.hpp"
 #include "Emotes.hpp"
@@ -682,6 +684,8 @@ namespace BloodedVR::Mods {
         Missiles::Register();
         RockPrinter::Register();
         Room::Register();
+        JoinRandom::Register();
+        Whitelist::Register();
         BlackHole::Register();
         AirStrike::Register();
         Builder::Register();
@@ -746,6 +750,7 @@ namespace BloodedVR::Mods {
         nextList = now + 1.0;
         const std::vector<NetPlayer*> others = Others();
         MenuUsers::Update(others);
+        JoinRandom::Tick();
         MobAccess::Tick();
         BurgerBot::Update(others);
         std::vector<PlayerEntry> entries;
