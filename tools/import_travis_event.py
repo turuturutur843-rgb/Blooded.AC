@@ -116,7 +116,7 @@ def main() -> None:
             "assets": assets,
         }
         (folder / "IMPORT.json").write_text(
-            json.dumps(metadata, indent=2) + "\\n",
+            json.dumps(metadata, indent=2) + "\n",
             encoding="utf-8",
         )
 
