@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "server" / "events" / "fight"
 ORIGIN = "https://astro-online.astro-online.workers.dev/ac/api/event/fight/"
 MAX_FILE = 64 * 1024 * 1024
-NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\Z")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 
 
 def get_bytes(name: str) -> bytes:
@@ -113,7 +113,7 @@ def main() -> None:
                     "assets": sorted(path.name for path in folder.iterdir()),
                 },
                 indent=2,
-            ) + "\\n",
+            ) + "\n",
             encoding="utf-8",
         )
         if TARGET.exists():
