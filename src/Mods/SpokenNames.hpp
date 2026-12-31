@@ -134,6 +134,23 @@ namespace BloodedVR::BotBrain {
 
     inline const std::unordered_map<std::string_view, std::string_view>& SpokenItems() {
         static const std::unordered_map<std::string_view, std::string_view> items = {
+            {"item_ampbattery", "Amp Battery"},
+            {"item_ampbattery_mega", "Mega Amp Battery"},
+            {"item_backpack_realistic", "Realistic Backpack"},
+            {"item_brick", "Brick"},
+            {"item_deck_of_chances", "Deck of Chances"},
+            {"item_deck_of_chances_card", "Deck of Chances Card"},
+            {"item_motor", "Motor"},
+            {"item_pedestal_1", "Pedestal One"},
+            {"item_pedestal_2", "Pedestal Two"},
+            {"item_pedestal_3", "Pedestal Three"},
+            {"item_pedestal_4", "Pedestal Four"},
+            {"item_pet", "Pet"},
+            {"item_piston", "Piston"},
+            {"item_quest_vhs_lake", "V H S Lake"},
+            {"item_quest_vhs_vhs_core", "V H S Core"},
+            {"item_sludge", "Sludge"},
+            {"item_squishy_template", "Squishy Template"},
             {"item_alchemist_book", "Alchemist Book"},
             {"item_ammo_pouch", "Ammo Pouch"},
             {"item_animal_pistol", "Animal Pistol"},
