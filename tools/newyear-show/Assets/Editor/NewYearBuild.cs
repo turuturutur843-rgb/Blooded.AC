@@ -92,9 +92,15 @@ public static class NewYearBuild
         foreach (float t in HighlightStarts())
             buzzes.Add(new Buzz { time = t, strength = 0.30f, seconds = 0.10f });
         buzzes.Add(new Buzz { time = Midnight, strength = 1.0f, seconds = 0.45f });
+        // Midnight chime: strokes 2..12 of the bell on every beat (gen_music.py), fading out
+        for (int k = 1; k < 12; k++)
+            buzzes.Add(new Buzz { time = Midnight + 0.5f * k, strength = 0.55f - 0.03f * k, seconds = 0.08f });
         buzzes.Add(new Buzz { time = Midnight + 2.2f, strength = 0.35f, seconds = 0.20f }); // 2027 written in the sky
         buzzes.Add(new Buzz { time = Midnight + 8.0f, strength = 0.4f, seconds = 0.15f });
-        buzzes.Add(new Buzz { time = Midnight + 42.0f, strength = 0.7f, seconds = 0.25f });
+        buzzes.Add(new Buzz { time = Midnight + 10.0f, strength = 0.25f, seconds = 0.12f }); // Auld Lang Syne, verse 1
+        buzzes.Add(new Buzz { time = Midnight + 26.0f, strength = 0.35f, seconds = 0.15f }); // verse 2, full band
+        buzzes.Add(new Buzz { time = Midnight + 42.0f, strength = 0.7f, seconds = 0.25f });  // finale
+        buzzes.Add(new Buzz { time = Midnight + 52.0f, strength = 0.8f, seconds = 0.30f });  // final chord (last burst is at +51.2)
         buzzes.Add(new Buzz { time = Midnight + 60.0f, strength = 0.3f, seconds = 0.15f });
         buzzes.Sort((x, y) => x.time.CompareTo(y.time));
 

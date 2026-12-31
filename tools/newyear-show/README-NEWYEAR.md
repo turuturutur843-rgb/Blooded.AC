@@ -1,32 +1,96 @@
-# New Year 2027 show
+# New Year 2027 event (Blooded.AC)
 
-## Rebuild the bundle (needs Unity 6000.2.9f1 with Android Build Support)
+A 214-second New Year's Eve show for Animal Company on Quest: a night-sky dome with fireworks, "best of 2026" slides,
+a 10..1 countdown, midnight with a bell chime, Auld Lang Syne, a finale and a thank-you. The server schedules it so show
+second 150 lands on real midnight. Everything the headset plays comes from one Unity AssetBundle plus `sound.mp3`.
 
-1. Open this folder as a Unity project once (or run batch mode below).
-2. `Unity.exe -batchmode -quit -projectPath . -buildTarget Android -executeMethod NewYearBuild.Build -logFile build.log`
-3. Look for `NEWYEAR_BUILD_OK` in `build.log`; the bundle is `out/quest-1.bundle`.
-4. `python publish_bundle.py` copies it into `server/events/newyear/` and rewrites `quest.json`.
+Nothing here has been run on a headset by the author of this README; the Unity project, the shaders and the
+bundle have never been built or tested inside this toolchain. Do a rehearsal first (see "Run it").
 
-## Regenerate art and music (optional, outputs are already included)
+## What is where
 
-- `python gen_images.py` - cards, countdown digits, clock glyph atlas (uses Georgia/Bahnschrift on Windows, look-alike fonts elsewhere)
-- `python gen_music.py` - writes `server/events/newyear/sound.mp3` (needs numpy; ffmpeg for the mp3)
+| Path | What |
+|---|---|
+| `tools/newyear-show/` | Unity 6000.2.9f1 project (Android), art/music generators, publish script |
+| `tools/newyear-show/Assets/Editor/NewYearBuild.cs` | builds the prefab, timeline and bundle (`NewYearBuild.Build`) |
+| `tools/newyear-show/Assets/Shaders/` | `Sky.shader` (sky, fireworks, fountains, 2027, lanterns), `Confetti.shader`, `Card.shader`, `Clock.shader` |
+| `tools/newyear-show/gen_images.py` | cards, countdown digits, clock glyph atlas |
+| `tools/newyear-show/gen_music.py` | the whole soundtrack |
+| `tools/newyear-show/publish_bundle.py` | copies the built bundle into the server and rewrites `quest.json` |
+| `server/events/newyear/` | what the server hands out: `quest-<hash>.bundle`, `quest.json`, `sound.mp3`, `newyear.lrc` |
+| `server/server.py` | scheduling (`NEWYEAR_*`) |
 
-## How the timing works
+## Timeline
 
-Show second 150 (`NewYearBuild.Midnight`, `MIDNIGHT` in `gen_music.py`, `NEWYEAR_PRE_SECONDS` in `server/server.py`) is midnight.
-When the owner presses Start the server schedules the show so that second lands on real midnight (`NEWYEAR_MIDNIGHT` in `.env`):
+Show seconds; midnight `M` = 150 (`NewYearBuild.Midnight`, `MIDNIGHT` in `gen_music.py`, `NEWYEAR_PRE_SECONDS` in `server.py`).
 
-- 0 to 30 minutes before the pre-show begins: players get "Starts in N seconds" and the show begins on time.
-- Already inside the last 150 seconds: the show joins in progress, still aligned to real midnight.
-- Any other time (too early, or after midnight): rehearsal, the whole show runs after 8 seconds with a pretend midnight.
+| Show time | Picture | Sound |
+|---|---|---|
+| 0-8 | intro card, live clock and label (until ~152.6) | calm bell arpeggio over a pad swell |
+| 8-128 | eight "Best of 2026" slides, 15 s each (8, 23, 38, 53, 68, 83, 98, 113); quiet sky bursts every 4.5 s from 7 | build: pad and plucks, then bass and drums join from slide 2-4 on, flute melody from 68, bigger drums and stabs from 98, snare build 120-128; a reverse crash, crash and bell on every slide start |
+| 128-139.5 | GET READY 2027 card | drums thin out, suspended pads, riser |
+| 140-150 | digits 10..1 (one per second), ground fountains at half strength, countdown volley (11 bursts, M-10 to M-1) | tense: tick per digit, heartbeat kick, snare roll that speeds up, toms, riser, then a 0.22 s near-silence |
+| 150 | HAPPY NEW YEAR (150-178), midnight volley (26 bursts, every 0.28 s), full fountains, confetti falls | big midnight hit exactly at 150 and twelve bell strokes, one per beat (150-155.5) |
+| 152.2-160.7 | "2027" written in the sky (wipe 152.2-153.8, fade 158.2-160.7), lanterns rise from 154 | rising bell per digit, shimmer, reverse crash at 159.8 |
+| 158-195 | celebration volley (42 bursts, every 0.9 s from 158) | celebration groove 150-160 |
+| 160-176 | | Auld Lang Syne, verse 1: flute and bells, light percussion |
+| 176-192 | | Auld Lang Syne, verse 2: full band |
+| 190-212 | THANK YOU card | |
+| 192-204 | finale volley (52 bursts, every 0.18 s, 192-201.2), fountains 192-207 | tune at double speed on supersaws, run up and snare roll 200-202, final chord at 202 |
+| 205-214 | outro volley (6 bursts, every 2.4 s from 205) | music-box ending of the tune, held C 212-214, fade out |
 
-`NEWYEAR_AUTOSTART=1` makes the server press Start by itself 150 seconds before midnight.
+Each firework burst has a launch whoosh 0.75 s before it (the rocket trail in the shader) and a boom on the burst.
+Haptics (Quest controllers): ticks for 10..1, one per slide start, M, a fading buzz on strokes 2-12 of the chime, M+2.2,
+M+8, M+10 (verse 1), M+26 (verse 2), M+42 (finale), M+52 (final chord) and M+60.
 
-## Show contents (checkpoint 2)
+Auld Lang Syne is a traditional tune (public domain); the arrangement and sounds are generated by `gen_music.py`.
+The node order is hashed by the mod and must not change: show, sky, confetti, digit10..digit1, slide1..slide8,
+year2027, happy, thanks, clocklabel, clock. Add nodes only through the same helpers in `NewYearBuild.cs`, in the same order.
 
-- 0-8 s intro card, then eight "best of 2026" slides of 15 s (8-128 s): flying, items, 20 themes, emote wheel, plugins, search and hand-held, Blood Bot, car mode and more. The slides use crops of the real screenshots in `docs/` (set `BLOODED_DOCS` if `gen_images.py` is run from somewhere else).
-- 128-139.5 s "GET READY 2027", 140-150 s the 10..1 digits, 150 s HAPPY NEW YEAR, 190 s THANK YOU.
-- Sky.shader fireworks: peony, willow, double ring, crackle, palm, heart and tilted-ring bursts, nine ground fountains (M-10, M..M+24, M+42..M+57), "2027" written in the sky at M+2.2..M+10.7, rising sky lanterns after midnight.
-- Confetti.shader on a 9 m dome node `confetti` (active M-0.2 to end-1.6): confetti and streamers falling after midnight.
-- Node order is hashed by the mod: show, sky, confetti, digit10..digit1, slide1..slide8, year2027, happy, thanks, clocklabel, clock. The mod needs no rebuild for node changes as long as the bundle and timeline are rebuilt together.
+## Regenerate art and music (outputs are already in the repo)
+
+- Art: `python gen_images.py` (in `tools/newyear-show`). Uses Georgia/Bahnschrift on Windows and look-alike fonts elsewhere. The slides crop real screenshots from `docs/` (set `BLOODED_DOCS` if you run it from somewhere else).
+- Music: `python gen_music.py` (in `tools/newyear-show`, because the output path is relative to the repo). Needs numpy and about 2 GB of RAM, takes about a minute or two, and writes `tools/newyear-show/sound.wav` (not committed, delete it afterwards) and `server/events/newyear/sound.mp3` (192 kbps, about 5 MB) when `ffmpeg` is on the PATH. It prints the length, peak and per-section loudness, and ffmpeg's EBU R128 summary.
+- If you change the timeline (`Midnight`, slide times, volleys), change the same numbers in `gen_music.py` (`MIDNIGHT`, `DUR`, `SLIDE_*`, `VOLLEYS`) and `NEWYEAR_PRE_SECONDS` in `server/server.py`, then regenerate the music and rebuild the bundle.
+
+## Rebuild the bundle (Unity 6000.2.9f1 with Android Build Support)
+
+1. `Unity.exe -batchmode -quit -projectPath tools\newyear-show -buildTarget Android -executeMethod NewYearBuild.Build -logFile build.log`
+2. Look for `NEWYEAR_BUILD_OK` in `build.log`. The bundle is `tools/newyear-show/out/quest-1.bundle`. If the line is missing, read the errors in the log (shader compile errors show up there).
+3. `python publish_bundle.py` copies it to `server/events/newyear/quest-<hash>.bundle`, deletes older `quest-*.bundle` files there and rewrites `quest.json`.
+4. Deploy the `server/events/newyear/` folder (bundle, `quest.json`, `sound.mp3`).
+
+Music-only changes need no Unity build: regenerate `sound.mp3` and deploy it. The mod does not need a new build for show changes.
+
+## Run the server
+
+Settings go in `server/.env` (see `.env.example` / `.env.docker.example`):
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `NEWYEAR_MIDNIGHT` | local midnight as ISO 8601 with offset (Poland, CET: `2027-01-01T00:00:00+01:00`) | that |
+| `NEWYEAR_WINDOW_SECONDS` | how long before the 150 s pre-show the owner may press Start for a live show | `1800` |
+| `NEWYEAR_MODE` | `auto` = live when close enough to midnight, otherwise rehearsal; `rehearsal` = always a rehearsal | `auto` |
+| `NEWYEAR_AUTOSTART` | `1` = the server presses Start itself 150 s before midnight | `0` |
+
+When the owner presses Start in `auto` mode:
+
+- between 0 and `NEWYEAR_WINDOW_SECONDS` before the pre-show: players see "Starts in N seconds" and the show runs so second 150 is real midnight;
+- already inside the last 150 s: the show joins in progress, still aligned to midnight;
+- any other time (too early or after midnight): rehearsal, the whole show runs after 8 seconds with a pretend midnight.
+
+Run `python server.py` (or `start.bat` / `setup.sh`; see `server/README.md`). Event files are read from disk per request, so a
+non-Docker server does not need a restart after `publish_bundle.py` or a new `sound.mp3` (players may see a cached copy for up to
+5 minutes). A Docker server bakes `events/` into the image: `docker compose up -d --build`. Changing `.env` needs a restart.
+
+Do a rehearsal on the headset (`NEWYEAR_MODE=rehearsal`, press Start) before the real night.
+
+## Troubleshooting
+
+- **No `NEWYEAR_BUILD_OK` in the log**: open `build.log`, search for `error`. A shader error means the sky or confetti dome will be pink or missing; fix the shader and rebuild.
+- **Players get an old show or old music**: check that `quest.json` points at the new `quest-<hash>.bundle` and that the file exists; Docker needs `--build`; clear the 5 minute cache or wait.
+- **Music and picture drift apart**: the audio file must be about 214 s. `ffprobe sound.mp3` should say 214.0 s. Rebuild the music if `MIDNIGHT` or the volley numbers were edited in only one place.
+- **Show starts as a rehearsal on the real night**: check `NEWYEAR_MIDNIGHT` (offset!), the server clock/timezone, `NEWYEAR_MODE` and that Start was pressed less than `NEWYEAR_WINDOW_SECONDS` + 150 s before midnight.
+- **`gen_music.py` runs out of memory**: it needs about 2 GB. Close other programs, or lower `SR` to 32000.
+- **`gen_music.py` finishes but there is no mp3**: ffmpeg is not on the PATH; only `sound.wav` was written. Install ffmpeg or convert it yourself: `ffmpeg -i sound.wav -b:a 192k ../../server/events/newyear/sound.mp3`.
+- **The `quest-1.bundle` in git is stale**: after `publish_bundle.py` run `git rm server/events/newyear/quest-1.bundle` (if it is still tracked) and add the new `quest-<hash>.bundle`.
