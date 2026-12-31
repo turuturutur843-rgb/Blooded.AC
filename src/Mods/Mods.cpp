@@ -4,6 +4,7 @@
 #include "Core.hpp"
 #include "Data.hpp"
 #include "BagInBag.hpp"
+#include "StashDupe.hpp"
 #include "CarMode.hpp"
 #include "CleanMic.hpp"
 #include "Concert.hpp"
@@ -750,6 +751,7 @@ namespace BloodedVR::Mods {
         ItemLock::Register();
         Holding::Register();
         BagInBag::Register();
+        StashDupe::Register();
         EndlessGuns::Register();
         WaterShapes::Register();
         WaterStream::Register();

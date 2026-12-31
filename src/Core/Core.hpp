@@ -264,6 +264,7 @@ namespace BloodedVR {
         extern Setting& giveawayItems;
         extern Setting& giveawayKind;
         extern Setting& moneyWorth;
+        extern Setting& stashDupeAmount;
 
         extern Setting& sellValue;
 

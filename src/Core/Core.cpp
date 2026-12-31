@@ -260,6 +260,7 @@ namespace BloodedVR {
         Setting& giveawayItems = Integer("Bag", "giveaway_items", "Items In Each Bag", 30, 1, 30);
         Setting& giveawayKind = Choice("Bag", "giveaway_kind", "Giveaway Bags Hold", 0, {"Rare Items", "Random Items", "Picked Item"});
         Setting& moneyWorth = Choice("Bag", "money_worth", "Money Bag Worth", 4, {"10,000", "50,000", "100,000", "500,000", "1,000,000", "5,000,000"});
+        Setting& stashDupeAmount = Choice("Bag", "stash_dupe_amount", "Stash Dupe Amount", 0, {"2x", "3x", "5x", "10x", "20x", "50x"});
 
         Setting& sellValue = Integer("Experimental", "sell_value", "Sell Value (Times)", 10, 2, 100);
 
