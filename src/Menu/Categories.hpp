@@ -17,6 +17,7 @@ namespace BloodedVR::Category {
     inline constexpr const char* kRoom = "Room";
     inline constexpr const char* kEvents = "Events";
     inline constexpr const char* kOnline = "Online";
+    inline constexpr const char* kWhitelist = "Whitelist";
 
     inline constexpr const char* kSelf = "Yourself";
     inline constexpr const char* kRig = "Rig";
@@ -111,6 +112,7 @@ namespace BloodedVR::Category {
             {kEvents, kTop},
             {kBloodBot, kTop},
             {kOnline, kTop},
+            {kWhitelist, kTop},
             {kPlugins, kTop},
             {kExperimental, kTop},
     };
@@ -122,7 +124,7 @@ namespace BloodedVR::Category {
             "Pull Mod", "Slow Time", "Time Changer", "Climb Anywhere", "Platforms", "Frozone",
             "Spider Walk", "Wall Assist", "No Slip", "Car Mode", "Teleport Gun", "Ender Pearl",
             "Home Trip", "Go Back", "Rewind", "Unstuck", "Void Rescue", "Show Waypoints",
-            "Menu User Markers", "Join Menu Code", "Join Random Room", "Go To Last Room", "Leave Room", "Accept Room Teleports", "Titanic Concert", "New Year 2027", "Skip 10 Seconds",
+            "Menu User Markers", "Join Menu Code", "Join Random Room", "Join Random Menu User", "Go To Last Room", "Leave Room", "Accept Room Teleports", "Titanic Concert", "New Year 2027", "Skip 10 Seconds",
             "RPC Blocker", "Size Changer", "Voice Changer", "Long Arms", "Clean Mic", "Quick Wheel",
             "Punch Mod", "Give Self Money", "Ghost Monkey", "Invisible", "Rig Gun", "Grab Rig",
             "Fake Lag", "Spin Bot", "Head Trick", "Night Vision", "Head Lamp", "Wrist Info",
@@ -151,6 +153,9 @@ namespace BloodedVR::Category {
             "Emote Wheel", "Stop Emote", "Emote Sounds", "Play Theremin", "Play Ukulele", "Song Player",
             "Tracking Missiles", "Rock Printer", "Undo Print", "Blood Bot", "Voice Control", "Test Voice",
             "Giant Water Ball", "Bot Movement", "Bag Of Held Item", "Item Kit Bag", "Increase Sell Value", "Sell From Anywhere",
+            "Whitelist Spawn Picked Item At Hand", "Whitelist Spawn Picked Prefab At Hand", "Whitelist Play Picked Effect At Hand",
+            "Whitelist Light Fire At Hand", "Whitelist Blast At Hand", "Whitelist Splash At Hand",
+            "Whitelist Smoke Puff At Hand", "Whitelist Smoke Burst At Hand", "Whitelist Fire Projectile From Hand",
             "Il2Cpp Dump",
     };
 
