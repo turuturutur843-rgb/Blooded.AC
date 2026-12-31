@@ -424,14 +424,14 @@ namespace BloodedVR::BurgerBot {
             if (!machine || !machine->Alive() || !selling.IsValid() || !exploded.IsValid()
                     || !overheated.IsValid() || !heat.IsValid() || (!soldValue.IsValid() && !setSoldValue.IsValid())) return false;
 
-            if (BNM::TryInvoke([&] { selling[machine].Set(false); }).IsValid()) return false;
-            if (BNM::TryInvoke([&] { exploded[machine].Set(false); }).IsValid()) return false;
-            if (BNM::TryInvoke([&] { overheated[machine].Set(false); }).IsValid()) return false;
-            if (BNM::TryInvoke([&] { heat[machine].Set(0.0f); }).IsValid()) return false;
+            if (BNM::TryInvoke([&] { selling[static_cast<void*>(machine)].Set(false); }).IsValid()) return false;
+            if (BNM::TryInvoke([&] { exploded[static_cast<void*>(machine)].Set(false); }).IsValid()) return false;
+            if (BNM::TryInvoke([&] { overheated[static_cast<void*>(machine)].Set(false); }).IsValid()) return false;
+            if (BNM::TryInvoke([&] { heat[static_cast<void*>(machine)].Set(0.0f); }).IsValid()) return false;
 
             bool valueSet = false;
             if (soldValue.IsValid())
-                valueSet = !BNM::TryInvoke([&] { soldValue[machine].Set(kMoneyStickBonus); }).IsValid();
+                valueSet = !BNM::TryInvoke([&] { soldValue[static_cast<void*>(machine)].Set(kMoneyStickBonus); }).IsValid();
             if (setSoldValue.IsValid())
                 valueSet = !BNM::TryInvoke([&] { setSoldValue[machine](kMoneyStickBonus); }).IsValid() || valueSet;
             return valueSet;
