@@ -27,6 +27,7 @@ namespace BloodedVR::BotBrain {
         const std::map<std::string, const char*, std::less<>> kSame = {{"golden", "gold"}, {"gigantic", "giant"}, {"massive", "giant"}, {"enormous", "huge"}, {"violet", "purple"},
                                                                        {"magenta", "pink"}, {"lime", "green"}, {"dont", "don't"},
                                                                        {"max", "maximum"}, {"maxximum", "maximum"}, {"maximun", "maximum"}, {"maximumm", "maximum"},
+                                                                       {"maxmimum", "maximum"}, {"maximium", "maximum"}, {"maxium", "maximum"}, {"maxed", "maximum"}, {"maxxed", "maximum"},
                                                                        {"maximize", "maximum"}, {"maximise", "maximum"}};
         constexpr int kGoldHue = 35;
         constexpr float kNear = 0.8f;
@@ -981,7 +982,10 @@ namespace BloodedVR::BotBrain {
             "max everyone money", "maximum money for everyone", "max money for everyone", "maximum money for everybody", "max money for everybody",
             "make all players get maximum money", "make all players max money", "give all players maximum money", "get everyone to maximum money",
             "get everybody to max money", "give the whole lobby max money", "make the whole lobby rich", "maximise everyones money", "maximize everyones money",
-            "make everyone get maxximum money", "make everyone get maximun money", "nine million nine hundred ninety nine thousand nine hundred ninety nine money"}) {
+            "make all players maximum money", "everybody max money", "everyone max money", "all players max money", "bring everyone to max money",
+            "bring everybody to max money", "maximum cash for everyone", "maximum cash for everybody", "max out everyone", "max out everyones money",
+            "max out all players", "get everyone maxed out", "make everyone maxxed out", "make everyone get maxximum money",
+            "make everyone get maximun money", "nine million nine hundred ninety nine thousand nine hundred ninety nine money"}) {
             add(phrase);
             add(wake + " " + phrase);
         }
@@ -1196,7 +1200,11 @@ namespace BloodedVR::BotBrain {
                     || command == "maximum everyone money" || command == "maximum money for everyone" || command == "maximum money for everybody"
                     || command == "make all players get maximum money" || command == "give all players maximum money" || command == "get everyone to maximum money"
                     || command == "get everybody to maximum money" || command == "give the whole lobby maximum money" || command == "make the whole lobby rich"
-                    || command == "maximize everyones money" || command == "maximise everyones money"
+                    || command == "maximum everyones money" || command == "make all players maximum money" || command == "everybody maximum money"
+                    || command == "everyone maximum money" || command == "all players maximum money" || command == "bring everyone to maximum money"
+                    || command == "bring everybody to maximum money" || command == "maximum cash for everyone" || command == "maximum cash for everybody"
+                    || command == "maximum out everyone" || command == "maximum out everyones money" || command == "maximum out all players"
+                    || command == "get everyone maximum out" || command == "make everyone maximum out"
                     || command == "nine million nine hundred ninety nine thousand nine hundred ninety nine money") {
                 return {{Wish::MaxEveryoneMoney}};
             }
