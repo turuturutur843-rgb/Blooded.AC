@@ -270,6 +270,8 @@ add_library(BloodedAC SHARED
         src/Mods/QuickWheel.cpp
         src/Mods/Rig.cpp
         src/Mods/Room.cpp
+        src/Mods/JoinRandom.cpp
+        src/Mods/Whitelist.cpp
         src/Mods/RobotVoice.cpp
         src/Mods/Size.cpp
         src/Mods/Sound.cpp
