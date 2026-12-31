@@ -55,143 +55,6 @@ namespace BloodedVR::BurgerBot {
             std::string name;
         };
 
-        std::vector<std::unique_ptr<Other>> others;
-
-        struct FriendEntry {
-            std::string id;
-            int state = -1;
-        };
-
-        constexpr int kFriend = 0;
-        constexpr int kOutgoingFriendRequest = 1;
-        constexpr int kIncomingFriendRequest = 2;
-
-        bool FriendEntries(std::vector<FriendEntry>& entries) {
-            static BNM::Method<Il2CppObject*> getState = Find("App").GetMethod("get_state", 0);
-            static BNM::Method<Il2CppObject*> getUser = Find("AppState").GetMethod("get_user", 0);
-            static BNM::Method<Il2CppObject*> getFriends = Find("UserState").GetMethod("get_friends", 0);
-            static BNM::Method<Il2CppObject*> getAll = Find("FriendsState").GetMethod("get_all", 0);
-            if (!getState.IsValid() || !getUser.IsValid() || !getFriends.IsValid() || !getAll.IsValid()) return false;
-
-            Il2CppObject* state = getState();
-            Il2CppObject* user = state ? getUser[state]() : nullptr;
-            Il2CppObject* friends = user ? getFriends[user]() : nullptr;
-            Il2CppObject* all = friends ? getAll[friends]() : nullptr;
-            if (!all) return false;
-
-            BNM::Method<Il2CppObject*> getChildren = BNM::Class(all).GetMethod("get_childStateObjects", 0);
-            BNM::Method<Il2CppObject*> getEnumerator = BNM::Class("System.Collections", "IEnumerable").GetMethod("GetEnumerator", 0);
-            BNM::Method<bool> moveNext = BNM::Class("System.Collections", "IEnumerator").GetMethod("MoveNext", 0);
-            BNM::Method<Il2CppObject*> getCurrent = BNM::Class("System.Collections", "IEnumerator").GetMethod("get_Current", 0);
-            if (!getChildren.IsValid() || !getEnumerator.IsValid() || !moveNext.IsValid() || !getCurrent.IsValid()) return false;
-
-            Il2CppObject* children = getChildren[all]();
-            Il2CppObject* iterator = children ? getEnumerator[children]() : nullptr;
-            if (!iterator) return false;
-
-            while (moveNext[iterator]()) {
-                Il2CppObject* entry = getCurrent[iterator]();
-                if (!entry) continue;
-
-                BNM::Method<BNM::Structures::Mono::String*> getUserID = BNM::Class(entry).GetMethod("get_userID", 0);
-                BNM::Method<Il2CppObject*> getFriendshipState = BNM::Class(entry).GetMethod("get_friendshipState", 0);
-                if (!getUserID.IsValid() || !getFriendshipState.IsValid()) continue;
-
-                auto* userID = getUserID[entry]();
-                Il2CppObject* stateValue = getFriendshipState[entry]();
-                if (!userID || !stateValue) continue;
-
-                BNM::Method<int> getValue = BNM::Class(stateValue).GetMethod("get_value", 0);
-                if (!getValue.IsValid()) continue;
-
-                std::string id = userID->str();
-                if (!id.empty()) entries.push_back({std::move(id), getValue[stateValue]()});
-            }
-            return true;
-        }
-
-        bool ScheduleFriendCommand(Il2CppObject* command) {
-            static BNM::Method<Il2CppObject*> schedule = Find("App").GetMethod("ScheduleCommand", 2);
-            if (!command || !schedule.IsValid()) return false;
-            return !BNM::TryInvoke([&] { schedule(command, true); }).IsValid();
-        }
-
-        int UpdateFriendship(const std::string& id, int state) {
-            static BNM::Method<Il2CppObject*> update = Find("FriendCommands").GetMethod("UpdateFriendshipState", 2);
-            if (!update.IsValid() || id.empty()) return 0;
-            Il2CppObject* command = nullptr;
-            if (BNM::TryInvoke([&] { command = update(BNM::CreateMonoString(id), state); }).IsValid()) return 0;
-            return ScheduleFriendCommand(command) ? 1 : 0;
-        }
-
-        int BatchFriendCommand(const char* methodName, const std::vector<std::string>& userIDs) {
-            if (userIDs.empty()) return 0;
-            const BNM::Class stringType("System", "String");
-            if (!stringType.IsValid()) return 0;
-            auto* ids = stringType.NewArray<BNM::Structures::Mono::String*>(static_cast<int>(userIDs.size()));
-            if (!ids) return 0;
-            for (std::size_t i = 0; i < userIDs.size(); ++i) ids->GetData()[i] = BNM::CreateMonoString(userIDs[i]);
-
-            BNM::Method<Il2CppObject*> makeCommand = Find("FriendCommands").GetMethod(methodName, 1);
-            if (!makeCommand.IsValid()) return 0;
-            Il2CppObject* command = nullptr;
-            if (BNM::TryInvoke([&] { command = makeCommand(reinterpret_cast<Il2CppObject*>(ids)); }).IsValid()) return 0;
-            return ScheduleFriendCommand(command) ? static_cast<int>(userIDs.size()) : 0;
-        }
-
-        std::string FriendRequestAction(Wish wish) {
-            std::vector<FriendEntry> entries;
-            if (!FriendEntries(entries)) return "The in-game friends list is not ready yet.";
-
-            std::vector<std::string> incoming;
-            std::vector<std::string> outgoing;
-            for (const FriendEntry& entry : entries) {
-                if (entry.state == kIncomingFriendRequest) incoming.push_back(entry.id);
-                else if (entry.state == kOutgoingFriendRequest) outgoing.push_back(entry.id);
-            }
-
-            if (wish == Wish::AcceptFriendRequests) {
-                int count = 0;
-                for (const std::string& id : incoming) count += UpdateFriendship(id, kFriend);
-                return count ? "Accepted " + BotTalk::Count(count, "friend request") + "." : "There are no incoming friend requests.";
-            }
-            if (wish == Wish::DeclineFriendRequests) {
-                const int count = BatchFriendCommand("DeleteFriends", incoming);
-                return count ? "Declined " + BotTalk::Count(count, "incoming friend request") + "." : "There are no incoming friend requests.";
-            }
-            if (wish == Wish::CancelFriendRequests) {
-                const int count = BatchFriendCommand("DeleteFriends", outgoing);
-                return count ? "Canceled " + BotTalk::Count(count, "pending friend request") + "." : "You have no outgoing pending requests.";
-            }
-
-            std::vector<std::string> add;
-            std::vector<std::string> accept;
-            for (const auto& other : others) {
-                NetPlayer* remote = other ? other->player.Get() : nullptr;
-                if (!remote || remote->IsMine()) continue;
-                const std::string id = remote->UserID();
-                if (id.empty()) continue;
-
-                const auto found = std::find_if(entries.begin(), entries.end(), [&](const FriendEntry& entry) { return entry.id == id; });
-                if (found == entries.end()) add.push_back(id);
-                else if (found->state == kIncomingFriendRequest) accept.push_back(id);
-            }
-            const auto unique = [](std::vector<std::string>& ids) {
-                std::sort(ids.begin(), ids.end());
-                ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
-            };
-            unique(add);
-            unique(accept);
-
-            int accepted = 0;
-            for (const std::string& id : accept) accepted += UpdateFriendship(id, kFriend);
-            const int sent = BatchFriendCommand("AddFriends", add);
-            if (!sent && !accepted) return "Nobody new in the lobby needs a friend request.";
-            if (sent && accepted) return "Sent " + BotTalk::Count(sent, "friend request") + " and accepted " + BotTalk::Count(accepted, "incoming request") + ".";
-            if (sent) return "Sent " + BotTalk::Count(sent, "friend request") + " to the lobby.";
-            return "Accepted " + BotTalk::Count(accepted, "incoming friend request") + ".";
-        }
-
         struct Order {
             std::string id;
             Vector3 place;
@@ -221,6 +84,28 @@ namespace BloodedVR::BurgerBot {
             int lost = 0;
             double shortest = 0.0;
         };
+
+        std::vector<std::unique_ptr<Other>> others;
+
+        constexpr int kMaxRoomMoney = 9999999;
+        constexpr int kMoneyStickBonus = 300000;
+        constexpr int kMoneyStickSales = (kMaxRoomMoney + kMoneyStickBonus - 1) / kMoneyStickBonus;
+
+        enum class MoneyStep { Ready, WaitingForButton, Selling };
+
+        struct MoneyRun {
+            Ref<::Component> machine;
+            Ref<::Component> item;
+            MoneyStep step = MoneyStep::Ready;
+            int sales = 0;
+            double next = 0.0;
+            double deadline = 0.0;
+            double itemMissingAt = -1.0;
+            bool active = false;
+            bool sawSelling = false;
+        };
+
+        MoneyRun moneyRun;
 
         std::deque<Order> orders;
         std::deque<Job> line;
@@ -472,6 +357,204 @@ namespace BloodedVR::BurgerBot {
             return BotTalk::Count(count, name) + (gift ? " for " + request.player : "");
         }
 
+        ::Component* FindSellingMachine() {
+            const BNM::Class type = Find("ItemSellingMachineController");
+            if (!type.IsValid()) return nullptr;
+
+            ::Transform* head = player ? player->Head() : nullptr;
+            ::Component* best = nullptr;
+            float closest = 1.0e30f;
+            for (UnityObject* object : Objects(type)) {
+                auto* machine = reinterpret_cast<::Component*>(object);
+                if (!machine || !machine->Alive()) continue;
+                ::Transform* transform = machine->GetTransform();
+                if (!transform || !transform->Alive()) continue;
+                if (!head) return machine;
+
+                const float distance = Vector3::Distance(head->GetPosition(), transform->GetPosition());
+                if (best && distance >= closest) continue;
+                closest = distance;
+                best = machine;
+            }
+            return best;
+        }
+
+        ::Transform* SellingMachineDropPoint(::Component* machine) {
+            static BNM::Field<Il2CppObject*> viewField = Find("ItemSellingMachineController").GetField("_view");
+            using TriggerArray = BNM::Structures::Mono::Array<Il2CppObject*>;
+            static BNM::Field<TriggerArray*> triggerField = Find("ItemSellingMachineView").GetField("_itemTriggers");
+            if (!machine || !viewField.IsValid() || !triggerField.IsValid()) return nullptr;
+
+            Il2CppObject* view = viewField[machine].Get();
+            TriggerArray* triggers = view ? triggerField[view].Get() : nullptr;
+            Il2CppObject** entries = triggers ? triggers->GetData() : nullptr;
+            if (!entries) return nullptr;
+
+            for (int i = 0; i < 3; ++i) {
+                auto* trigger = reinterpret_cast<::Component*>(entries[i]);
+                if (!trigger || !trigger->Alive()) continue;
+                ::Transform* transform = trigger->GetTransform();
+                if (transform && transform->Alive()) return transform;
+            }
+            return nullptr;
+        }
+
+        bool SetMoneyStickValue(::Component* item) {
+            static BNM::Method<void> setValue = Find("GrabbableItem").GetMethod("SetAdditionalSellValue", 1);
+            static BNM::Method<void> rpcSetValue = Find("GrabbableItem").GetMethod("RPC_SetAdditionalSellValue", 1);
+            static BNM::Field<int> additionalValue = Find("GrabbableItem").GetField("_additionalSellValue");
+            if (!item) return false;
+
+            if (setValue.IsValid() && !BNM::TryInvoke([&] { setValue[item](kMoneyStickBonus); }).IsValid()) return true;
+            if (rpcSetValue.IsValid() && !BNM::TryInvoke([&] { rpcSetValue[item](kMoneyStickBonus); }).IsValid()) return true;
+            if (additionalValue.IsValid()) {
+                additionalValue[static_cast<void*>(item)].Set(kMoneyStickBonus);
+                return true;
+            }
+            return false;
+        }
+
+        bool ReadSellingMachine(::Component* machine, bool& selling, bool& overheated, bool& exploded, int& soldValue) {
+            static BNM::Method<bool> getSelling = Find("ItemSellingMachineController").GetMethod("get_isSellingInProgress", 0);
+            static BNM::Method<bool> getOverheated = Find("ItemSellingMachineController").GetMethod("get_isOverheated", 0);
+            static BNM::Method<bool> getExploded = Find("ItemSellingMachineController").GetMethod("get_isExploded", 0);
+            static BNM::Method<int> getSoldValue = Find("ItemSellingMachineController").GetMethod("get_itemSoldValue", 0);
+            if (!machine || !getSelling.IsValid() || !getOverheated.IsValid() || !getExploded.IsValid() || !getSoldValue.IsValid()) return false;
+            if (BNM::TryInvoke([&] { selling = getSelling[machine](); }).IsValid()) return false;
+            if (BNM::TryInvoke([&] { overheated = getOverheated[machine](); }).IsValid()) return false;
+            if (BNM::TryInvoke([&] { exploded = getExploded[machine](); }).IsValid()) return false;
+            if (BNM::TryInvoke([&] { soldValue = getSoldValue[machine](); }).IsValid()) return false;
+            return true;
+        }
+
+        void EndMoneyRun(const std::string& message) {
+            moneyRun.active = false;
+            moneyRun.item.Set(nullptr);
+            moneyRun.machine.Set(nullptr);
+            moneyRun.step = MoneyStep::Ready;
+            if (!message.empty()) Speak(message);
+        }
+
+        std::string StartMoneyRun() {
+            if (moneyRun.active) return "I'm already running the room-wide money routine.";
+            if (!ItemMods::CanSpawn()) return "I cannot spawn the Tree Stick right now.";
+            if (!HasMethod("ItemSellingMachineController", "ButtonPressed", 1)
+                    || !HasMethod("ItemSellingMachineController", "get_randomButtonId", 0)
+                    || !HasField("ItemSellingMachineController", "_view")
+                    || !HasField("ItemSellingMachineView", "_itemTriggers")
+                    || (!HasMethod("GrabbableItem", "SetAdditionalSellValue", 1)
+                        && !HasMethod("GrabbableItem", "RPC_SetAdditionalSellValue", 1)
+                        && !HasField("GrabbableItem", "_additionalSellValue"))) {
+                return "The selling machine or Tree Stick value controls are unavailable in this game version.";
+            }
+
+            ::Component* machine = FindSellingMachine();
+            if (!machine) return "I cannot find a selling machine in this room.";
+            if (!SellingMachineDropPoint(machine)) return "I found the selling machine, but cannot find its item tray.";
+
+            moneyRun.machine.Set(machine);
+            moneyRun.item.Set(nullptr);
+            moneyRun.step = MoneyStep::Ready;
+            moneyRun.sales = 0;
+            moneyRun.next = Runtime::Now();
+            moneyRun.deadline = moneyRun.next + 30.0;
+            moneyRun.itemMissingAt = -1.0;
+            moneyRun.active = true;
+            moneyRun.sawSelling = false;
+            return "Starting the room-wide money run. I'll sell up to " + BotBrain::Number(kMoneyStickSales)
+                    + " Tree Sticks with a 300,000 bonus, letting the machine recover between sales, until everyone reaches the 9,999,999 cap.";
+        }
+
+        void TickMoneyRun() {
+            if (!moneyRun.active) return;
+            const double now = Runtime::Now();
+            if (!BotOn()) return EndMoneyRun("I stopped the money run because Blood Bot was turned off.");
+
+            ::Component* machine = moneyRun.machine.Get();
+            if (!machine) return EndMoneyRun("I stopped the money run because the selling machine disappeared.");
+
+            bool selling = false;
+            bool overheated = false;
+            bool exploded = false;
+            int soldValue = 0;
+            if (!ReadSellingMachine(machine, selling, overheated, exploded, soldValue))
+                return EndMoneyRun("I stopped the money run because I lost access to the selling machine.");
+
+            if (moneyRun.step == MoneyStep::Ready) {
+                if (now < moneyRun.next) return;
+                if (selling || overheated || exploded) {
+                    if (now >= moneyRun.deadline) return EndMoneyRun("The selling machine did not recover, so I stopped.");
+                    moneyRun.next = now + 0.25;
+                    return;
+                }
+
+                ::Transform* tray = SellingMachineDropPoint(machine);
+                if (!tray) return EndMoneyRun("I lost the selling machine's item tray, so I stopped.");
+                ::Component* stick = ItemMods::Spawn("item_treestick", tray->GetPosition() + Vector3(0.0f, 0.12f, 0.0f), Quaternion());
+                if (!stick) return EndMoneyRun("I could not spawn the Tree Stick, so I stopped.");
+                if (!SetMoneyStickValue(stick)) {
+                    ItemMods::Despawn(stick);
+                    return EndMoneyRun("I could not set the Tree Stick's 300,000 sell bonus, so I stopped.");
+                }
+
+                moneyRun.item.Set(stick);
+                moneyRun.sawSelling = false;
+                moneyRun.itemMissingAt = -1.0;
+                moneyRun.step = MoneyStep::WaitingForButton;
+                moneyRun.next = now + 0.8;
+                moneyRun.deadline = now + 12.0;
+                return;
+            }
+
+            if (moneyRun.step == MoneyStep::WaitingForButton) {
+                if (now < moneyRun.next) return;
+                if (!moneyRun.item.Get()) return EndMoneyRun("The Tree Stick left the tray before I could sell it, so I stopped.");
+                if (selling || overheated || exploded) {
+                    if (now >= moneyRun.deadline) return EndMoneyRun("The selling machine did not become ready, so I stopped.");
+                    moneyRun.next = now + 0.25;
+                    return;
+                }
+
+                static BNM::Method<int> getButton = Find("ItemSellingMachineController").GetMethod("get_randomButtonId", 0);
+                static BNM::Method<void> pressButton = Find("ItemSellingMachineController").GetMethod("ButtonPressed", 1);
+                if (!getButton.IsValid() || !pressButton.IsValid()) return EndMoneyRun("I cannot operate the selling machine's buttons.");
+                int button = 0;
+                if (BNM::TryInvoke([&] { button = getButton[machine](); }).IsValid()
+                        || BNM::TryInvoke([&] { pressButton[machine](button); }).IsValid()) {
+                    return EndMoneyRun("The selling machine rejected the button press, so I stopped.");
+                }
+
+                moneyRun.step = MoneyStep::Selling;
+                moneyRun.next = now + 0.15;
+                moneyRun.deadline = now + 18.0;
+                return;
+            }
+
+            if (moneyRun.step == MoneyStep::Selling) {
+                if (now < moneyRun.next) return;
+                moneyRun.next = now + 0.15;
+                if (selling) moneyRun.sawSelling = true;
+
+                const bool itemAlive = moneyRun.item.Get() != nullptr;
+                if (!itemAlive && moneyRun.itemMissingAt < 0.0) moneyRun.itemMissingAt = now;
+                if (!itemAlive && moneyRun.sawSelling && !selling && soldValue >= kMoneyStickBonus) {
+                    ++moneyRun.sales;
+                    moneyRun.item.Set(nullptr);
+                    if (moneyRun.sales >= kMoneyStickSales) {
+                        return EndMoneyRun("The money run is complete. Everyone has received enough room-wide sales to reach the 9,999,999 money cap.");
+                    }
+                    moneyRun.step = MoneyStep::Ready;
+                    moneyRun.next = now + 0.35;
+                    moneyRun.deadline = now + 25.0;
+                    return;
+                }
+                if (!itemAlive && !selling && moneyRun.itemMissingAt >= 0.0 && now - moneyRun.itemMissingAt >= 3.0)
+                    return EndMoneyRun("The Tree Stick disappeared without a confirmed 300,000 sale, so I stopped.");
+                if (now >= moneyRun.deadline)
+                    return EndMoneyRun("I could not confirm the Tree Stick sale, so I stopped rather than keep spawning items.");
+            }
+        }
+
         std::string Act(const Request& request, const Job& job, ::Transform* head, Other* speaker, std::vector<std::string>& served) {
             switch (request.wish) {
                 case Wish::ToSpeaker:
@@ -482,8 +565,7 @@ namespace BloodedVR::BurgerBot {
                 case Wish::RandomPlayer: return others.empty() ? "Nobody else is here." : GoTo(others[static_cast<std::size_t>(std::rand()) % others.size()].get());
                 case Wish::GoBack: return GoBack();
                 case Wish::Clean: return Clean(request.target == "all");
-                case Wish::AcceptFriendRequests: case Wish::DeclineFriendRequests: case Wish::CancelFriendRequests: case Wish::FriendLobby:
-                    return FriendRequestAction(request.wish);
+                case Wish::MaxEveryoneMoney: return StartMoneyRun();
                 case Wish::Monster:
                     if (!Options::botMonsters.On() || !Monsters::CanSpawn()) return "Monsters are not on the menu today.";
                     if (!request.player.empty() && request.player != job.speaker) return "I do not send monsters to other players.";
@@ -544,7 +626,7 @@ namespace BloodedVR::BurgerBot {
         bool Works(const Request& request) {
             switch (request.wish) {
                 case Wish::Item: case Wish::RandomItem: case Wish::Monster: case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: case Wish::GoBack: case Wish::Clean:
-                case Wish::AcceptFriendRequests: case Wish::DeclineFriendRequests: case Wish::CancelFriendRequests: case Wish::FriendLobby: return true;
+                case Wish::MaxEveryoneMoney: return true;
                 default: return false;
             }
         }
@@ -557,10 +639,7 @@ namespace BloodedVR::BurgerBot {
                     case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: return "Teleporting now.";
                     case Wish::GoBack: return "Going back.";
                     case Wish::Clean: return "Cleaning up.";
-                    case Wish::AcceptFriendRequests: return "Accepting friend requests.";
-                    case Wish::DeclineFriendRequests: return "Declining friend requests.";
-                    case Wish::CancelFriendRequests: return "Canceling pending requests.";
-                    case Wish::FriendLobby: return "Adding the lobby players.";
+                    case Wish::MaxEveryoneMoney: return "Getting everyone to maximum money.";
                     default: break;
                 }
             }
@@ -649,9 +728,7 @@ namespace BloodedVR::BurgerBot {
             if (heard.requests.empty()) return;
             const Wish first = heard.requests.front().wish;
             if (first == Wish::Switch || first == Wish::UnknownMod) return TurnMods(heard);
-            const bool friendCommand = first == Wish::AcceptFriendRequests || first == Wish::DeclineFriendRequests
-                    || first == Wish::CancelFriendRequests || first == Wish::FriendLobby;
-            if (friendCommand && !heard.mine) return;
+            if (first == Wish::MaxEveryoneMoney && !heard.mine) return;
             if (!BotOn() || (heard.mine && !Options::botHearMe.On())) {
                 if (heard.mine && (first == Wish::Listen || first == Wish::Confused)) Runtime::Notify(Config::BotName(), "Say \"turn on\" or \"turn off\" and the name of a mod");
                 return;
@@ -789,6 +866,7 @@ namespace BloodedVR::BurgerBot {
     }
 
     void Tick() {
+        TickMoneyRun();
         const bool listening = Listening();
         if (listening) Speech::SetName(Config::BotName());
         Speech::Hear(BotOn(), listening && (control->enabled.load() || Options::botHearMe.On()));
