@@ -100,4 +100,6 @@ namespace BloodedVR::Online {
     void SkipShow(Told done);
     std::string EventText(const std::string& show, const std::string& file);
     void EventFile(const std::string& show, const std::string& file, const std::filesystem::path& target, const Net::Expected& expected, const std::function<bool(std::size_t)>& progress);
+    void SetJoinable(bool on, const std::string& code);
+    void JoinRandom(Found done);
 }
