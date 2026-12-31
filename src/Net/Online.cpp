@@ -1009,4 +1009,18 @@ namespace BloodedVR::Online {
                    const Net::Expected& expected, const std::function<bool(std::size_t)>& progress) {
         Net::Download(kServer, "/ac/api/event/" + show + "/" + file, target, expected, progress);
     }
+
+    void SetJoinable(bool on, const std::string& code) {
+        std::scoped_lock guard(lock);
+        if (!connected) return;
+        outbox.push_back(json({{"t", "joinable"}, {"enabled", on}, {"room", on ? code : ""}}).dump());
+    }
+
+    void JoinRandom(Found done) {
+        Ask({{"t", "join_random"}}, [done = std::move(done)](const json& answer) {
+            const json data = Part(answer, "data");
+            if (Worked(answer)) done(true, Text(data, "name"), Text(data, "code"));
+            else done(false, Problem(answer), "");
+        });
+    }
 }
