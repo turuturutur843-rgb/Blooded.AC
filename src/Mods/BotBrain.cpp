@@ -147,6 +147,7 @@ namespace BloodedVR::BotBrain {
         struct Named {
             std::string id;
             List words;
+            std::vector<List> names;
         };
 
         std::string SpokenId(const std::string& id) {
@@ -162,25 +163,64 @@ namespace BloodedVR::BotBrain {
             return text;
         }
 
+        List ItemWords(const std::string& text) {
+            List words;
+            std::string word;
+            const auto finish = [&] {
+                if (!word.empty()) words.push_back(Single(word));
+                word.clear();
+            };
+            for (const unsigned char c : text) {
+                if (std::isalnum(c)) word += static_cast<char>(std::tolower(c));
+                else finish();
+            }
+            finish();
+            std::erase_if(words, [](const std::string& part) {
+                return kFiller.contains(part) || (kSpawnWords.contains(part) && part != "drop" && part != "hand");
+            });
+            return words;
+        }
+
         const std::vector<Named>& Items() {
             static const std::vector<Named> list = [] {
                 std::vector<Named> all;
                 for (const std::string& id : Data::items) {
-                    List words = Singles(Split(SpokenItem(id)));
-                    for (const std::string& word : Singles(Split(SpokenId(id)))) {
-                        if (std::find(words.begin(), words.end(), word) == words.end()) words.push_back(word);
-                    }
-                    all.push_back({id, std::move(words)});
+                    List words;
+                    std::vector<List> names;
+                    const auto add = [&](const std::string& text) {
+                        List name = ItemWords(text);
+                        if (name.empty() || std::find(names.begin(), names.end(), name) != names.end()) return;
+                        names.push_back(name);
+                        for (const std::string& word : name) {
+                            if (std::find(words.begin(), words.end(), word) == words.end()) words.push_back(word);
+                        }
+                    };
+                    add(SpokenItem(id));
+                    add(SpokenId(id));
+                    all.push_back({id, std::move(words), std::move(names)});
                 }
                 return all;
             }();
             return list;
         }
 
+        const Named* Exact(const std::vector<Named>& list, const List& asked) {
+            if (asked.empty()) return nullptr;
+            const Named* found = nullptr;
+            for (const Named& entry : list) {
+                for (const List& name : entry.names) {
+                    if (name != asked) continue;
+                    if (found && found->id != entry.id) return nullptr;
+                    found = &entry;
+                }
+            }
+            return found;
+        }
+
         const std::vector<Named>& Monsters() {
             static const std::vector<Named> list = [] {
                 std::vector<Named> all;
-                for (const std::string& id : Data::mobs) all.push_back({id, Singles(Split(SpokenMonster(id)))});
+                for (const std::string& id : Data::mobs) all.push_back({id, Singles(Split(SpokenMonster(id))), {}});
                 return all;
             }();
             return list;
@@ -389,6 +429,8 @@ namespace BloodedVR::BotBrain {
             List used;
             float itemScore = 0.0f;
             const Named* item = Best(Items(), asked, itemScore);
+            const Named* exactItem = Exact(Items(), asked);
+            if (!exactItem && plain != asked) exactItem = Exact(Items(), plain);
             float monsterScore = 0.0f;
             const Named* monster = Best(Monsters(), asked, monsterScore);
             auto nickname = kNicknames.find(Join(asked));
@@ -398,6 +440,10 @@ namespace BloodedVR::BotBrain {
             if (nickname != kNicknames.end() && !exact) {
                 request.wish = Wish::Item;
                 request.target = nickname->second;
+            } else if (exactItem) {
+                request.wish = Wish::Item;
+                request.target = exactItem->id;
+                used = exactItem->words;
             } else if (monster && monsterScore > itemScore && monsterScore >= 0.6f) {
                 request.wish = Wish::Monster;
                 request.target = monster->id;
@@ -919,11 +965,12 @@ namespace BloodedVR::BotBrain {
             add(name + "s");
         }
         for (const auto& group : {kSpawnWords, kGoWords}) for (const std::string& word : group) add(word);
-        for (const std::string& id : Data::items) {
-            for (const std::string& name : {SpokenItem(id), SpokenId(id)}) {
+        for (const Named& item : Items()) {
+            for (const List& alias : item.names) {
+                const std::string name = Join(alias);
                 for (const char* before : {" spawn a ", " spawn "}) add(wake + before + name);
                 add(name + " and a");
-                for (const std::string& word : Split(name)) if (word.size() > 2 && words.Has(word + "s")) add(word + "s");
+                for (const std::string& word : alias) if (word.size() > 2 && words.Has(word + "s")) add(word + "s");
             }
         }
         for (const std::string& id : Data::mobs) add(wake + " spawn a " + SpokenMonster(id));
