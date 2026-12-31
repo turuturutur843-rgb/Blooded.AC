@@ -101,8 +101,13 @@ namespace BloodedVR::BurgerBot {
             double next = 0.0;
             double deadline = 0.0;
             double itemMissingAt = -1.0;
+            double nextPoll = 0.0;
             bool active = false;
             bool sawSelling = false;
+            bool sellingNow = false;
+            bool overheatedNow = false;
+            bool explodedNow = false;
+            int soldValueNow = 0;
         };
 
         MoneyRun moneyRun;
@@ -383,14 +388,19 @@ namespace BloodedVR::BurgerBot {
             static BNM::Field<Il2CppObject*> viewField = Game::Find("ItemSellingMachineController").GetField("_view");
             using TriggerArray = BNM::Structures::Mono::Array<Il2CppObject*>;
             static BNM::Field<TriggerArray*> triggerField = Game::Find("ItemSellingMachineView").GetField("_itemTriggers");
-            if (!machine || !viewField.IsValid() || !triggerField.IsValid()) return nullptr;
+            if (!machine || !machine->Alive() || !viewField.IsValid() || !triggerField.IsValid()) return nullptr;
 
-            Il2CppObject* view = viewField[machine].Get();
-            TriggerArray* triggers = view ? triggerField[view].Get() : nullptr;
-            Il2CppObject** entries = triggers ? triggers->GetData() : nullptr;
-            if (!entries) return nullptr;
+            Il2CppObject* view = nullptr;
+            if (BNM::TryInvoke([&] { view = viewField[machine].Get(); }).IsValid() || !view) return nullptr;
 
-            for (int i = 0; i < 3; ++i) {
+            TriggerArray* triggers = nullptr;
+            if (BNM::TryInvoke([&] { triggers = triggerField[view].Get(); }).IsValid() || !triggers) return nullptr;
+
+            const std::size_t count = std::min<std::size_t>(static_cast<std::size_t>(triggers->GetSize()), 16);
+            Il2CppObject** entries = triggers->GetData();
+            if (!entries || count == 0) return nullptr;
+
+            for (std::size_t i = 0; i < count; ++i) {
                 auto* trigger = reinterpret_cast<::Component*>(entries[i]);
                 if (!trigger || !trigger->Alive()) continue;
                 ::Transform* transform = trigger->GetTransform();
@@ -459,6 +469,11 @@ namespace BloodedVR::BurgerBot {
             moneyRun.next = Runtime::Now();
             moneyRun.deadline = moneyRun.next + 30.0;
             moneyRun.itemMissingAt = -1.0;
+            moneyRun.nextPoll = 0.0;
+            moneyRun.sellingNow = false;
+            moneyRun.overheatedNow = false;
+            moneyRun.explodedNow = false;
+            moneyRun.soldValueNow = 0;
             moneyRun.active = true;
             moneyRun.sawSelling = false;
             return "Starting the room-wide money run. I'll sell up to " + BotBrain::Number(kMoneyStickSales)
@@ -473,12 +488,16 @@ namespace BloodedVR::BurgerBot {
             ::Component* machine = moneyRun.machine.Get();
             if (!machine) return EndMoneyRun("I stopped the money run because the selling machine disappeared.");
 
-            bool selling = false;
-            bool overheated = false;
-            bool exploded = false;
-            int soldValue = 0;
-            if (!ReadSellingMachine(machine, selling, overheated, exploded, soldValue))
-                return EndMoneyRun("I stopped the money run because I lost access to the selling machine.");
+            if (now >= moneyRun.nextPoll) {
+                if (!ReadSellingMachine(machine, moneyRun.sellingNow, moneyRun.overheatedNow, moneyRun.explodedNow, moneyRun.soldValueNow))
+                    return EndMoneyRun("I stopped the money run because I lost access to the selling machine.");
+                moneyRun.nextPoll = now + 0.12;
+            }
+
+            const bool selling = moneyRun.sellingNow;
+            const bool overheated = moneyRun.overheatedNow;
+            const bool exploded = moneyRun.explodedNow;
+            const int soldValue = moneyRun.soldValueNow;
 
             if (moneyRun.step == MoneyStep::Ready) {
                 if (now < moneyRun.next) return;
@@ -532,10 +551,11 @@ namespace BloodedVR::BurgerBot {
                 static BNM::Method<void> pressButton = Game::Find("ItemSellingMachineController").GetMethod("ButtonPressed", 1);
                 if (!getButton.IsValid() || !pressButton.IsValid()) return EndMoneyRun("I cannot operate the selling machine's buttons.");
                 int button = 0;
-                if (BNM::TryInvoke([&] { button = getButton[machine](); }).IsValid()
-                        || BNM::TryInvoke([&] { pressButton[machine](button); }).IsValid()) {
+                if (BNM::TryInvoke([&] { button = getButton[machine](); }).IsValid())
+                    return EndMoneyRun("I could not read a valid selling-machine button, so I stopped.");
+                if (button < 0) return EndMoneyRun("The selling machine returned an invalid button, so I stopped.");
+                if (BNM::TryInvoke([&] { pressButton[machine](button); }).IsValid())
                     return EndMoneyRun("The selling machine rejected the button press, so I stopped.");
-                }
 
                 moneyRun.step = MoneyStep::Selling;
                 moneyRun.next = now + 0.15;
@@ -879,21 +899,33 @@ namespace BloodedVR::BurgerBot {
     }
 
     void Tick() {
-        TickMoneyRun();
         const bool listening = Listening();
         if (listening) Speech::SetName(Config::BotName());
         Speech::Hear(BotOn(), listening && (control->enabled.load() || Options::botHearMe.On()));
-        if (!listening) return;
         try {
+            TickMoneyRun();
+            if (!listening) return;
             for (const Speech::Heard& heard : Speech::Take()) Handle(heard);
             WatchNew();
             NextTurn();
             NextJob();
             SpawnNext();
         } catch (const std::exception& error) {
+            moneyRun.active = false;
+            moneyRun.item.Set(nullptr);
+            moneyRun.machine.Set(nullptr);
+            moneyRun.step = MoneyStep::Ready;
             Drop();
             line.clear();
             Runtime::Notify(Config::BotName(), error.what());
+        } catch (...) {
+            moneyRun.active = false;
+            moneyRun.item.Set(nullptr);
+            moneyRun.machine.Set(nullptr);
+            moneyRun.step = MoneyStep::Ready;
+            Drop();
+            line.clear();
+            Runtime::Notify(Config::BotName(), "I stopped after an unexpected game error.");
         }
     }
 
