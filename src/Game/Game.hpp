@@ -77,7 +77,6 @@ namespace BloodedVR::Game {
         bool IsMine();
         int PlayerID();
         std::string DisplayName();
-        std::string UserID();
         ::Transform* Part(const char* field);
         std::optional<float> Scale();
         void SetScale(float value);
