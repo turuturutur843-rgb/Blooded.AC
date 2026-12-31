@@ -568,6 +568,50 @@ namespace BloodedVR::Mods {
             pool.End();
         }
 
+        bool CanTeleportAllToMe() {
+            NetPlayer* local = NetPlayer::Local();
+            return local && NetPlayer::Runner() && !Room::Code().empty()
+                    && NetPlayer::Type().GetMethod("RPC_Teleport", {"position"}).IsValid();
+        }
+
+        void TeleportAllToMe() {
+            NetPlayer* local = NetPlayer::Local();
+            Il2CppObject* runner = NetPlayer::Runner();
+            if (!local || !runner || Room::Code().empty()) {
+                Runtime::Notify("Teleport All To Me", "Join a room first");
+                return;
+            }
+
+            ::Transform* root = local->GetTransform();
+            if (!root || !root->Alive()) {
+                Runtime::Notify("Teleport All To Me", "Local player is not ready");
+                return;
+            }
+
+            static BNM::Method<void> teleport = NetPlayer::Type().GetMethod("RPC_Teleport", {"position"});
+            if (!teleport.IsValid()) {
+                Runtime::Notify("Teleport All To Me", "Teleport RPC is unavailable");
+                return;
+            }
+
+            const Vector3 destination = root->GetPosition();
+            int sent = 0;
+            int failed = 0;
+            for (NetPlayer* other : Others()) {
+                if (!other || !other->Alive() || other->IsMine()) continue;
+                try {
+                    teleport[other](destination);
+                    ++sent;
+                } catch (...) {
+                    ++failed;
+                }
+            }
+
+            Runtime::Notify("Teleport All To Me", sent > 0
+                    ? "Sent teleport requests to " + std::to_string(sent) + " players" + (failed ? ", " + std::to_string(failed) + " failed" : "")
+                    : failed > 0 ? "Teleport failed for every player" : "No other players are in this room");
+        }
+
         double nextList = 0.0;
     }
 
@@ -595,6 +639,8 @@ namespace BloodedVR::Mods {
             [] {}, [] { Online::SetRoomTeleportsEnabled(true); },
             [] { Online::SetRoomTeleportsEnabled(false); });
         acceptRoomTeleports.enabled = true;
+        AddButton(Category::kPlayers, "Teleport All To Me",
+                  "Teleports every other player to your current position", TeleportAllToMe).supported = CanTeleportAllToMe;
         AddToggle(Category::kFlying, "Joystick Fly", "Left stick moves, right stick goes up and down", JoystickFly);
         AddToggle(Category::kFlying, "Velo Fly", "Hold A to accelerate where your right hand points", VeloFly);
         AddToggle(Category::kFlying, "Head Fly", "Hold X to fly where you look", HeadFly, {}, {}, {"Dash", "Sound Button"});
