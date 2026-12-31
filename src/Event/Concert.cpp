@@ -31,19 +31,21 @@ namespace BloodedVR::Concert {
             const char* title;
             const char* name;
             double tooLate;
+            float stride;
             const char* about;
         };
 
         constexpr ShowDef kShows[] = {
-            {"Titanic Concert", "titanic", 165.0, "Starts the Titanic concert globally for connected Blooded.AC users in every room, with the sound downloaded automatically"},
-            {"New Year 2027", "newyear", 208.0, "Starts the New Year 2027 event globally for connected Blooded.AC users in every room: a night-sky look back at 2026 with a live countdown to midnight, fireworks and music, downloaded automatically"},
+            {"Titanic Concert", "titanic", 165.0, 8.0f, "Starts the Titanic concert globally for connected Blooded.AC users in every room, with the sound downloaded automatically"},
+            {"New Year 2027", "newyear", 208.0, 8.0f, "Starts the New Year 2027 event globally for connected Blooded.AC users in every room: a night-sky look back at 2026 with a live countdown to midnight, fireworks and music, downloaded automatically"},
+            {"Travis Concert", "travis", 180.0, 8.0f, "Starts the Travis concert globally for connected Blooded.AC users in every room, with the stage and music downloaded automatically"},
+            {"Stickman Fight", "fight", 285.0, 4.0f, "Starts the five-minute fight between Boreal and Cinder, with ice, lava, scenery and music downloaded automatically"},
         };
         constexpr std::size_t kShowCount = sizeof(kShows) / sizeof(kShows[0]);
 
         constexpr const char* kTag = "Blooded.AC";
         constexpr double kVoiceDelay = 0.2;
         constexpr double kWarmUp = 0.7;
-        constexpr float kStride = 8.0f;
         constexpr float kOnIce = 1.4f;
 
         struct Rider {
@@ -240,7 +242,7 @@ namespace BloodedVR::Concert {
             run.centre.y += std::fabs(climb) > kJump ? climb : climb * (1.0f - std::exp(-kEase * seconds));
             const Vector3 away(head.x - run.centre.x, 0.0f, head.z - run.centre.z);
             const float far = away.magnitude();
-            if (far > kStride) run.centre = run.centre + away * ((far - kStride) / far);
+            if (far > run.def->stride) run.centre = run.centre + away * ((far - run.def->stride) / far);
         }
 
         void Carry(Vector3& ice, Vector3 head) {
