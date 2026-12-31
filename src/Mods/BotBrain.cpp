@@ -981,15 +981,7 @@ namespace BloodedVR::BotBrain {
                                    "tell me a fact", "sing a song", "should i", "will i", "am i", "is it", "does", "did", "give everyone a", "everybody", "someone", "nearest player", "closest player", "random player",
                                    "something to eat", "something to drink", "i'm hungry", "i'm thirsty", "i'm bored", "for", "on", "couple of", "a dozen", "pair of", "hundred", "any", "whatever", "hand me a", "in", "instead",
                                    "giveaway", "giveaways", "giveaway bag", "giveaway bags", "a giveaway bag", "do a giveaway", "start a giveaway", "host a giveaway", "give away", "bag", "bags", "money bag", "money bags", "a money bag", "bag of money", "bags of money", "a bag of money", "bag of cash", "cash bag", "bag of gold", "bags of gold", "sack of money", "moneybags", "hundred and fifty", "two hundred and fifty",
-            "make everyone get max money", "make everybody get max money", "make everyone get maximum money", "make everybody get maximum money",
-            "give everyone max money", "give everybody max money", "give everyone maximum money", "give everybody maximum money",
-            "max everyone money", "maximum money for everyone", "max money for everyone", "maximum money for everybody", "max money for everybody",
-            "make all players get maximum money", "make all players max money", "give all players maximum money", "get everyone to maximum money",
-            "get everybody to max money", "give the whole lobby max money", "make the whole lobby rich", "maximise everyones money", "maximize everyones money",
-            "make all players maximum money", "everybody max money", "everyone max money", "all players max money", "bring everyone to max money",
-            "bring everybody to max money", "maximum cash for everyone", "maximum cash for everybody", "max out everyone", "max out everyones money",
-            "max out all players", "get everyone maxed out", "make everyone maxxed out", "make everyone get maxximum money",
-            "make everyone get maximun money", "nine million nine hundred ninety nine thousand nine hundred ninety nine money"}) {
+            }) {
             add(phrase);
             add(wake + " " + phrase);
         }
@@ -1203,23 +1195,6 @@ namespace BloodedVR::BotBrain {
             said = empty ? std::move(before) : std::move(tail);
         }
         if (said.empty()) return named ? std::vector<Request>{{Wish::Listen}} : std::vector<Request>{};
-
-        if (named) {
-            const std::string command = Join(said);
-            if (command == "make everyone get maximum money" || command == "make everybody get maximum money"
-                    || command == "give everyone maximum money" || command == "give everybody maximum money"
-                    || command == "maximum everyone money" || command == "maximum money for everyone" || command == "maximum money for everybody"
-                    || command == "make all players get maximum money" || command == "give all players maximum money" || command == "get everyone to maximum money"
-                    || command == "get everybody to maximum money" || command == "give the whole lobby maximum money" || command == "make the whole lobby rich"
-                    || command == "maximum everyones money" || command == "make all players maximum money" || command == "everybody maximum money"
-                    || command == "everyone maximum money" || command == "all players maximum money" || command == "bring everyone to maximum money"
-                    || command == "bring everybody to maximum money" || command == "maximum cash for everyone" || command == "maximum cash for everybody"
-                    || command == "maximum out everyone" || command == "maximum out everyones money" || command == "maximum out all players"
-                    || command == "get everyone maximum out" || command == "make everyone maximum out"
-                    || command == "nine million nine hundred ninety nine thousand nine hundred ninety nine money") {
-                return {{Wish::MaxEveryoneMoney}};
-            }
-        }
 
         if (std::vector<Request> switches = Switches(said, level); !switches.empty()) return switches;
 
