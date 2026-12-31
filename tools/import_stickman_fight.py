@@ -70,24 +70,21 @@ def main() -> None:
     manifest = json.loads(manifest_bytes.decode("utf-8"))
     if manifest.get("format") != 1:
         raise RuntimeError("Unsupported Stickman Fight event manifest format")
-    if not isinstance(manifest.get("words"), str):
-        raise RuntimeError("The Stickman Fight manifest has no word-board file")
-
     with tempfile.TemporaryDirectory(prefix="blooded-fight-", dir=ROOT / "server") as temporary:
         folder = Path(temporary)
         (folder / "quest.json").write_bytes(manifest_bytes)
         print(f"Imported quest.json: {len(manifest_bytes):,} bytes")
 
         download_verified(folder, manifest)
-        word_name = manifest["words"]
-        if not NAME.fullmatch(word_name):
-            raise ValueError(f"Invalid word-board filename: {word_name!r}")
-        words = get_bytes(word_name)
-        if len(words) > 2 * 1024 * 1024:
-            raise RuntimeError("The event word-board file is too large")
-        (folder / word_name).write_bytes(words)
-        print(f"Imported {word_name}: {len(words):,} bytes")
-
+        word_name = manifest.get("words")
+        if word_name:
+            if not isinstance(word_name, str) or not NAME.fullmatch(word_name):
+                raise ValueError(f"Invalid word-board filename: {word_name!r}")
+            words = get_bytes(word_name)
+            if len(words) > 2 * 1024 * 1024:
+                raise RuntimeError("The event word-board file is too large")
+            (folder / word_name).write_bytes(words)
+            print(f"Imported {word_name}: {len(words):,} bytes")
         music = object_descriptor(manifest)
         music_from_sound_json = music is None
         if music is None:
