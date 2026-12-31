@@ -2503,12 +2503,24 @@ namespace BloodedVR::Data {
     };
 
     inline const std::vector<std::string> itemOptions = [] {
+        std::unordered_map<std::string, int> nameCounts;
+        for (const std::string& id : items) {
+            const auto found = itemNames.find(id);
+            if (found != itemNames.end()) ++nameCounts[found->second];
+        }
         std::vector<std::string> result;
         result.reserve(items.size());
         for (const std::string& id : items) {
             const auto found = itemNames.find(id);
-            if (found != itemNames.end()) result.push_back(found->second);
-            else {
+            if (found != itemNames.end()) {
+                if (nameCounts[found->second] > 1) {
+                    std::string suffix = id.starts_with("item_") ? id.substr(5) : id;
+                    for (char& letter : suffix) if (letter == '_') letter = ' ';
+                    result.push_back(found->second + " (" + suffix + ")");
+                } else {
+                    result.push_back(found->second);
+                }
+            } else {
                 std::string name = id.starts_with("item_") ? id.substr(5) : id;
                 for (char& letter : name) if (letter == '_') letter = ' ';
                 if (!name.empty() && name[0] >= 'a' && name[0] <= 'z') name[0] = static_cast<char>(name[0] - 'a' + 'A');
