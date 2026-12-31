@@ -40,6 +40,9 @@
 #include "LinePool.hpp"
 #include "Loot.hpp"
 #include "MenuUsers.hpp"
+#include "JoinRandom.hpp"
+#include "OwnerControl.hpp"
+#include "PlayerTools.hpp"
 #include "MomBoss.hpp"
 #include "Monsters.hpp"
 #include "AntiMute.hpp"
@@ -692,6 +695,8 @@ namespace BloodedVR::Mods {
         BotWalk::Register();
         Dumper::Register();
         MenuUsers::Register();
+        JoinRandom::Register();
+        PlayerTools::Register();
         BloodedVR::MomBoss::Register();
         VoiceChanger::Register();
         ItemWeight::Register();
@@ -723,6 +728,8 @@ namespace BloodedVR::Mods {
         AddToggle(Category::kEsp, "Monster Tracers", "Lines from your hand to every monster", [] { Tracers(mobTracers, true); }, {}, [] { mobTracers.Clear(); });
         AddToggle(Category::kEsp, "Monster Boxes", "Boxes around every monster", [] { Boxes(mobBoxes, true); }, {}, [] { mobBoxes.Clear(); });
 
+        OwnerControl::Register();
+
         const auto needs = [](std::initializer_list<const char*> names, std::function<bool()> test) {
             for (const auto& mod : Registry::Mods()) {
                 for (const char* name : names) if (mod->name == name) mod->supported = test;
@@ -746,6 +753,7 @@ namespace BloodedVR::Mods {
         nextList = now + 1.0;
         const std::vector<NetPlayer*> others = Others();
         MenuUsers::Update(others);
+        JoinRandom::Tick();
         MobAccess::Tick();
         BurgerBot::Update(others);
         std::vector<PlayerEntry> entries;

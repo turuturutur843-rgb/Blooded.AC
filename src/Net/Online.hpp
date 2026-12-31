@@ -15,6 +15,8 @@ namespace BloodedVR::Net { struct Expected; }
 namespace BloodedVR::Online {
     inline constexpr int kAdmin = 3;
     inline constexpr int kOwner = 4;
+    inline constexpr int kVIP = 5;
+    inline constexpr int kCoolPerson = 6;
 
     using Saved = std::function<void(bool worked, const std::string& codeOrProblem)>;
     using Found = std::function<void(bool worked, const std::string& nameOrProblem, const std::string& data)>;
@@ -32,6 +34,7 @@ namespace BloodedVR::Online {
     };
 
     using Told = std::function<void(bool worked, const std::string& problem)>;
+    using Heard = std::function<void(const std::string& by, const std::string& payload)>;
 
     struct RemoteRequest {
         std::uint32_t id = 0;
@@ -91,6 +94,11 @@ namespace BloodedVR::Online {
     bool RemoteController();
     bool RemotePending();
     std::string RemotePeer();
+    void SetJoinable(bool on, const std::string& room);
+    void JoinRandom(Found done);
+    void OwnerPoke(std::uint32_t net, const std::string& room, const std::string& payload, Told done);
+    void OwnerGrant(std::uint32_t net, const std::string& room, int role, Told done);
+    void SetHeard(Heard listener);
     void SaveBuild(const std::string& name, const std::string& data, Saved done);
     void FindBuild(const std::string& code, Found done);
     void DeleteBuild(const std::string& code);

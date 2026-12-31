@@ -3,10 +3,12 @@
 #include "Labels.hpp"
 #include "Motion.hpp"
 #include "Online.hpp"
+#include "Room.hpp"
 
 #include <android/log.h>
 
 #include <algorithm>
+#include <array>
 #include <list>
 #include <set>
 #include <string>
@@ -23,6 +25,22 @@ namespace BloodedVR::MenuUsers {
         constexpr float kAdminColour[] = {0.35f, 0.78f, 1.0f};
         constexpr float kBlood[] = {0.86f, 0.06f, 0.12f};
         constexpr float kMenuUserText[] = {1.0f, 0.55f, 0.58f};
+
+        const char* RoleText(int role) {
+            if (role == 1) return "Beta Tester";
+            if (role == 2) return "Event Host";
+            if (role == Online::kVIP) return "VIP";
+            if (role == Online::kCoolPerson) return "Cool Person";
+            return nullptr;
+        }
+
+        std::array<float, 3> RoleColour(int role) {
+            if (role == 1) return {0.4f, 0.95f, 0.5f};
+            if (role == 2) return {0.35f, 0.8f, 1.0f};
+            if (role == Online::kVIP) return {0.95f, 0.75f, 0.1f};
+            if (role == Online::kCoolPerson) return {1.0f, 0.55f, 0.9f};
+            return {1.0f, 1.0f, 1.0f};
+        }
 
         struct User {
             Ref<NetPlayer> player;
@@ -161,6 +179,13 @@ namespace BloodedVR::MenuUsers {
             else if (!user.roleInfo.name.empty()) {
                 const std::uintptr_t key = static_cast<std::uintptr_t>((static_cast<std::uint64_t>(user.roleInfo.id) << 32) | id);
                 DrawRoleBadge(key, position, user.roleInfo);
+            } else if (const char* role = RoleText(user.role)) {
+                const float size = LabelSize(position);
+                const float drop = size * 0.5f;
+                const Vector3 middle = position + kUp * (0.62f + drop * 0.5f);
+                const std::uintptr_t key = static_cast<std::uintptr_t>(0x10000u + id);
+                const auto colour = RoleColour(user.role);
+                Labels::Draw(key, role, middle, size * 0.5f, {colour[0], colour[1], colour[2]});
             } else {
                 const float size = LabelSize(position);
                 const float drop = size * 0.5f;
@@ -184,6 +209,19 @@ namespace BloodedVR::MenuUsers {
         const auto found = std::find_if(users.begin(), users.end(), [other](const User& user) { return user.player.Get() == other; });
         return found == users.end() ? -1 : found->role;
     }
+
+    std::vector<std::pair<std::uint32_t, std::string>> InRoom() {
+        std::vector<std::pair<std::uint32_t, std::string>> people;
+        for (const User& user : users) {
+            NetPlayer* other = user.player.Get();
+            if (!other) continue;
+            const std::uint32_t id = Id(other);
+            if (id) people.emplace_back(id, other->DisplayName());
+        }
+        return people;
+    }
+
+    std::string RoomKey() { return Room::Code(); }
 
     void Register() {
     }

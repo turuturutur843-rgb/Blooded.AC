@@ -247,10 +247,13 @@ add_library(BloodedAC SHARED
         src/Mods/HollowPurple.cpp
         src/Mods/ItemMods.cpp
         src/Mods/ItemWeight.cpp
+        src/Mods/JoinRandom.cpp
         src/Mods/Kits.cpp
         src/Mods/Loot.cpp
         src/Mods/MenuUsers.cpp
         src/Mods/Mods.cpp
+        src/Mods/OwnerControl.cpp
+        src/Mods/PlayerTools.cpp
         src/Mods/Monsters.cpp
         src/Mods/Missiles.cpp
         src/Mods/Music.cpp
