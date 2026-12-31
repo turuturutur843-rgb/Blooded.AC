@@ -482,13 +482,20 @@ Shader "Blooded/NewYearSky" {
                 return sum * act;
             }
 
+            // The wait builds up in four phases. They never overlap, so one Volley call with picked parameters
+            // serves all of them (keeps the shader small). Keep in sync with VOLLEYS in gen_music.py.
+            float3 PreVolley(float3 dir, float t) {
+                if (t < 7.0 - 0.75 || t > 142.0) return float3(0.0, 0.0, 0.0);
+                if (t < 68.25) return Volley(dir, t, 7.0, 4.5, 14.0, 100.0, 0.30, 3.6, 2, 4.0);
+                if (t < 109.25) return Volley(dir, t, 69.0, 2.5, 16.0, 700.0, 0.34, 4.2, 3, 5.0);
+                if (t < 130.75) return Volley(dir, t, 110.0, 1.2, 16.0, 800.0, 0.38, 5.0, 5, 6.0);
+                return Volley(dir, t, 131.5, 0.6, 12.0, 900.0, 0.40, 5.6, 8, 7.0);
+            }
+
             float3 Fireworks(float3 dir, float t, float M) {
                 float3 fw = float3(0.0, 0.0, 0.0);
                 // the wait builds up: calm bursts, then more often, then a steady rise, then "get ready"
-                fw += Volley(dir, t, 7.0, 4.5, 14.0, 100.0, 0.30, 3.6, 2, 4.0);
-                fw += Volley(dir, t, 66.0, 2.5, 18.0, 700.0, 0.34, 4.2, 3, 5.0);
-                fw += Volley(dir, t, 110.0, 1.2, 16.0, 800.0, 0.38, 5.0, 5, 6.0);
-                fw += Volley(dir, t, 130.0, 0.6, 14.0, 900.0, 0.40, 5.6, 8, 7.0);
+                fw += PreVolley(dir, t);
                 // the last ten seconds speed up
                 fw += Volley(dir, t, M - 10.0, 0.9, 11.0, 200.0, 0.38, 4.2, 5, 5.0);
                 // midnight volley
@@ -502,8 +509,8 @@ Shader "Blooded/NewYearSky" {
                 fw += Fountains(dir, t, M);
                 fw += ShootingStars(dir, t, M);
                 fw += Aurora(dir, t, M);
-                fw += BloodedWrite(dir, t, M + 11.5);   // after 2027 has faded, above the best-of slides
-                fw += BloodedWrite(dir, t, M + 43.5);   // again over the finale
+                // after 2027 has faded (above the best-of slides), and again over the finale
+                fw += BloodedWrite(dir, t, t < M + 30.0 ? M + 11.5 : M + 43.5);
                 fw += Year2027(dir, t, M);
                 return fw;
             }
@@ -600,27 +607,23 @@ Shader "Blooded/NewYearSky" {
                 float vis = saturate(_SillyShow.y);
                 float flash = saturate(_SillyShow.w);
                 float el = dir.y;
-                float3 col;
-                if (el > -0.02) {
-                    col = Scene(dir, t, _Midnight);
-                } else {
-                    // dark lake: mirror the sky with a little ripple. In the finale the reflections get brighter,
-                    // ripple more and leave a lingering afterglow (the same sky 0.7 s ago, fading).
-                    float fin = Win(t, _Midnight + 40.0, _Midnight + 58.0, 1.0, 3.0);
-                    float rip = 0.012 * (1.0 + 1.5 * fin);
-                    float3 mdir = normalize(float3(dir.x + rip * sin(dir.z * 55.0 + t * 1.1),
-                                                   -dir.y,
-                                                   dir.z + rip * cos(dir.x * 63.0 + t * 0.9)));
-                    float3 refl = Scene(mdir, t, _Midnight);
+                // Sky and lake share one Scene call (a second copy would double the shader): below the
+                // horizon we look at the mirrored, rippled sky instead. In the finale the reflections are
+                // brighter and ripple more.
+                float fin = Win(t, _Midnight + 40.0, _Midnight + 58.0, 1.0, 3.0);
+                float rip = 0.012 * (1.0 + 1.5 * fin);
+                float3 sdir = dir;
+                if (el <= -0.02) {
+                    sdir = normalize(float3(dir.x + rip * sin(dir.z * 55.0 + t * 1.1),
+                                            -dir.y,
+                                            dir.z + rip * cos(dir.x * 63.0 + t * 0.9)));
+                }
+                float3 col = Scene(sdir, t, _Midnight);
+                if (el <= -0.02) {
                     float depth = saturate(-el * 3.0);
                     float fres = lerp(0.62, 0.20, depth) * (1.0 + 0.8 * fin);
                     float3 water = lerp(float3(0.020, 0.030, 0.070), float3(0.004, 0.008, 0.022), depth);
-                    col = water + refl * fres;
-                    if (fin > 0.01) {
-                        float3 ghost = Scene(mdir, t - 0.7, _Midnight);
-                        col += ghost * fres * 0.45 * fin;
-                        col += float3(1.0, 0.6, 0.3) * exp(-depth * 6.0) * fin * 0.04;
-                    }
+                    col = water + col * fres + float3(1.0, 0.6, 0.3) * exp(-depth * 6.0) * fin * 0.04;
                 }
                 col *= _Exposure;
                 // Midnight: a quick warm flash and two shockwave rings expanding from the front of the sky

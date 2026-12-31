@@ -47,9 +47,9 @@ SLIDE_STARTS = [SLIDE_START + i * SLIDE_LEN for i in range(SLIDE_COUNT)]
 # The burst happens at start + k*spacing; the rocket launches 0.75 s earlier.
 VOLLEYS = [
     ("quiet", 7.0, 4.5, 14, 0.55),
-    ("warm", 66.0, 2.5, 18, 0.65),
+    ("warm", 69.0, 2.5, 16, 0.65),
     ("rise", 110.0, 1.2, 16, 0.75),
-    ("ready", 130.0, 0.6, 14, 0.80),
+    ("ready", 131.5, 0.6, 12, 0.80),
     ("count", M - 10.0, 0.9, 11, 0.8),
     ("midnight", M, 0.28, 26, 1.0),
     ("party", M + 8.0, 0.9, 42, 0.8),

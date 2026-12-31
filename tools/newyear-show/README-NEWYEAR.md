@@ -28,13 +28,13 @@ Order of the show: countdown first, then the best of Blooded.AC, then the owner,
 | Show time | Picture | Sound |
 |---|---|---|
 | 0-12 | intro card, live clock and label (until ~152.6) | calm bell arpeggio over a pad swell |
-| 12-128 | night sky that builds up: aurora curtains 18-146, shooting stars from 10, lanterns drifting up from 30, fireworks every 4.5 s (7-65), every 2.5 s (66-108), every 1.2 s (110-128), soft ground fountains from 110, live clock | build: pad and plucks, then bass, drums, flute and stabs, snare build 120-128; boom and whoosh on every burst |
-| 130-138 | "ready" volley, a burst every 0.6 s, under the GET READY card (128-139.5) | drums thin out, riser |
+| 12-128 | night sky that builds up: aurora curtains 18-146, shooting stars from 10, lanterns drifting up from 30, fireworks every 4.5 s (7-65), every 2.5 s (69-107), every 1.2 s (110-128), soft ground fountains from 110, live clock | build: pad and plucks, then bass, drums, flute and stabs, snare build 120-128; boom and whoosh on every burst |
+| 131.5-139 | "ready" volley, a burst every 0.6 s, under the GET READY card (128-139.5) | drums thin out, riser |
 | 140-150 | digits 10..1 (one per second), ground fountains, countdown volley | tick per digit, heartbeat kick, snare roll, toms, riser, near-silence |
 | 150-160 | HAPPY NEW YEAR, midnight flash and two shockwave rings, midnight volley, confetti, "2027" written in the sky | big midnight hit and twelve bell strokes |
 | 160-190 | **BEST OF BLOODED.AC**: five slides, 6 s each (160, 166, 172, 178, 184): flying, items, themes, emotes, plugins | Auld Lang Syne (verse 1 160-176, verse 2 176-192), a soft bell on every slide |
 | 161.5-170 and 193.5-202 | "BLOODED.AC" written in the sky above the cards (wipe in 2.2 s, fade out at 8.5 s), one bell per letter | soft rising bells |
-| 190-208 | finale on the lake: reflections about 80% brighter, stronger ripples, and a fading afterglow trail (the sky 0.7 s earlier) | |
+| 190-208 | finale on the lake: reflections about 80% brighter and stronger ripples | |
 | 190.5-203.9 | **THE OWNER OF BLOODED.AC** with **BLOODEDVR** under it | reverse crash and crash into 190.5, finale 192-204 |
 | 203.5-212.5 | **THANK YOU to the Blooded.AC community** card | final chord 202, music-box outro, fade out |
 
@@ -93,3 +93,10 @@ Do a rehearsal on the headset (`NEWYEAR_MODE=rehearsal`, press Start) before the
 - **`gen_music.py` runs out of memory**: it needs about 2 GB. Close other programs, or lower `SR` to 32000.
 - **`gen_music.py` finishes but there is no mp3**: ffmpeg is not on the PATH; only `sound.wav` was written. Install ffmpeg or convert it yourself: `ffmpeg -i sound.wav -b:a 192k ../../server/events/newyear/sound.mp3`.
 - **The `quest-1.bundle` in git is stale**: after `publish_bundle.py` run `git rm server/events/newyear/quest-1.bundle` (if it is still tracked) and add the new `quest-<hash>.bundle`.
+
+## Shader size (important on Quest)
+
+`Sky.shader` is one big fragment shader. The sky and the lake share a single `Scene()` call and the pre-show fireworks
+share a single `PreVolley()` call on purpose: a second copy of the scene roughly doubles the shader, and a shader the
+headset GPU cannot compile shows up as a missing sky (only cards and confetti visible). Compiled to SPIR-V and optimised it
+is about 8,600 instructions with 12 loops; keep new effects small and avoid adding more `Scene()` or `Volley()` call sites.
