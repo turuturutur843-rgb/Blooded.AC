@@ -536,6 +536,13 @@ namespace BloodedVR::Pages {
             if (category == kFavourites) return ModsWhere([](const Mod& mod) { return mod.favourite.load(); });
             if (category == kEnabled) return ModsWhere([](const Mod& mod) { return mod.enabled.load(); });
             if (category == kRemoteMenu) return RemoteControlRows();
+            if (category == Category::kItems) {
+                std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kItems; });
+                rows.push_back(AskRow("Set Custom Sell Value (" + std::to_string(ItemMods::CustomSellValue()) + ")",
+                    "Enter a whole number from 0 to 2,147,473,647 for Every Item = Custom Value",
+                    {"Custom Sell Value", std::to_string(ItemMods::CustomSellValue()), [](const std::string& value) { ItemMods::SetCustomSellValue(value); }}));
+                return rows;
+            }
             if (category == Category::kItemList) {
                 std::vector<Row> rows = PickRows(Options::item, "Picks this for Spawn Item");
                 rows.push_back(ActionRow("Save Item Names With Display Names", "Saves item IDs and readable display names to Blooded.AC/item_names.txt", ItemMods::LogItemNames));
