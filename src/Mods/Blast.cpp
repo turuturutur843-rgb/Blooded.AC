@@ -1,5 +1,6 @@
 #include "Blast.hpp"
 #include "Core.hpp"
+#include "Hurt.hpp"
 #include "Loot.hpp"
 #include "Motion.hpp"
 #include "Swarm.hpp"
@@ -27,6 +28,7 @@ namespace BloodedVR::Blast {
     }
 
     void Out(Vector3 from, float range, float speed, float twist) {
+        if (Hurt::Active()) Hurt::AtPoint(from, range * Options::hurtRadius.Float());
         if (speed <= 0.0f || !Loot::Supported()) return;
         Burst& burst = bursts.emplace_back();
         burst.from = from;

@@ -2,6 +2,7 @@
 #include "Categories.hpp"
 #include "Core.hpp"
 #include "Game.hpp"
+#include "Hurt.hpp"
 #include "Gun.hpp"
 #include "ItemMods.hpp"
 #include "Prefabs.hpp"
@@ -111,6 +112,7 @@ namespace BloodedVR::AirStrike {
             nextDrop = now + kDropGap;
             const Vector3 landing = Landing();
             ++dropped;
+            if (Hurt::Active()) Hurt::AtPoint(landing, kDropRange * Options::hurtRadius.Float());
             if (!Near(landing, kDropRange)) {
                 const Vector3 start = landing + kUp * sky - path * (sky * 0.25f);
                 if (!Projectiles::Launch(Options::strikeAmmo.Int(), start, Vector3::Normalize(landing - start), kSpeed)) {
