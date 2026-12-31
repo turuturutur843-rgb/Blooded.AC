@@ -1,6 +1,7 @@
 name: Import Travis Concert Assets
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - host-stickman-event-assets-locally-20270101
