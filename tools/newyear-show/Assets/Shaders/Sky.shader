@@ -295,7 +295,8 @@ Shader "Blooded/NewYearSky" {
 
             // Ground fountains: nine sparkler plumes standing behind the skyline
             float3 Fountains(float3 dir, float t, float M) {
-                float act = 0.5 * Win(t, M - 10.0, M - 0.3, 2.5, 0.3)
+                float act = 0.30 * Win(t, 110.0, M - 10.5, 4.0, 1.0)
+                          + 0.5 * Win(t, M - 10.0, M - 0.3, 2.5, 0.3)
                           + Win(t, M, M + 24.0, 0.2, 4.0)
                           + Win(t, M + 42.0, M + 57.0, 0.5, 3.0);
                 float el = dir.y;
@@ -370,10 +371,46 @@ Shader "Blooded/NewYearSky" {
                 return colr * ringLine * tw * reveal * life;
             }
 
+            // Shooting stars: two staggered slots, a streak every few seconds while we wait
+            float3 ShootingStars(float3 dir, float t, float M) {
+                float act = Win(t, 10.0, M - 9.0, 3.0, 2.0);
+                if (act < 0.01 || dir.y < 0.12) return float3(0.0, 0.0, 0.0);
+                float3 sum = float3(0.0, 0.0, 0.0);
+                for (int j = 0; j < 2; j++) {
+                    float period = 5.5;
+                    float ph = t / period + float(j) * 0.5;
+                    float k = floor(ph);
+                    float age = frac(ph) * period;
+                    if (age > 1.3) continue;
+                    float id = k * 2.0 + float(j) + 1000.0;
+                    float az = hash11(id * 3.7 + 1.3) * 6.2831853;
+                    float el = 0.45 + hash11(id * 5.1 + 2.9) * 0.7;
+                    float3 c = normalize(float3(cos(el) * sin(az), sin(el), cos(el) * cos(az)));
+                    float ang = hash11(id * 1.7 + 8.1) * 6.2831853;
+                    float3 up = float3(0.0, 1.0, 0.0);
+                    float3 e1 = normalize(cross(up, c));
+                    float3 e2 = cross(c, e1);
+                    float3 tdir = e1 * cos(ang) + e2 * sin(ang);
+                    float3 head = normalize(c + tdir * (age * 0.55));
+                    float3 tail = normalize(c + tdir * (max(age - 0.22, 0.0) * 0.55));
+                    float3 ab = head - tail;
+                    float len2 = max(dot(ab, ab), 1e-6);
+                    float h = saturate(dot(dir - tail, ab) / len2);
+                    float d = length(dir - tail - ab * h);
+                    float fade = smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.9, 1.3, age));
+                    float streak = exp(-pow(d / 0.0032, 2.0)) * (0.25 + 0.75 * h) * fade;
+                    sum += float3(0.85, 0.92, 1.0) * streak * 1.6;
+                }
+                return sum * act;
+            }
+
             float3 Fireworks(float3 dir, float t, float M) {
                 float3 fw = float3(0.0, 0.0, 0.0);
-                // quiet pre-midnight bursts, one every few seconds
-                fw += Volley(dir, t, 7.0, 4.5, 29.0, 100.0, 0.30, 3.6, 2, 4.0);
+                // the wait builds up: calm bursts, then more often, then a steady rise, then "get ready"
+                fw += Volley(dir, t, 7.0, 4.5, 14.0, 100.0, 0.30, 3.6, 2, 4.0);
+                fw += Volley(dir, t, 66.0, 2.5, 18.0, 700.0, 0.34, 4.2, 3, 5.0);
+                fw += Volley(dir, t, 110.0, 1.2, 16.0, 800.0, 0.38, 5.0, 5, 6.0);
+                fw += Volley(dir, t, 130.0, 0.6, 14.0, 900.0, 0.40, 5.6, 8, 7.0);
                 // the last ten seconds speed up
                 fw += Volley(dir, t, M - 10.0, 0.9, 11.0, 200.0, 0.38, 4.2, 5, 5.0);
                 // midnight volley
@@ -385,13 +422,14 @@ Shader "Blooded/NewYearSky" {
                 // gentle outro
                 fw += Volley(dir, t, M + 55.0, 2.4, 6.0, 600.0, 0.40, 4.0, 3, 3.0);
                 fw += Fountains(dir, t, M);
+                fw += ShootingStars(dir, t, M);
                 fw += Year2027(dir, t, M);
                 return fw;
             }
 
             // Sky lanterns rising after midnight: two columns-and-rows layers, one lookup each
             float3 Lanterns(float3 dir, float t, float M) {
-                float act = Win(t, M + 4.0, M + 62.0, 8.0, 4.0);
+                float act = max(0.55 * Win(t, 30.0, M - 8.0, 10.0, 3.0), Win(t, M + 4.0, M + 62.0, 8.0, 4.0));
                 float y = dir.y;
                 if (act < 0.01 || y < 0.0 || y > 1.0) return float3(0.0, 0.0, 0.0);
                 float az = atan2(dir.x, dir.z) + 3.14159265;
