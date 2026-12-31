@@ -57,6 +57,7 @@ EVENT_SHOWS = {
     "fight": "Stickman Fight",
 }
 EVENT_LOCAL = ROOT / "events"
+EVENT_LOCAL_ONLY_SHOWS = {"fight", "travis"}
 # New Year 2027: the show is scheduled so that second NEWYEAR_PRE_SECONDS of the show lands on real midnight.
 # NEWYEAR_PRE_SECONDS must match NewYearBuild.Midnight in tools/newyear-show.
 NEWYEAR_MIDNIGHT = os.environ.get("NEWYEAR_MIDNIGHT", "2027-01-01T00:00:00+01:00")
@@ -1787,6 +1788,8 @@ async def event_asset(request: web.Request) -> web.Response:
         if local_file.stat().st_size > limit:
             return web.Response(status=413, text="event asset is too large")
         return web.FileResponse(local_file, headers={"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"})
+    if show in EVENT_LOCAL_ONLY_SHOWS:
+        return web.Response(status=404, text="event asset is not stored on this server")
     timeout = ClientTimeout(total=180, connect=10, sock_read=150)
     url = f"{EVENT_ASSET_ORIGIN}/ac/api/event/{show}/{filename}"
     try:

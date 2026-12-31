@@ -1,0 +1,9 @@
+{
+  "source": "event asset import",
+  "show": "fight",
+  "assets": [
+    "fight-1.ogg",
+    "quest-1.bundle",
+    "quest.json"
+  ]
+}
