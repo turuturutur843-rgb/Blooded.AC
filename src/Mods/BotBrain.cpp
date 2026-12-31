@@ -30,7 +30,8 @@ namespace BloodedVR::BotBrain {
         constexpr float kNear = 0.8f;
 
         const std::map<std::string, const char*, std::less<>> kNicknames = {
-            {"sniper", "item_precision_rifle"}, {"sniper rifle", "item_precision_rifle"}, {"rifle", "item_precision_rifle"},
+            {"sniper", "item_arena_sniper"}, {"arena sniper", "item_arena_sniper"},
+            {"sniper rifle", "item_precision_rifle"}, {"precision rifle", "item_precision_rifle"}, {"rifle", "item_precision_rifle"},
             {"mini gun", "item_gatling_gun"}, {"machine gun", "item_gatling_gun"}, {"rocket launcher", "item_rpg"}, {"bazooka", "item_rpg"},
             {"r p g", "item_rpg"}, {"grapple", "item_grappling_hook"}, {"grapple hook", "item_grappling_hook"}, {"light saber", "item_energy_sword_red"},
             {"laser sword", "item_energy_sword_red"}, {"gun", "item_revolver"}, {"bomb", "item_timebomb"},
