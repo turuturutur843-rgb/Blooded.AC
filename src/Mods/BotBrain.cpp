@@ -1024,6 +1024,13 @@ namespace BloodedVR::BotBrain {
         for (const auto& [name, way] : kPressWords) add(name);
         for (const Control& control : mods) {
             for (const std::string& phrase : control.phrases) for (const char* before : {" turn on ", " turn off ", " press "}) add(wake + before + phrase + " and");
+            if (control.name == "Every Item = Integer Limit") {
+                for (const std::string& phrase : control.phrases) {
+                    for (const char* before : {" turn on ", " turn off ", " enable ", " disable ", " activate ", " deactivate "}) {
+                        add(wake + before + phrase);
+                    }
+                }
+            }
             for (const std::vector<List>& parts : control.spoken) for (const List& choices : parts) for (const std::string& word : choices) add(word);
         }
         return {phrases.begin(), phrases.end()};
