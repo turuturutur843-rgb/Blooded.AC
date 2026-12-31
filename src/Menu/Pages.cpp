@@ -18,6 +18,7 @@
 #include "Room.hpp"
 #include "Sound.hpp"
 #include "Travel.hpp"
+#include "Whitelist.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -159,6 +160,31 @@ namespace BloodedVR::Pages {
                     rows.push_back(ActionRow("Remote Menu: " + entry.name, "Requests permission to control this player's Blooded.AC menu", [id = entry.id] { Online::RequestRemote(id); }));
                 }
             }
+            return rows;
+        }
+
+        std::vector<Row> WhitelistRows() {
+            std::vector<Row> rows;
+            const std::string current = Whitelist::Target();
+            rows.push_back(ActionRow(current.empty() ? "No target picked" : "Target: " + current,
+                                     "Pick a player below to target the actions in this page", {}));
+            const std::vector<PlayerEntry> players = Runtime::Players();
+            for (const PlayerEntry& entry : players) {
+                char distance[24];
+                std::snprintf(distance, sizeof distance, " (%.0f m)", entry.distance);
+                Row row = ActionRow(entry.name + distance, "Pick this player as the target for the actions below",
+                                    [name = entry.name] { Runtime::Post([name] { Whitelist::SetTarget(name); }); });
+                row.fixed = false;
+                row.active = current == entry.name;
+                rows.push_back(std::move(row));
+            }
+            if (players.empty()) rows.push_back(ActionRow("No players in this room", "Join a room with other players to pick a target", {}));
+            if (!current.empty()) {
+                rows.push_back(ActionRow("Clear Target", "Forget the picked player", [] {
+                    Runtime::Post([] { Whitelist::SetTarget(""); });
+                }));
+            }
+            Append(rows, ModsWhere([](const Mod& mod) { return mod.category == Category::kWhitelist; }));
             return rows;
         }
 
@@ -469,7 +495,7 @@ namespace BloodedVR::Pages {
         }
 
         bool IsPage(const std::string& name) {
-            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom, Category::kEvents}) {
+            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom, Category::kEvents, Category::kWhitelist}) {
                 if (name == page) return true;
             }
             return false;
@@ -547,6 +573,7 @@ namespace BloodedVR::Pages {
             if (category == Category::kWaypoints) return WaypointRows();
             if (category == Category::kKit) return KitRows();
             if (category == Category::kPlayers) return PlayerRows(false);
+            if (category == Category::kWhitelist) return WhitelistRows();
             if (category == Category::kOnline) return OnlineRows();
             if (category == Category::kGoop) return GoopRows();
             if (category == Category::kInventions) return InventionRows();
