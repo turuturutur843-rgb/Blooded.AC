@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace BloodedVR::PlayerTools {
+namespace BloodedVR::Whitelist {
     using namespace Game;
 
     namespace {
@@ -41,12 +41,12 @@ namespace BloodedVR::PlayerTools {
         bool Aim(NetPlayer*& other, Vector3& position) {
             other = Resolve();
             if (!other) {
-                Runtime::Notify("Players", "Pick a player who is in this room");
+                Runtime::Notify("Whitelist", "Pick a player who is in this room");
                 return false;
             }
             ::Transform* hand = Hand(other);
             if (!hand) {
-                Runtime::Notify("Players", "That player's right hand is not available");
+                Runtime::Notify("Whitelist", "That player's right hand is not available");
                 return false;
             }
             position = hand->GetPosition() + kUp * 0.18f;
@@ -65,13 +65,13 @@ namespace BloodedVR::PlayerTools {
         }
 
         void Done(const std::string& what, NetPlayer* other) {
-            Runtime::Notify("Players", what + " placed above " + other->DisplayName() + "'s right hand");
+            Runtime::Notify("Whitelist", what + " placed above " + other->DisplayName() + "'s right hand");
         }
 
         void ShowTarget() {
             NetPlayer* other = Resolve();
-            if (!other) Runtime::Notify("Players", "No player in the selected slot");
-            else Runtime::Notify("Players", "Target: " + other->DisplayName());
+            if (!other) Runtime::Notify("Whitelist", "No player in the selected slot");
+            else Runtime::Notify("Whitelist", "Target: " + other->DisplayName());
         }
 
         void SpawnItemAtHand() {
@@ -79,7 +79,7 @@ namespace BloodedVR::PlayerTools {
             if (!Aim(other, at) || Data::items.empty()) return;
             const int index = std::clamp(Options::item.Int(), 0, static_cast<int>(Data::items.size()) - 1);
             const std::string& id = Data::items[index];
-            if (!ItemMods::Spawn(id, at, Quaternion())) { Runtime::Notify("Players", "Item spawn failed"); return; }
+            if (!ItemMods::Spawn(id, at, Quaternion())) { Runtime::Notify("Whitelist", "Item spawn failed"); return; }
             Done(id, other);
         }
 
@@ -88,7 +88,7 @@ namespace BloodedVR::PlayerTools {
             if (!Aim(other, at) || Data::prefabs.empty()) return;
             const int index = std::clamp(Options::prefab.Int(), 0, static_cast<int>(Data::prefabs.size()) - 1);
             const std::string& id = Data::prefabs[index];
-            if (!Prefabs::Spawn(id, at, Quaternion())) { Runtime::Notify("Players", "Prefab spawn failed"); return; }
+            if (!Prefabs::Spawn(id, at, Quaternion())) { Runtime::Notify("Whitelist", "Prefab spawn failed"); return; }
             Done(id, other);
         }
 
@@ -103,7 +103,7 @@ namespace BloodedVR::PlayerTools {
         void FireAtHand() {
             NetPlayer* other; Vector3 at;
             if (!Aim(other, at)) return;
-            if (!Fire::Supported()) { Runtime::Notify("Players", "Fire is not supported in this game version"); return; }
+            if (!Fire::Supported()) { Runtime::Notify("Whitelist", "Fire is not supported in this game version"); return; }
             Fire::Light(at, 1.2f, 5.0f);
             Done("Fire", other);
         }
@@ -148,17 +148,17 @@ namespace BloodedVR::PlayerTools {
 
     void Register() {
         target = &Registry::AddSetting(std::make_unique<Setting>(
-                "player_tool_target", "Player Tool Target Slot", "Player", SettingKind::Integer,
+                "whitelist_target", "Whitelist Target Slot", "Whitelist", SettingKind::Integer,
                 0.0f, 0.0f, 63.0f, 1.0f));
-        Registry::AddButton(Category::kPlayers, "Show Player Tool Target", "Shows the player selected in Player Settings", ShowTarget);
-        Registry::AddButton(Category::kPlayers, "Spawn Item At Player Hand", "Spawns the item picked in Item Settings above the selected player's right hand", SpawnItemAtHand).supported = ItemMods::CanSpawn;
-        Registry::AddButton(Category::kPlayers, "Spawn Prefab At Player Hand", "Spawns the prefab picked in Prefab Settings above the selected player's right hand", SpawnPrefabAtHand).supported = Prefabs::CanSpawn;
-        Registry::AddButton(Category::kPlayers, "Play Effect At Player Hand", "Plays the effect picked in Item Settings above the selected player's right hand", PlayEffectAtHand).supported = EffectsFree;
-        Registry::AddButton(Category::kPlayers, "Light Fire At Player Hand", "Lights a small fire above the selected player's right hand", FireAtHand).supported = Fire::Supported;
-        Registry::AddButton(Category::kPlayers, "Blast At Player Hand", "Creates a blast above the selected player's right hand", BlastAtHand);
-        Registry::AddButton(Category::kPlayers, "Splash At Player Hand", "Creates a large water splash above the selected player's right hand", SplashAtHand);
-        Registry::AddButton(Category::kPlayers, "Smoke Puff At Player Hand", "Creates a colored smoke puff above the selected player's right hand", PuffAtHand);
-        Registry::AddButton(Category::kPlayers, "Smoke Burst At Player Hand", "Creates a colored smoke burst above the selected player's right hand", BurstAtHand);
-        Registry::AddButton(Category::kPlayers, "Projectile From Player Hand", "Launches the selected projectile from the selected player's right hand", ProjectileFromHand);
+        Registry::AddButton(Category::kWhitelist, "Show Whitelist Target", "Shows the player selected in Whitelist Settings", ShowTarget);
+        Registry::AddButton(Category::kWhitelist, "Whitelist Spawn Picked Item At Hand", "Spawns the item picked in Item Settings above the selected whitelist target's right hand", SpawnItemAtHand).supported = ItemMods::CanSpawn;
+        Registry::AddButton(Category::kWhitelist, "Whitelist Spawn Picked Prefab At Hand", "Spawns the prefab picked in Prefab Settings above the selected whitelist target's right hand", SpawnPrefabAtHand).supported = Prefabs::CanSpawn;
+        Registry::AddButton(Category::kWhitelist, "Whitelist Play Picked Effect At Hand", "Plays the effect picked in Item Settings above the selected whitelist target's right hand", PlayEffectAtHand).supported = EffectsFree;
+        Registry::AddButton(Category::kWhitelist, "Whitelist Light Fire At Hand", "Lights a small fire above the selected whitelist target's right hand", FireAtHand).supported = Fire::Supported;
+        Registry::AddButton(Category::kWhitelist, "Whitelist Blast At Hand", "Creates a blast above the selected whitelist target's right hand", BlastAtHand);
+        Registry::AddButton(Category::kWhitelist, "Whitelist Splash At Hand", "Creates a large water splash above the selected whitelist target's right hand", SplashAtHand);
+        Registry::AddButton(Category::kWhitelist, "Whitelist Smoke Puff At Hand", "Creates a colored smoke puff above the selected whitelist target's right hand", PuffAtHand);
+        Registry::AddButton(Category::kWhitelist, "Whitelist Smoke Burst At Hand", "Creates a colored smoke burst above the selected whitelist target's right hand", BurstAtHand);
+        Registry::AddButton(Category::kWhitelist, "Whitelist Fire Projectile From Hand", "Launches the selected projectile from the selected whitelist target's right hand", ProjectileFromHand);
     }
 }

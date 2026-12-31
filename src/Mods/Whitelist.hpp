@@ -1,5 +1,5 @@
 #pragma once
 
-namespace BloodedVR::PlayerTools {
+namespace BloodedVR::Whitelist {
     void Register();
 }

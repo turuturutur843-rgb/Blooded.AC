@@ -13,6 +13,7 @@ namespace BloodedVR::Category {
     inline constexpr const char* kTeleport = "Teleport";
     inline constexpr const char* kWaypoints = "Waypoints";
     inline constexpr const char* kPlayers = "Players";
+    inline constexpr const char* kWhitelist = "Whitelist";
 
     inline constexpr const char* kRoom = "Room";
     inline constexpr const char* kEvents = "Events";
@@ -76,6 +77,7 @@ namespace BloodedVR::Category {
             {kTeleport, kTop},
             {kWaypoints, kTeleport},
             {kPlayers, kTeleport},
+            {kWhitelist, kTop},
             {kSelf, kTop},
             {kRig, kSelf},
             {kVisual, kTop},
@@ -126,7 +128,7 @@ namespace BloodedVR::Category {
             "RPC Blocker", "Size Changer", "Voice Changer", "Long Arms", "Clean Mic", "Quick Wheel",
             "Punch Mod", "Give Self Money", "Ghost Monkey", "Invisible", "Rig Gun", "Grab Rig",
             "Fake Lag", "Spin Bot", "Head Trick", "Night Vision", "Head Lamp", "Wrist Info",
-            "Performance Mode", "Radar", "Player Names", "Player Boxes", "Player Tracers", "Show Player Tool Target", "Spawn Item At Player Hand", "Spawn Prefab At Player Hand", "Play Effect At Player Hand", "Light Fire At Player Hand", "Blast At Player Hand", "Splash At Player Hand", "Smoke Puff At Player Hand", "Smoke Burst At Player Hand", "Projectile From Player Hand", "Loot Names",
+            "Performance Mode", "Radar", "Player Names", "Player Boxes", "Player Tracers", "Show Whitelist Target", "Whitelist Spawn Picked Item At Hand", "Whitelist Spawn Picked Prefab At Hand", "Whitelist Play Picked Effect At Hand", "Whitelist Light Fire At Hand", "Whitelist Blast At Hand", "Whitelist Splash At Hand", "Whitelist Smoke Puff At Hand", "Whitelist Smoke Burst At Hand", "Whitelist Fire Projectile From Hand", "Loot Names",
             "Monster Names", "Monster Boxes", "Monster Tracers",
             "Spawn Mom Boss", "Spawn Mom At Me", "Mom Reset Game", "Mom Easy Mode", "Mom Always Win",
             "Mom Toy Block", "Mom Simon Says", "Mom Floor Slap", "Mom Blade Ball", "Mom Summon Zombies",
@@ -164,6 +166,7 @@ namespace BloodedVR::Category {
             {"Engine Sound", "Car"},
             {"Teleport", ""},
             {"Player", ""},
+            {"Whitelist", ""},
             {"Online", ""},
             {"Yourself", ""},
             {"Visual", ""},
@@ -198,6 +201,7 @@ namespace BloodedVR::Category {
             {kMovement, "Movement"},
             {kTeleport, "Teleport"},
             {kPlayers, "Player"},
+            {kWhitelist, "Whitelist"},
             {kOnline, "Online"},
             {kSelf, "Yourself"},
             {kRig, "Yourself"},
