@@ -89,6 +89,8 @@ namespace BloodedVR::BotBrain {
             {"No Gun Cooldown", {"no gun cool down"}}, {"No Shotgun Cooldown", {"no shotgun cool down"}}, {"Il2Cpp Dump", {"game dump"}}, {"RPC Blocker", {"r p c blocker", "rpc blocker", "blocker"}},
             {"Unstuck", {"unstuck", "un stuck"}}, {"Joystick Fly", {"joystick fly", "fly", "flying"}}, {"Ghost Monkey", {"ghost monkey", "ghost"}}, {"Invisible", {"invisible", "invisibility"}},
             {"Player Boxes", {"player boxes", "boxes"}}, {"Player Tracers", {"player tracers", "tracers"}}, {"Player Names", {"player names", "names"}}, {"Infinite Ammo", {"infinite ammo", "unlimited ammo"}},
+            {"Every Item = Integer Limit", {"every item integer limit", "every item max sell value", "max sell value every item", "maximum sell value for every item",
+                                             "max value for every item", "integer limit for every item", "max sell price every item"}},
         };
         const std::map<std::string, int, std::less<>> kSwitchWords = {{"enable", kTurnOn}, {"enabled", kTurnOn}, {"activate", kTurnOn}, {"disable", kTurnOff}, {"disabled", kTurnOff}, {"deactivate", kTurnOff}, {"toggle", kFlip}};
         const std::map<std::string, int, std::less<>> kPressWords = {{"press", kFlip}, {"click", kFlip}, {"use", kTurnOn}, {"start", kTurnOn}, {"stop", kTurnOff}};
