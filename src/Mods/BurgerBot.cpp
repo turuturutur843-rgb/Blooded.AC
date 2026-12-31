@@ -55,6 +55,8 @@ namespace BloodedVR::BurgerBot {
             std::string name;
         };
 
+        std::vector<std::unique_ptr<Other>> others;
+
         struct FriendEntry {
             std::string id;
             int state = -1;
@@ -220,7 +222,6 @@ namespace BloodedVR::BurgerBot {
             double shortest = 0.0;
         };
 
-        std::vector<std::unique_ptr<Other>> others;
         std::deque<Order> orders;
         std::deque<Job> line;
         std::deque<Speech::Heard> turnLine;
