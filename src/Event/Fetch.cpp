@@ -57,6 +57,8 @@ namespace BloodedVR {
             const nlohmann::json* sound = body;
             if (body->contains("sound") && (*body)["sound"].is_object()) {
                 sound = &(*body)["sound"];
+            } else if (body->contains("song") && (*body)["song"].is_object()) {
+                sound = &(*body)["song"];
             } else if (!flat) {
                 return false;
             }
