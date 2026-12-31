@@ -407,7 +407,7 @@ namespace BloodedVR::BurgerBot {
 
         bool Works(const Request& request) {
             switch (request.wish) {
-                case Wish::Item: case Wish::RandomItem: case Wish::Monster: case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: case Wish::GoBack: case Wish::Clean:
+                case Wish::Item: case Wish::RandomItem: case Wish::Monster: case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: case Wish::GoBack: case Wish::Clean: return true;
                 default: return false;
             }
         }
