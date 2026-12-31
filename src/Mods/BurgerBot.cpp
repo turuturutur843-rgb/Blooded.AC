@@ -358,7 +358,7 @@ namespace BloodedVR::BurgerBot {
         }
 
         ::Component* FindSellingMachine() {
-            const BNM::Class type = Find("ItemSellingMachineController");
+            const BNM::Class type = Game::Find("ItemSellingMachineController");
             if (!type.IsValid()) return nullptr;
 
             ::Transform* head = player ? player->Head() : nullptr;
@@ -380,9 +380,9 @@ namespace BloodedVR::BurgerBot {
         }
 
         ::Transform* SellingMachineDropPoint(::Component* machine) {
-            static BNM::Field<Il2CppObject*> viewField = Find("ItemSellingMachineController").GetField("_view");
+            static BNM::Field<Il2CppObject*> viewField = Game::Find("ItemSellingMachineController").GetField("_view");
             using TriggerArray = BNM::Structures::Mono::Array<Il2CppObject*>;
-            static BNM::Field<TriggerArray*> triggerField = Find("ItemSellingMachineView").GetField("_itemTriggers");
+            static BNM::Field<TriggerArray*> triggerField = Game::Find("ItemSellingMachineView").GetField("_itemTriggers");
             if (!machine || !viewField.IsValid() || !triggerField.IsValid()) return nullptr;
 
             Il2CppObject* view = viewField[machine].Get();
@@ -400,9 +400,9 @@ namespace BloodedVR::BurgerBot {
         }
 
         bool SetMoneyStickValue(::Component* item) {
-            static BNM::Method<void> setValue = Find("GrabbableItem").GetMethod("SetAdditionalSellValue", 1);
-            static BNM::Method<void> rpcSetValue = Find("GrabbableItem").GetMethod("RPC_SetAdditionalSellValue", 1);
-            static BNM::Field<int> additionalValue = Find("GrabbableItem").GetField("_additionalSellValue");
+            static BNM::Method<void> setValue = Game::Find("GrabbableItem").GetMethod("SetAdditionalSellValue", 1);
+            static BNM::Method<void> rpcSetValue = Game::Find("GrabbableItem").GetMethod("RPC_SetAdditionalSellValue", 1);
+            static BNM::Field<int> additionalValue = Game::Find("GrabbableItem").GetField("_additionalSellValue");
             if (!item) return false;
 
             if (setValue.IsValid() && !BNM::TryInvoke([&] { setValue[item](kMoneyStickBonus); }).IsValid()) return true;
@@ -415,10 +415,10 @@ namespace BloodedVR::BurgerBot {
         }
 
         bool ReadSellingMachine(::Component* machine, bool& selling, bool& overheated, bool& exploded, int& soldValue) {
-            static BNM::Method<bool> getSelling = Find("ItemSellingMachineController").GetMethod("get_isSellingInProgress", 0);
-            static BNM::Method<bool> getOverheated = Find("ItemSellingMachineController").GetMethod("get_isOverheated", 0);
-            static BNM::Method<bool> getExploded = Find("ItemSellingMachineController").GetMethod("get_isExploded", 0);
-            static BNM::Method<int> getSoldValue = Find("ItemSellingMachineController").GetMethod("get_itemSoldValue", 0);
+            static BNM::Method<bool> getSelling = Game::Find("ItemSellingMachineController").GetMethod("get_isSellingInProgress", 0);
+            static BNM::Method<bool> getOverheated = Game::Find("ItemSellingMachineController").GetMethod("get_isOverheated", 0);
+            static BNM::Method<bool> getExploded = Game::Find("ItemSellingMachineController").GetMethod("get_isExploded", 0);
+            static BNM::Method<int> getSoldValue = Game::Find("ItemSellingMachineController").GetMethod("get_itemSoldValue", 0);
             if (!machine || !getSelling.IsValid() || !getOverheated.IsValid() || !getExploded.IsValid() || !getSoldValue.IsValid()) return false;
             if (BNM::TryInvoke([&] { selling = getSelling[machine](); }).IsValid()) return false;
             if (BNM::TryInvoke([&] { overheated = getOverheated[machine](); }).IsValid()) return false;
@@ -515,8 +515,8 @@ namespace BloodedVR::BurgerBot {
                     return;
                 }
 
-                static BNM::Method<int> getButton = Find("ItemSellingMachineController").GetMethod("get_randomButtonId", 0);
-                static BNM::Method<void> pressButton = Find("ItemSellingMachineController").GetMethod("ButtonPressed", 1);
+                static BNM::Method<int> getButton = Game::Find("ItemSellingMachineController").GetMethod("get_randomButtonId", 0);
+                static BNM::Method<void> pressButton = Game::Find("ItemSellingMachineController").GetMethod("ButtonPressed", 1);
                 if (!getButton.IsValid() || !pressButton.IsValid()) return EndMoneyRun("I cannot operate the selling machine's buttons.");
                 int button = 0;
                 if (BNM::TryInvoke([&] { button = getButton[machine](); }).IsValid()
