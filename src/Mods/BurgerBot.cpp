@@ -355,25 +355,34 @@ namespace BloodedVR::BurgerBot {
             return BotTalk::Count(count, name) + (gift ? " for " + request.player : "");
         }
 
-        ::Component* FindSellingMachine() {
-            const BNM::Class type = Game::Find("ItemSellingMachineController");
-            if (!type.IsValid()) return nullptr;
+        std::vector<::Component*> SellingMachines() {
+            static BNM::Class type = Game::Find("ItemSellingMachineController");
+            if (!type.IsValid()) return {};
+
+            std::vector<::Component*> machines;
+            const auto add = [&](::Component* machine) {
+                if (!machine || !machine->Alive()) return;
+                if (std::find(machines.begin(), machines.end(), machine) == machines.end())
+                    machines.push_back(machine);
+            };
+
+            for (UnityObject* object : Objects(type))
+                add(reinterpret_cast<::Component*>(object));
 
             static BNM::Method<Il2CppObject*> getInstance = type.GetMethod("get_instance", 0);
             if (getInstance.IsValid()) {
                 Il2CppObject* instance = nullptr;
-                if (!BNM::TryInvoke([&] { instance = getInstance(); }).IsValid()) {
-                    auto* machine = reinterpret_cast<::Component*>(instance);
-                    if (machine && machine->Alive()) return machine;
-                }
+                if (!BNM::TryInvoke([&] { instance = getInstance(); }).IsValid())
+                    add(reinterpret_cast<::Component*>(instance));
             }
+            return machines;
+        }
 
+        ::Component* FindSellingMachine() {
             ::Transform* head = player ? player->Head() : nullptr;
             ::Component* best = nullptr;
             float closest = 1.0e30f;
-            for (UnityObject* object : Objects(type)) {
-                auto* machine = reinterpret_cast<::Component*>(object);
-                if (!machine || !machine->Alive()) continue;
+            for (::Component* machine : SellingMachines()) {
                 ::Transform* transform = machine->GetTransform();
                 if (!transform || !transform->Alive()) continue;
                 if (!head) return machine;
@@ -414,42 +423,31 @@ namespace BloodedVR::BurgerBot {
             return changed;
         }
 
-        bool PrepareMoneyMachine(::Component* machine) {
+        int SellEveryItemOnMachines() {
             static BNM::Field<bool> selling = Game::Find("ItemSellingMachineController").GetField("_isSellingInProgress");
             static BNM::Field<bool> exploded = Game::Find("ItemSellingMachineController").GetField("_isExploded");
             static BNM::Field<bool> overheated = Game::Find("ItemSellingMachineController").GetField("_isOverheated");
             static BNM::Field<float> heat = Game::Find("ItemSellingMachineController").GetField("_heatMeter");
             static BNM::Field<int> soldValue = Game::Find("ItemSellingMachineController").GetField("_itemSoldValue");
             static BNM::Method<void> setSoldValue = Game::Find("ItemSellingMachineController").GetMethod("set_itemSoldValue", 1);
-            if (!machine || !machine->Alive()) return false;
+            static BNM::Method<void> startSelling = Game::Find("ItemSellingMachineController").GetMethod("RPC_StartItemSelling", 1);
+            if (!startSelling.IsValid()) return 0;
 
-            if (selling.IsValid()) BNM::TryInvoke([&] { selling[static_cast<void*>(machine)].Set(false); });
-            if (exploded.IsValid()) BNM::TryInvoke([&] { exploded[static_cast<void*>(machine)].Set(false); });
-            if (overheated.IsValid()) BNM::TryInvoke([&] { overheated[static_cast<void*>(machine)].Set(false); });
-            if (heat.IsValid()) BNM::TryInvoke([&] { heat[static_cast<void*>(machine)].Set(0.0f); });
+            int started = 0;
+            for (::Component* machine : SellingMachines()) {
+                if (!machine || !machine->Alive()) continue;
 
-            if (soldValue.IsValid())
-                BNM::TryInvoke([&] { soldValue[static_cast<void*>(machine)].Set(kMoneyStickBonus); });
-            if (setSoldValue.IsValid())
-                BNM::TryInvoke([&] { setSoldValue[machine](kMoneyStickBonus); });
-            return true;
-        }
+                if (selling.IsValid()) BNM::TryInvoke([&] { selling[static_cast<void*>(machine)].Set(false); });
+                if (overheated.IsValid()) BNM::TryInvoke([&] { overheated[static_cast<void*>(machine)].Set(false); });
+                if (exploded.IsValid()) BNM::TryInvoke([&] { exploded[static_cast<void*>(machine)].Set(false); });
+                if (heat.IsValid()) BNM::TryInvoke([&] { heat[static_cast<void*>(machine)].Set(0.0f); });
+                if (soldValue.IsValid()) BNM::TryInvoke([&] { soldValue[static_cast<void*>(machine)].Set(999999); });
+                if (setSoldValue.IsValid()) BNM::TryInvoke([&] { setSoldValue[machine](999999); });
 
-        bool StartMoneyMachineSale(::Component* machine) {
-            static BNM::Method<void> recover = Game::Find("ItemSellingMachineController").GetMethod("RPC_RecoverExplosion", 0);
-            static BNM::Method<void> press = Game::Find("ItemSellingMachineController").GetMethod("RPC_ButtonPressed", 1);
-            static BNM::Method<void> start = Game::Find("ItemSellingMachineController").GetMethod("RPC_StartItemSelling", 1);
-            if (!machine || !machine->Alive() || !press.IsValid() || !start.IsValid()) return false;
-
-            if (recover.IsValid()) BNM::TryInvoke([&] { recover[machine](); });
-
-            int pressed = 0;
-            for (int button = 0; button < 11; ++button) {
-                if (!BNM::TryInvoke([&] { press[machine](button); }).IsValid()) ++pressed;
+                if (!BNM::TryInvoke([&] { startSelling[machine](0.01f); }).IsValid())
+                    ++started;
             }
-            if (pressed == 0) return false;
-
-            return !BNM::TryInvoke([&] { start[machine](0.01f); }).IsValid();
+            return started;
         }
 
         void EndMoneyRun(const std::string& message) {
@@ -498,9 +496,6 @@ namespace BloodedVR::BurgerBot {
                     ItemMods::Despawn(stick);
                     return EndMoneyRun("I could not set the Tree Stick's 300,000 sell value, so I stopped.");
                 }
-                if (!PrepareMoneyMachine(machine))
-                    return EndMoneyRun("I could not prepare the selling machine, so I stopped.");
-
                 moneyRun.item.Set(stick);
                 moneyRun.step = MoneyStep::Trigger;
                 moneyRun.next = now + 0.5;
@@ -508,8 +503,9 @@ namespace BloodedVR::BurgerBot {
             }
 
             if (now < moneyRun.next) return;
-            if (!StartMoneyMachineSale(machine))
-                return EndMoneyRun("The Stick = 300k sale RPC sequence failed, so I stopped.");
+            const int started = SellEveryItemOnMachines();
+            if (started == 0)
+                return EndMoneyRun("The Sell Every Item routine could not start a sale on any selling machine.");
 
             moneyRun.item.Set(nullptr);
             ++moneyRun.sales;
