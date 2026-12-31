@@ -31,6 +31,8 @@ namespace BloodedVR::ItemMods {
     void Tick();
     bool CanSpawn();
     void LogItemNames();
+    int CustomSellValue();
+    bool SetCustomSellValue(const std::string& value);
     bool CanEdit();
     ::Component* SpawnStyled(const std::string& id, Game::Vector3 position, Game::Quaternion rotation, int hue, int strength, float size);
     ::Component* Spawn(const std::string& id, Game::Vector3 position, Game::Quaternion rotation);

@@ -91,6 +91,8 @@ namespace BloodedVR::BotBrain {
             {"Player Boxes", {"player boxes", "boxes"}}, {"Player Tracers", {"player tracers", "tracers"}}, {"Player Names", {"player names", "names"}}, {"Infinite Ammo", {"infinite ammo", "unlimited ammo"}},
             {"Every Item = Integer Limit", {"every item integer limit", "every item max sell value", "max sell value every item", "maximum sell value for every item",
                                              "max value for every item", "integer limit for every item", "max sell price every item"}},
+            {"Every Item = Custom Value", {"every item custom value", "custom sell value every item", "custom value every item",
+                                           "every item custom sell value", "custom sell amount for every item", "set every item custom value"}},
         };
         const std::map<std::string, int, std::less<>> kSwitchWords = {{"enable", kTurnOn}, {"enabled", kTurnOn}, {"activate", kTurnOn}, {"disable", kTurnOff}, {"disabled", kTurnOff}, {"deactivate", kTurnOff}, {"toggle", kFlip}};
         const std::map<std::string, int, std::less<>> kPressWords = {{"press", kFlip}, {"click", kFlip}, {"use", kTurnOn}, {"start", kTurnOn}, {"stop", kTurnOff}};
