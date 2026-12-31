@@ -1,0 +1,10 @@
+{
+  "source": "event asset import",
+  "show": "travis",
+  "manifest_sha256": "0ef6a45512c0df7828303eaf02875e74b87d1e63f4155385e9642047d1c1b370",
+  "assets": [
+    "quest-1.bundle",
+    "quest.json",
+    "travis-1.ogg"
+  ]
+}\n
