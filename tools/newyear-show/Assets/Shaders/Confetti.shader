@@ -105,7 +105,10 @@ Shader "Blooded/NewYearConfetti" {
                 if (b.a > best.a) best = b;
                 if (c.a > best.a) best = c;
                 float alpha = best.a * mask * vis;
-                return fixed4(best.rgb, alpha * 0.96);
+                float3 rgb = best.rgb;
+                // _SillyShow.z is 1 in a linear colour space: the colours above are authored as display colours
+                if (_SillyShow.z > 0.5) rgb = GammaToLinearSpace(max(rgb, 0.0));
+                return fixed4(rgb, alpha * 0.96);
             }
             ENDCG
         }

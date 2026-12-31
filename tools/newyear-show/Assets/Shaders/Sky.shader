@@ -4,9 +4,13 @@ Shader "Blooded/NewYearSky" {
         _Midnight ("Midnight (show seconds)", Float) = 150
     }
     SubShader {
-        Tags { "Queue"="Background" "RenderType"="Opaque" "IgnoreProjector"="True" }
+        // The dome is drawn last among the opaques and writes a depth just in front of the far plane (see vert).
+        // That way the game's own skybox, which is drawn after the opaques and only where no depth was written, can no
+        // longer paint over the sky, fireworks and lake, and the camera's far clip plane can no longer cut the dome away.
+        Tags { "Queue"="Geometry+499" "RenderType"="Opaque" "IgnoreProjector"="True" }
         Cull Off
-        ZWrite Off
+        ZWrite On
+        ZTest LEqual
         Pass {
             CGPROGRAM
             #pragma vertex vert
@@ -26,6 +30,16 @@ Shader "Blooded/NewYearSky" {
             v2f vert (appdata_base v) {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
+                // Pin the dome to the far plane: it never gets clipped by the camera's far distance and it only shows
+                // where nothing nearer (players, items, the cards) was drawn.
+                #if defined(UNITY_REVERSED_Z)
+                o.pos.z = o.pos.w * 1.0e-5;
+                #else
+                o.pos.z = o.pos.w * (1.0 - 1.0e-5);
+                #endif
+                // While the show is not visible and not flashing (waiting for the start, after the end) draw nothing:
+                // the dome now covers the game's own sky, so it must not stay on screen as a black ball.
+                if (_SillyShow.y < 0.001 && _SillyShow.w < 0.001) o.pos = float4(2.0, 2.0, 2.0, 1.0);
                 o.dir = normalize(v.vertex.xyz);
                 return o;
             }
@@ -649,6 +663,8 @@ Shader "Blooded/NewYearSky" {
                 if (s2 >= 0.0 && s2 < 12.0) { since = fmod(s2, 0.5); amp = 0.10; }
                 if (since >= 0.0) col += float3(1.0, 0.88, 0.72) * exp(-since * 10.0) * amp;
                 col = col * vis + float3(1.0, 0.94, 0.82) * flash * 0.55;
+                // _SillyShow.z is 1 in a linear colour space: the colours above are authored as display colours
+                if (_SillyShow.z > 0.5) col = GammaToLinearSpace(max(col, 0.0));
                 return fixed4(col, 1.0);
             }
             ENDCG

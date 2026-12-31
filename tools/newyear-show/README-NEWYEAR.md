@@ -103,6 +103,14 @@ Do a rehearsal on the headset (`NEWYEAR_MODE=rehearsal`, press Start) before the
 - **`gen_music.py` finishes but there is no mp3**: ffmpeg is not on the PATH; only `sound.wav` was written. Install ffmpeg or convert it yourself: `ffmpeg -i sound.wav -b:a 192k ../../server/events/newyear/sound.mp3`.
 - **The `quest-1.bundle` in git is stale**: after `publish_bundle.py` run `git rm server/events/newyear/quest-1.bundle` (if it is still tracked) and add the new `quest-<hash>.bundle`.
 
+## Fireworks, lake and edit flashes not visible
+
+The fireworks, the lake, the aurora and the beat flashes of the edit are all drawn by `Sky.shader` on the 700 m dome. The dome
+used to be `Background` queue with `ZWrite Off`, so the game's own skybox (drawn after the opaques) painted over it, and a camera far
+clip plane below 700 m (the mod's Performance Mode lowers it too) cut it away. `Sky.shader` now draws at queue `Geometry+499`, writes a depth
+pinned just in front of the far plane (the vertex shader sets `pos.z`), draws nothing while the show is hidden, and converts to linear
+colours when `_SillyShow.z` says the project is in linear colour space. Any change to the shaders needs a new bundle (see "Rebuild the bundle").
+
 ## Shader size (important on Quest)
 
 `Sky.shader` is one big fragment shader. The sky and the lake share a single `Scene()` call and the pre-show fireworks
