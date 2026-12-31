@@ -23,6 +23,7 @@
 #include <optional>
 #include <random>
 #include <atomic>
+#include <limits>
 #include <string_view>
 #include <unordered_set>
 
@@ -103,6 +104,7 @@ namespace BloodedVR::ItemMods {
         }
 
         double nextSellValueUpdate = 0.0;
+        constexpr int kIntegerLimitSellValue = std::numeric_limits<int>::max() - 10000;
 
         bool CanSetAdditionalSellValue() {
             static BNM::Method<void> setValue = ItemType().GetMethod("SetAdditionalSellValue", 1);
@@ -111,7 +113,7 @@ namespace BloodedVR::ItemMods {
             return ItemType().IsValid() && (setValue.IsValid() || rpcSetValue.IsValid() || additionalValue.IsValid());
         }
 
-        void EveryItem300k() {
+        void SetEveryItemSellValue(int value) {
             const double now = Runtime::Now();
             if (now < nextSellValueUpdate) return;
             nextSellValueUpdate = now + 0.75;
@@ -124,11 +126,14 @@ namespace BloodedVR::ItemMods {
                 auto* item = reinterpret_cast<::Component*>(object);
                 if (!item || !item->Alive()) continue;
 
-                if (setValue.IsValid()) setValue[item](300000);
-                if (additionalValue.IsValid()) additionalValue[static_cast<void*>(item)].Set(300000);
-                if (rpcSetValue.IsValid()) rpcSetValue[item](300000);
+                if (setValue.IsValid()) setValue[item](value);
+                if (additionalValue.IsValid()) additionalValue[static_cast<void*>(item)].Set(value);
+                if (rpcSetValue.IsValid()) rpcSetValue[item](value);
             }
         }
+
+        void EveryItem300k() { SetEveryItemSellValue(300000); }
+        void EveryItemIntegerLimit() { SetEveryItemSellValue(kIntegerLimitSellValue); }
 
         BNM::Method<BNM::Structures::Mono::String*>& ItemIdGetter() {
             static BNM::Method<BNM::Structures::Mono::String*> method = ItemType().GetMethod("get_itemID", 0);
@@ -967,8 +972,10 @@ namespace BloodedVR::ItemMods {
                 .supported = CanEdit;
         AddButton(Category::kItems, "Giant All Items", "Sets every loose or held room item to maximum size (127)", GiantAllItems)
                 .supported = CanEdit;
-        AddToggle(Category::kItems, "Every Item = 300k", "Repeatedly sets every active item's additional sell value to 300,000", EveryItem300k)
-                .supported = CanSetAdditionalSellValue;
+        AddToggle(Category::kItems, "Every Item = 300k", "Repeatedly sets every active item's additional sell value to 300,000", EveryItem300k,
+                  {}, {}, {"Every Item = Integer Limit"}).supported = CanSetAdditionalSellValue;
+        AddToggle(Category::kItems, "Every Item = Integer Limit", "Repeatedly sets every active item's additional sell value to INT_MAX minus 10,000 (2,147,473,647)",
+                  EveryItemIntegerLimit, {}, {}, {"Every Item = 300k"}).supported = CanSetAdditionalSellValue;
         AddToggle(Category::kItems, "Item Finder", "Lines to every copy of the picked item on the map", ItemFinder, {}, StopFinder).supported = CanReadId;
     }
 }
