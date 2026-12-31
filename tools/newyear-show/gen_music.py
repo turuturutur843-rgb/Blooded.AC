@@ -697,6 +697,13 @@ def build_music():
         tc += r2.uniform(0.12, 0.35)
     add("fx", M + 9.8, reverse_crash(0.9), 0.22, 0.0, hall=0.2)
 
+    # "BLOODED.AC" written in the sky (BloodedWrite in Sky.shader) at M+11.5 and M+43.5: the letters wipe in over 2.2 s,
+    # one soft rising bell per letter (pentatonic, fits the tune), and a small shimmer at the end.
+    for ts, lvl in ((M + 11.5, 0.06), (M + 43.5, 0.08)):
+        for i, mm in enumerate([84, 86, 88, 91, 93, 96, 98, 100, 103, 108]):
+            add("lead", ts + i * 0.22, bell(hz(mm), 1.4, 3.0), lvl, -0.7 + 0.15 * i, hall=0.7, delay=0.4)
+        add("fx", ts + 2.4, reverse_crash(0.6), 0.10, 0.0, hall=0.2)
+
     # --- 160-192 Auld Lang Syne. Pickup at 159.5; bar 1 at 160; phrase B pickup at 167.5; next verse pickup at 175.5.
     for v in range(2):
         vs = 160.0 + 16.0 * v

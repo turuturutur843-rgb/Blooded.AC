@@ -371,6 +371,84 @@ Shader "Blooded/NewYearSky" {
                 return colr * ringLine * tw * reveal * life;
             }
 
+            // Letters of "BLOODED.AC" as line strokes in a [-1,1] cell (same style as the digits above)
+            float Poly3(float2 p, float2 a, float2 b, float2 c) {
+                return min(Seg2(p, a, b), Seg2(p, b, c));
+            }
+
+            float Letter(int idx, float2 p) {
+                float d = 9.0;
+                if (idx == 0) {          // B
+                    d = Seg2(p, float2(-1.0, -1.0), float2(-1.0, 1.0));
+                    d = min(d, Poly3(p, float2(-1.0, 1.0), float2(0.7, 1.0), float2(1.0, 0.6)));
+                    d = min(d, Poly3(p, float2(1.0, 0.6), float2(1.0, 0.15), float2(0.7, 0.0)));
+                    d = min(d, Seg2(p, float2(0.7, 0.0), float2(-1.0, 0.0)));
+                    d = min(d, Poly3(p, float2(0.7, 0.0), float2(1.0, -0.15), float2(1.0, -0.6)));
+                    d = min(d, Poly3(p, float2(1.0, -0.6), float2(0.7, -1.0), float2(-1.0, -1.0)));
+                } else if (idx == 1) {   // L
+                    d = Poly3(p, float2(-1.0, 1.0), float2(-1.0, -1.0), float2(1.0, -1.0));
+                } else if (idx == 2 || idx == 3) {   // O
+                    d = Digit0(p);
+                } else if (idx == 4 || idx == 6) {   // D
+                    d = Seg2(p, float2(-1.0, -1.0), float2(-1.0, 1.0));
+                    d = min(d, Poly3(p, float2(-1.0, 1.0), float2(0.5, 1.0), float2(1.0, 0.5)));
+                    d = min(d, Poly3(p, float2(1.0, 0.5), float2(1.0, -0.5), float2(0.5, -1.0)));
+                    d = min(d, Seg2(p, float2(0.5, -1.0), float2(-1.0, -1.0)));
+                } else if (idx == 5) {   // E
+                    d = Poly3(p, float2(1.0, 1.0), float2(-1.0, 1.0), float2(-1.0, -1.0));
+                    d = min(d, Seg2(p, float2(-1.0, -1.0), float2(1.0, -1.0)));
+                    d = min(d, Seg2(p, float2(-1.0, 0.0), float2(0.6, 0.0)));
+                } else if (idx == 7) {   // .
+                    d = Seg2(p, float2(0.0, -1.0), float2(0.0, -0.92));
+                } else if (idx == 8) {   // A
+                    d = Poly3(p, float2(-1.0, -1.0), float2(0.0, 1.0), float2(1.0, -1.0));
+                    d = min(d, Seg2(p, float2(-0.5, -0.2), float2(0.5, -0.2)));
+                } else {                 // C
+                    d = Poly3(p, float2(1.0, 0.7), float2(0.6, 1.0), float2(-0.6, 1.0));
+                    d = min(d, Poly3(p, float2(-0.6, 1.0), float2(-1.0, 0.6), float2(-1.0, -0.6)));
+                    d = min(d, Poly3(p, float2(-1.0, -0.6), float2(-0.6, -1.0), float2(0.6, -1.0)));
+                    d = min(d, Seg2(p, float2(0.6, -1.0), float2(1.0, -0.7)));
+                }
+                return d;
+            }
+
+            // "BLOODED.AC" written in the sky, wiped in from the left in red-gold. start = show second it begins.
+            float3 BloodedWrite(float3 dir, float t, float start) {
+                float a = t - start;
+                if (a < 0.0 || a > 8.5) return float3(0.0, 0.0, 0.0);
+                const float EL = 0.95;
+                float3 c = float3(0.0, sin(EL), cos(EL));
+                float3 up = float3(0.0, cos(EL), -sin(EL));
+                float d = dot(dir, c);
+                if (d < 0.5) return float3(0.0, 0.0, 0.0);
+                float2 p = float2(dir.x, dot(dir, up)) / d;
+                float id = floor((p.x + 0.65) / 0.13);
+                if (id < 0.0 || id > 9.0) return float3(0.0, 0.0, 0.0);
+                float2 lp = float2((p.x - (-0.585 + id * 0.13)) / 0.045, p.y / 0.085);
+                if (abs(lp.x) > 1.6 || abs(lp.y) > 1.6) return float3(0.0, 0.0, 0.0);
+                float dist = Letter((int)id, lp);
+                float reveal = saturate((a / 2.2 - (p.x + 0.65) / 1.3) * 7.0);
+                float life = saturate(a / 0.4) * (1.0 - smoothstep(6.5, 8.5, a));
+                float tw = 0.7 + 0.3 * sin(t * 29.0 + p.x * 150.0 + p.y * 100.0);
+                float ringLine = exp(-pow(dist / 0.10, 2.0)) * 1.4 + exp(-pow(dist / 0.32, 2.0)) * 0.25;
+                float3 colr = lerp(float3(1.0, 0.22, 0.30), float3(1.0, 0.92, 0.80), exp(-pow(dist / 0.07, 2.0)));
+                return colr * ringLine * tw * reveal * life;
+            }
+
+            // Aurora: slow green-to-violet curtains while we wait, gone by the countdown
+            float3 Aurora(float3 dir, float t, float M) {
+                float act = Win(t, 18.0, M - 4.0, 8.0, 3.0);
+                if (act < 0.01 || dir.y < 0.06 || dir.y > 0.9) return float3(0.0, 0.0, 0.0);
+                float az = atan2(dir.x, dir.z);
+                float base = 0.30 + 0.12 * sin(az * 3.0 + t * 0.15) + 0.05 * sin(az * 7.0 - t * 0.22);
+                float dd = dir.y - base;
+                float curtain = smoothstep(-0.05, 0.0, dd) * exp(-max(dd, 0.0) * 6.0);
+                float rays = 0.55 + 0.45 * sin(az * 60.0 + sin(az * 9.0 + t * 0.4) * 3.0 + t * 0.3);
+                float mask = 0.35 + 0.65 * (0.5 + 0.5 * sin(az * 1.5 + t * 0.05 + 1.0));
+                float3 colr = lerp(float3(0.10, 1.0, 0.50), float3(0.55, 0.25, 0.95), saturate(dd * 3.0));
+                return colr * curtain * rays * mask * 0.20 * act;
+            }
+
             // Shooting stars: two staggered slots, a streak every few seconds while we wait
             float3 ShootingStars(float3 dir, float t, float M) {
                 float act = Win(t, 10.0, M - 9.0, 3.0, 2.0);
@@ -423,6 +501,9 @@ Shader "Blooded/NewYearSky" {
                 fw += Volley(dir, t, M + 55.0, 2.4, 6.0, 600.0, 0.40, 4.0, 3, 3.0);
                 fw += Fountains(dir, t, M);
                 fw += ShootingStars(dir, t, M);
+                fw += Aurora(dir, t, M);
+                fw += BloodedWrite(dir, t, M + 11.5);   // after 2027 has faded, above the best-of slides
+                fw += BloodedWrite(dir, t, M + 43.5);   // again over the finale
                 fw += Year2027(dir, t, M);
                 return fw;
             }
@@ -534,6 +615,19 @@ Shader "Blooded/NewYearSky" {
                     col = water + refl * fres;
                 }
                 col *= _Exposure;
+                // Midnight: a quick warm flash and two shockwave rings expanding from the front of the sky
+                float m = t - _Midnight;
+                if (m > 0.0 && m < 2.6) {
+                    float3 c0 = normalize(float3(0.0, 0.55, 1.0));
+                    float ang = acos(clamp(dot(dir, c0), -1.0, 1.0));
+                    float r1 = m * 1.5;
+                    float r2 = max(m - 0.22, 0.0) * 1.5;
+                    float life = 1.0 - saturate(m / 2.4);
+                    float ring = exp(-pow((ang - r1) / 0.06, 2.0)) + 0.6 * step(0.0, m - 0.22) * exp(-pow((ang - r2) / 0.05, 2.0));
+                    float side = el > -0.02 ? 1.0 : 0.35;
+                    col += float3(1.0, 0.82, 0.55) * ring * life * 1.3 * side;
+                    col += float3(1.0, 0.92, 0.75) * exp(-m * 9.0) * 0.55;
+                }
                 col = col * vis + float3(1.0, 0.94, 0.82) * flash * 0.55;
                 return fixed4(col, 1.0);
             }
