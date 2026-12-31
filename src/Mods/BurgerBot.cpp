@@ -88,23 +88,6 @@ namespace BloodedVR::BurgerBot {
 
         std::vector<std::unique_ptr<Other>> others;
 
-        constexpr int kMaxRoomMoney = 9999999;
-        constexpr int kMoneyStickBonus = 300000;
-        constexpr int kMoneyStickSales = (kMaxRoomMoney + kMoneyStickBonus - 1) / kMoneyStickBonus;
-
-        enum class MoneyStep { Ready, Trigger };
-
-        struct MoneyRun {
-            Ref<::Component> machine;
-            Ref<::Component> item;
-            MoneyStep step = MoneyStep::Ready;
-            int sales = 0;
-            double next = 0.0;
-            bool active = false;
-        };
-
-        MoneyRun moneyRun;
-
         std::deque<Order> orders;
         std::deque<Job> line;
         std::deque<Speech::Heard> turnLine;
@@ -355,167 +338,6 @@ namespace BloodedVR::BurgerBot {
             return BotTalk::Count(count, name) + (gift ? " for " + request.player : "");
         }
 
-        std::vector<::Component*> SellingMachines() {
-            static BNM::Class type = Game::Find("ItemSellingMachineController");
-            if (!type.IsValid()) return {};
-
-            std::vector<::Component*> machines;
-            const auto add = [&](::Component* machine) {
-                if (!machine || !machine->Alive()) return;
-                if (std::find(machines.begin(), machines.end(), machine) == machines.end())
-                    machines.push_back(machine);
-            };
-
-            for (UnityObject* object : Objects(type))
-                add(reinterpret_cast<::Component*>(object));
-
-            static BNM::Method<Il2CppObject*> getInstance = type.GetMethod("get_instance", 0);
-            if (getInstance.IsValid()) {
-                Il2CppObject* instance = nullptr;
-                if (!BNM::TryInvoke([&] { instance = getInstance(); }).IsValid())
-                    add(reinterpret_cast<::Component*>(instance));
-            }
-            return machines;
-        }
-
-        ::Component* FindSellingMachine() {
-            ::Transform* head = player ? player->Head() : nullptr;
-            ::Component* best = nullptr;
-            float closest = 1.0e30f;
-            for (::Component* machine : SellingMachines()) {
-                ::Transform* transform = machine->GetTransform();
-                if (!transform || !transform->Alive()) continue;
-                if (!head) return machine;
-
-                const float distance = Vector3::Distance(head->GetPosition(), transform->GetPosition());
-                if (best && distance >= closest) continue;
-                closest = distance;
-                best = machine;
-            }
-            return best;
-        }
-
-        ::Component* MoneyStickItem(::Component* spawned) {
-            if (!spawned || !spawned->Alive()) return nullptr;
-            const BNM::Class type = Game::Find("GrabbableItem");
-            if (!type.IsValid()) return nullptr;
-
-            auto* item = reinterpret_cast<::Component*>(spawned->GetComponent(type.GetMonoType()));
-            if (item && item->Alive()) return item;
-
-            item = reinterpret_cast<::Component*>(spawned->GetComponentInChildren(type.GetMonoType(), true));
-            return item && item->Alive() ? item : nullptr;
-        }
-
-        bool SetMoneyStickValue(::Component* item) {
-            static BNM::Method<void> setValue = Game::Find("GrabbableItem").GetMethod("SetAdditionalSellValue", 1);
-            static BNM::Method<void> rpcSetValue = Game::Find("GrabbableItem").GetMethod("RPC_SetAdditionalSellValue", 1);
-            static BNM::Field<int> additionalValue = Game::Find("GrabbableItem").GetField("_additionalSellValue");
-            if (!item || !item->Alive()) return false;
-
-            bool changed = false;
-            if (setValue.IsValid())
-                changed = !BNM::TryInvoke([&] { setValue[item](kMoneyStickBonus); }).IsValid() || changed;
-            if (additionalValue.IsValid())
-                changed = !BNM::TryInvoke([&] { additionalValue[static_cast<void*>(item)].Set(kMoneyStickBonus); }).IsValid() || changed;
-            if (rpcSetValue.IsValid())
-                changed = !BNM::TryInvoke([&] { rpcSetValue[item](kMoneyStickBonus); }).IsValid() || changed;
-            return changed;
-        }
-
-        int SellEveryItemOnMachines() {
-            static BNM::Field<bool> selling = Game::Find("ItemSellingMachineController").GetField("_isSellingInProgress");
-            static BNM::Field<bool> exploded = Game::Find("ItemSellingMachineController").GetField("_isExploded");
-            static BNM::Field<bool> overheated = Game::Find("ItemSellingMachineController").GetField("_isOverheated");
-            static BNM::Field<float> heat = Game::Find("ItemSellingMachineController").GetField("_heatMeter");
-            static BNM::Field<int> soldValue = Game::Find("ItemSellingMachineController").GetField("_itemSoldValue");
-            static BNM::Method<void> setSoldValue = Game::Find("ItemSellingMachineController").GetMethod("set_itemSoldValue", 1);
-            static BNM::Method<void> startSelling = Game::Find("ItemSellingMachineController").GetMethod("RPC_StartItemSelling", 1);
-            if (!startSelling.IsValid()) return 0;
-
-            int started = 0;
-            for (::Component* machine : SellingMachines()) {
-                if (!machine || !machine->Alive()) continue;
-
-                if (selling.IsValid()) BNM::TryInvoke([&] { selling[static_cast<void*>(machine)].Set(false); });
-                if (overheated.IsValid()) BNM::TryInvoke([&] { overheated[static_cast<void*>(machine)].Set(false); });
-                if (exploded.IsValid()) BNM::TryInvoke([&] { exploded[static_cast<void*>(machine)].Set(false); });
-                if (heat.IsValid()) BNM::TryInvoke([&] { heat[static_cast<void*>(machine)].Set(0.0f); });
-                if (soldValue.IsValid()) BNM::TryInvoke([&] { soldValue[static_cast<void*>(machine)].Set(999999); });
-                if (setSoldValue.IsValid()) BNM::TryInvoke([&] { setSoldValue[machine](999999); });
-
-                if (!BNM::TryInvoke([&] { startSelling[machine](0.01f); }).IsValid())
-                    ++started;
-            }
-            return started;
-        }
-
-        void EndMoneyRun(const std::string& message) {
-            moneyRun.active = false;
-            moneyRun.item.Set(nullptr);
-            moneyRun.machine.Set(nullptr);
-            moneyRun.step = MoneyStep::Ready;
-            if (!message.empty()) Speak(message);
-        }
-
-        std::string StartMoneyRun() {
-            if (moneyRun.active) return "I'm already running the room-wide money routine.";
-            if (!ItemMods::CanSpawn()) return "I cannot spawn the Tree Stick right now.";
-            ::Component* machine = FindSellingMachine();
-            if (!machine) return "I cannot find a selling machine in this room.";
-
-            moneyRun.machine.Set(machine);
-            moneyRun.item.Set(nullptr);
-            moneyRun.step = MoneyStep::Ready;
-            moneyRun.sales = 0;
-            moneyRun.next = Runtime::Now();
-            moneyRun.active = true;
-            return "Starting the Stick = 300k loop. I'll repeat the same machine recovery and sell RPC sequence up to "
-                    + BotBrain::Number(kMoneyStickSales) + " times, with a pause between cycles.";
-        }
-
-        void TickMoneyRun() {
-            if (!moneyRun.active) return;
-            const double now = Runtime::Now();
-            if (!BotOn()) return EndMoneyRun("I stopped the money run because Blood Bot was turned off.");
-
-            ::Component* machine = moneyRun.machine.Get();
-            if (!machine) return EndMoneyRun("I stopped the money run because the selling machine disappeared.");
-
-            if (moneyRun.step == MoneyStep::Ready) {
-                if (now < moneyRun.next) return;
-                ::Transform* transform = machine->GetTransform();
-                if (!transform || !transform->Alive()) return EndMoneyRun("I lost the selling machine position, so I stopped.");
-
-                ::Component* stick = ItemMods::Spawn("item_treestick",
-                        transform->GetPosition() + Vector3(0.0f, 2.0f, 0.0f), Quaternion());
-                if (!stick) return EndMoneyRun("I could not spawn the Tree Stick, so I stopped.");
-
-                ::Component* item = MoneyStickItem(stick);
-                if (!item || !SetMoneyStickValue(item)) {
-                    ItemMods::Despawn(stick);
-                    return EndMoneyRun("I could not set the Tree Stick's 300,000 sell value, so I stopped.");
-                }
-                moneyRun.item.Set(stick);
-                moneyRun.step = MoneyStep::Trigger;
-                moneyRun.next = now + 0.5;
-                return;
-            }
-
-            if (now < moneyRun.next) return;
-            const int started = SellEveryItemOnMachines();
-            if (started == 0)
-                return EndMoneyRun("The Sell Every Item routine could not start a sale on any selling machine.");
-
-            moneyRun.item.Set(nullptr);
-            ++moneyRun.sales;
-            if (moneyRun.sales >= kMoneyStickSales)
-                return EndMoneyRun("The room-wide money loop finished all " + BotBrain::Number(moneyRun.sales) + " Stick = 300k cycles.");
-
-            moneyRun.step = MoneyStep::Ready;
-            moneyRun.next = now + 1.5;
-        }
-
         std::string Act(const Request& request, const Job& job, ::Transform* head, Other* speaker, std::vector<std::string>& served) {
             switch (request.wish) {
                 case Wish::ToSpeaker:
@@ -526,7 +348,6 @@ namespace BloodedVR::BurgerBot {
                 case Wish::RandomPlayer: return others.empty() ? "Nobody else is here." : GoTo(others[static_cast<std::size_t>(std::rand()) % others.size()].get());
                 case Wish::GoBack: return GoBack();
                 case Wish::Clean: return Clean(request.target == "all");
-                case Wish::MaxEveryoneMoney: return StartMoneyRun();
                 case Wish::Monster:
                     if (!Options::botMonsters.On() || !Monsters::CanSpawn()) return "Monsters are not on the menu today.";
                     if (!request.player.empty() && request.player != job.speaker) return "I do not send monsters to other players.";
@@ -586,8 +407,7 @@ namespace BloodedVR::BurgerBot {
 
         bool Works(const Request& request) {
             switch (request.wish) {
-                case Wish::Item: case Wish::RandomItem: case Wish::Monster: case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: case Wish::GoBack: case Wish::Clean:
-                case Wish::MaxEveryoneMoney: return true;
+                case Wish::Item: case Wish::RandomItem: case Wish::Monster: case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: case Wish::GoBack: case Wish::Clean: return true;
                 default: return false;
             }
         }
@@ -600,7 +420,6 @@ namespace BloodedVR::BurgerBot {
                     case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: return "Teleporting now.";
                     case Wish::GoBack: return "Going back.";
                     case Wish::Clean: return "Cleaning up.";
-                    case Wish::MaxEveryoneMoney: return "Getting everyone to maximum money.";
                     default: break;
                 }
             }
@@ -689,7 +508,6 @@ namespace BloodedVR::BurgerBot {
             if (heard.requests.empty()) return;
             const Wish first = heard.requests.front().wish;
             if (first == Wish::Switch || first == Wish::UnknownMod) return TurnMods(heard);
-            if (first == Wish::MaxEveryoneMoney && !heard.mine) return;
             if (!BotOn() || (heard.mine && !Options::botHearMe.On())) {
                 if (heard.mine && (first == Wish::Listen || first == Wish::Confused)) Runtime::Notify(Config::BotName(), "Say \"turn on\" or \"turn off\" and the name of a mod");
                 return;
@@ -831,7 +649,6 @@ namespace BloodedVR::BurgerBot {
         if (listening) Speech::SetName(Config::BotName());
         Speech::Hear(BotOn(), listening && (control->enabled.load() || Options::botHearMe.On()));
         try {
-            TickMoneyRun();
             if (!listening) return;
             for (const Speech::Heard& heard : Speech::Take()) Handle(heard);
             WatchNew();
@@ -839,18 +656,10 @@ namespace BloodedVR::BurgerBot {
             NextJob();
             SpawnNext();
         } catch (const std::exception& error) {
-            moneyRun.active = false;
-            moneyRun.item.Set(nullptr);
-            moneyRun.machine.Set(nullptr);
-            moneyRun.step = MoneyStep::Ready;
             Drop();
             line.clear();
             Runtime::Notify(Config::BotName(), error.what());
         } catch (...) {
-            moneyRun.active = false;
-            moneyRun.item.Set(nullptr);
-            moneyRun.machine.Set(nullptr);
-            moneyRun.step = MoneyStep::Ready;
             Drop();
             line.clear();
             Runtime::Notify(Config::BotName(), "I stopped after an unexpected game error.");
