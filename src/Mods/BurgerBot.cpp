@@ -55,6 +55,141 @@ namespace BloodedVR::BurgerBot {
             std::string name;
         };
 
+        struct FriendEntry {
+            std::string id;
+            int state = -1;
+        };
+
+        constexpr int kFriend = 0;
+        constexpr int kOutgoingFriendRequest = 1;
+        constexpr int kIncomingFriendRequest = 2;
+
+        bool FriendEntries(std::vector<FriendEntry>& entries) {
+            static BNM::Method<Il2CppObject*> getState = Find("App").GetMethod("get_state", 0);
+            static BNM::Method<Il2CppObject*> getUser = Find("AppState").GetMethod("get_user", 0);
+            static BNM::Method<Il2CppObject*> getFriends = Find("UserState").GetMethod("get_friends", 0);
+            static BNM::Method<Il2CppObject*> getAll = Find("FriendsState").GetMethod("get_all", 0);
+            if (!getState.IsValid() || !getUser.IsValid() || !getFriends.IsValid() || !getAll.IsValid()) return false;
+
+            Il2CppObject* state = getState();
+            Il2CppObject* user = state ? getUser[state]() : nullptr;
+            Il2CppObject* friends = user ? getFriends[user]() : nullptr;
+            Il2CppObject* all = friends ? getAll[friends]() : nullptr;
+            if (!all) return false;
+
+            BNM::Method<Il2CppObject*> getChildren = BNM::Class(all).GetMethod("get_childStateObjects", 0);
+            BNM::Method<Il2CppObject*> getEnumerator = BNM::Class("System.Collections", "IEnumerable").GetMethod("GetEnumerator", 0);
+            BNM::Method<bool> moveNext = BNM::Class("System.Collections", "IEnumerator").GetMethod("MoveNext", 0);
+            BNM::Method<Il2CppObject*> getCurrent = BNM::Class("System.Collections", "IEnumerator").GetMethod("get_Current", 0);
+            if (!getChildren.IsValid() || !getEnumerator.IsValid() || !moveNext.IsValid() || !getCurrent.IsValid()) return false;
+
+            Il2CppObject* children = getChildren[all]();
+            Il2CppObject* iterator = children ? getEnumerator[children]() : nullptr;
+            if (!iterator) return false;
+
+            while (moveNext[iterator]()) {
+                Il2CppObject* entry = getCurrent[iterator]();
+                if (!entry) continue;
+
+                BNM::Method<BNM::Structures::Mono::String*> getUserID = BNM::Class(entry).GetMethod("get_userID", 0);
+                BNM::Method<Il2CppObject*> getFriendshipState = BNM::Class(entry).GetMethod("get_friendshipState", 0);
+                if (!getUserID.IsValid() || !getFriendshipState.IsValid()) continue;
+
+                auto* userID = getUserID[entry]();
+                Il2CppObject* stateValue = getFriendshipState[entry]();
+                if (!userID || !stateValue) continue;
+
+                BNM::Method<int> getValue = BNM::Class(stateValue).GetMethod("get_value", 0);
+                if (!getValue.IsValid()) continue;
+
+                std::string id = userID->str();
+                if (!id.empty()) entries.push_back({std::move(id), getValue[stateValue]()});
+            }
+            return true;
+        }
+
+        bool ScheduleFriendCommand(Il2CppObject* command) {
+            static BNM::Method<Il2CppObject*> schedule = Find("App").GetMethod("ScheduleCommand", 2);
+            if (!command || !schedule.IsValid()) return false;
+            return !BNM::TryInvoke([&] { schedule(command, true); }).IsValid();
+        }
+
+        int UpdateFriendship(const std::string& id, int state) {
+            static BNM::Method<Il2CppObject*> update = Find("FriendCommands").GetMethod("UpdateFriendshipState", 2);
+            if (!update.IsValid() || id.empty()) return 0;
+            Il2CppObject* command = nullptr;
+            if (BNM::TryInvoke([&] { command = update(BNM::CreateMonoString(id), state); }).IsValid()) return 0;
+            return ScheduleFriendCommand(command) ? 1 : 0;
+        }
+
+        int BatchFriendCommand(const char* methodName, const std::vector<std::string>& userIDs) {
+            if (userIDs.empty()) return 0;
+            const BNM::Class stringType("System", "String");
+            if (!stringType.IsValid()) return 0;
+            auto* ids = stringType.NewArray<BNM::Structures::Mono::String*>(static_cast<int>(userIDs.size()));
+            if (!ids) return 0;
+            for (std::size_t i = 0; i < userIDs.size(); ++i) ids->GetData()[i] = BNM::CreateMonoString(userIDs[i]);
+
+            BNM::Method<Il2CppObject*> makeCommand = Find("FriendCommands").GetMethod(methodName, 1);
+            if (!makeCommand.IsValid()) return 0;
+            Il2CppObject* command = nullptr;
+            if (BNM::TryInvoke([&] { command = makeCommand(reinterpret_cast<Il2CppObject*>(ids)); }).IsValid()) return 0;
+            return ScheduleFriendCommand(command) ? static_cast<int>(userIDs.size()) : 0;
+        }
+
+        std::string FriendRequestAction(Wish wish) {
+            std::vector<FriendEntry> entries;
+            if (!FriendEntries(entries)) return "The in-game friends list is not ready yet.";
+
+            std::vector<std::string> incoming;
+            std::vector<std::string> outgoing;
+            for (const FriendEntry& entry : entries) {
+                if (entry.state == kIncomingFriendRequest) incoming.push_back(entry.id);
+                else if (entry.state == kOutgoingFriendRequest) outgoing.push_back(entry.id);
+            }
+
+            if (wish == Wish::AcceptFriendRequests) {
+                int count = 0;
+                for (const std::string& id : incoming) count += UpdateFriendship(id, kFriend);
+                return count ? "Accepted " + BotTalk::Count(count, "friend request") + "." : "There are no incoming friend requests.";
+            }
+            if (wish == Wish::DeclineFriendRequests) {
+                const int count = BatchFriendCommand("DeleteFriends", incoming);
+                return count ? "Declined " + BotTalk::Count(count, "incoming friend request") + "." : "There are no incoming friend requests.";
+            }
+            if (wish == Wish::CancelFriendRequests) {
+                const int count = BatchFriendCommand("DeleteFriends", outgoing);
+                return count ? "Canceled " + BotTalk::Count(count, "pending friend request") + "." : "You have no outgoing pending requests.";
+            }
+
+            std::vector<std::string> add;
+            std::vector<std::string> accept;
+            for (const auto& other : others) {
+                NetPlayer* remote = other ? other->player.Get() : nullptr;
+                if (!remote || remote->IsMine()) continue;
+                const std::string id = remote->UserID();
+                if (id.empty()) continue;
+
+                const auto found = std::find_if(entries.begin(), entries.end(), [&](const FriendEntry& entry) { return entry.id == id; });
+                if (found == entries.end()) add.push_back(id);
+                else if (found->state == kIncomingFriendRequest) accept.push_back(id);
+            }
+            const auto unique = [](std::vector<std::string>& ids) {
+                std::sort(ids.begin(), ids.end());
+                ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+            };
+            unique(add);
+            unique(accept);
+
+            int accepted = 0;
+            for (const std::string& id : accept) accepted += UpdateFriendship(id, kFriend);
+            const int sent = BatchFriendCommand("AddFriends", add);
+            if (!sent && !accepted) return "Nobody new in the lobby needs a friend request.";
+            if (sent && accepted) return "Sent " + BotTalk::Count(sent, "friend request") + " and accepted " + BotTalk::Count(accepted, "incoming request") + ".";
+            if (sent) return "Sent " + BotTalk::Count(sent, "friend request") + " to the lobby.";
+            return "Accepted " + BotTalk::Count(accepted, "incoming friend request") + ".";
+        }
+
         struct Order {
             std::string id;
             Vector3 place;
@@ -346,6 +481,8 @@ namespace BloodedVR::BurgerBot {
                 case Wish::RandomPlayer: return others.empty() ? "Nobody else is here." : GoTo(others[static_cast<std::size_t>(std::rand()) % others.size()].get());
                 case Wish::GoBack: return GoBack();
                 case Wish::Clean: return Clean(request.target == "all");
+                case Wish::AcceptFriendRequests: case Wish::DeclineFriendRequests: case Wish::CancelFriendRequests: case Wish::FriendLobby:
+                    return FriendRequestAction(request.wish);
                 case Wish::Monster:
                     if (!Options::botMonsters.On() || !Monsters::CanSpawn()) return "Monsters are not on the menu today.";
                     if (!request.player.empty() && request.player != job.speaker) return "I do not send monsters to other players.";
@@ -405,7 +542,8 @@ namespace BloodedVR::BurgerBot {
 
         bool Works(const Request& request) {
             switch (request.wish) {
-                case Wish::Item: case Wish::RandomItem: case Wish::Monster: case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: case Wish::GoBack: case Wish::Clean: return true;
+                case Wish::Item: case Wish::RandomItem: case Wish::Monster: case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: case Wish::GoBack: case Wish::Clean:
+                case Wish::AcceptFriendRequests: case Wish::DeclineFriendRequests: case Wish::CancelFriendRequests: case Wish::FriendLobby: return true;
                 default: return false;
             }
         }
@@ -418,6 +556,10 @@ namespace BloodedVR::BurgerBot {
                     case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: return "Teleporting now.";
                     case Wish::GoBack: return "Going back.";
                     case Wish::Clean: return "Cleaning up.";
+                    case Wish::AcceptFriendRequests: return "Accepting friend requests.";
+                    case Wish::DeclineFriendRequests: return "Declining friend requests.";
+                    case Wish::CancelFriendRequests: return "Canceling pending requests.";
+                    case Wish::FriendLobby: return "Adding the lobby players.";
                     default: break;
                 }
             }
@@ -506,6 +648,9 @@ namespace BloodedVR::BurgerBot {
             if (heard.requests.empty()) return;
             const Wish first = heard.requests.front().wish;
             if (first == Wish::Switch || first == Wish::UnknownMod) return TurnMods(heard);
+            const bool friendCommand = first == Wish::AcceptFriendRequests || first == Wish::DeclineFriendRequests
+                    || first == Wish::CancelFriendRequests || first == Wish::FriendLobby;
+            if (friendCommand && !heard.mine) return;
             if (!BotOn() || (heard.mine && !Options::botHearMe.On())) {
                 if (heard.mine && (first == Wish::Listen || first == Wish::Confused)) Runtime::Notify(Config::BotName(), "Say \"turn on\" or \"turn off\" and the name of a mod");
                 return;
