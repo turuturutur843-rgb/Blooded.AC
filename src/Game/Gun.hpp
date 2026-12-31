@@ -10,7 +10,7 @@ namespace BloodedVR {
     inline const std::vector<std::string> kGunNames = {
             "Laser Pointer", "Teleport Gun", "Fly Towards Gun", "Item Gun", "Monster Gun", "Effect Gun", "Prefab Gun", "Prefab Delete Gun",
             "Random Item Gun", "Projectile Gun", "Builder Mode", "Air Strike", "Loot Gun", "Rig Gun",
-            "Teleport To Me", "Copy Name Gun", "Copy Pose Gun", "Copy Avatar Gun", "Jelly Gun", "Rain Items Gun", "Orbital Strike Cannon",
+            "Teleport To Me", "Copy Name Gun", "Copy Pose Gun", "Copy Avatar Gun", "Copy Voice Gun", "Jelly Gun", "Rain Items Gun", "Orbital Strike Cannon",
     };
 
     class Gun {
