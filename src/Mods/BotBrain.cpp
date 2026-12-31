@@ -35,8 +35,9 @@ namespace BloodedVR::BotBrain {
             {"laser sword", "item_energy_sword_red"}, {"gun", "item_revolver"}, {"bomb", "item_timebomb"},
             {"pistol", "item_arena_pistol"}, {"money", "item_goldbar"}, {"gold", "item_goldbar"},
             {"camera", "item_disposable_camera"}, {"hammer", "item_dwarven_hammer"}, {"bat", "item_baseball_bat"}, {"ball", "item_soccer_ball"},
-            {"new years ball", "item_metal_ball_xmas"}, {"new year ball", "item_metal_ball_xmas"},
-            {"new years", "item_metal_ball_xmas"}, {"christmas ball", "item_metal_ball_xmas"}, {"pet", "item_pet"},
+            {"new years ball", "item_new_year_ball"}, {"new year ball", "item_new_year_ball"},
+            {"new years", "item_new_year_ball"}, {"new year", "item_new_year_ball"},
+            {"christmas ball", "item_metal_ball_xmas"}, {"peppermint ball", "item_metal_ball_xmas"}, {"pet", "item_pet"},
             {"xmas ball", "item_metal_ball_xmas"}, {"metal christmas ball", "item_metal_ball_xmas"},
             {"dice", "item_d20"}, {"card", "item_rare_card"}, {"pokemon card", "item_rare_card"}, {"egg", "item_egg"}, {"soda", "item_ac_cola"},
             {"coke", "item_cola"}, {"safe zone", "item_portable_safe_zone"}, {"guitar", "item_ukulele"}, {"nuke", "item_c4_explosive"},
@@ -547,6 +548,8 @@ namespace BloodedVR::BotBrain {
     }
 
     std::string SpokenItem(const std::string& id) {
+        const auto spoken = SpokenItems().find(id);
+        if (spoken != SpokenItems().end()) return std::string(spoken->second);
         const auto found = Data::itemNames.find(id);
         return found == Data::itemNames.end() ? SpokenId(id) : found->second;
     }
