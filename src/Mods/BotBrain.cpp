@@ -166,18 +166,32 @@ namespace BloodedVR::BotBrain {
         List ItemWords(const std::string& text) {
             List words;
             std::string word;
+            bool previousUpper = false;
             const auto finish = [&] {
-                if (!word.empty()) words.push_back(Single(word));
+                if (word.empty()) return;
+                if (std::all_of(word.begin(), word.end(), [](unsigned char c) { return std::isdigit(c); })) {
+                    const List number = Split(Number(std::atoi(word.c_str())));
+                    words.insert(words.end(), number.begin(), number.end());
+                } else {
+                    words.push_back(Single(word));
+                }
                 word.clear();
+                previousUpper = false;
             };
+            bool previousDigit = false;
             for (const unsigned char c : text) {
-                if (std::isalnum(c)) word += static_cast<char>(std::tolower(c));
-                else finish();
+                if (!std::isalnum(c)) {
+                    finish();
+                    continue;
+                }
+                const bool upper = std::isupper(c) != 0;
+                const bool digit = std::isdigit(c) != 0;
+                if (!word.empty() && ((digit != previousDigit) || (upper && !previousUpper && !previousDigit))) finish();
+                word += static_cast<char>(std::tolower(c));
+                previousUpper = upper;
+                previousDigit = digit;
             }
             finish();
-            std::erase_if(words, [](const std::string& part) {
-                return kFiller.contains(part) || (kSpawnWords.contains(part) && part != "drop" && part != "hand");
-            });
             return words;
         }
 
@@ -393,7 +407,9 @@ namespace BloodedVR::BotBrain {
             }
             if (request.count == 1 && Any(said, {"some", "few"})) request.count = 3;
             if (Any(said, {"burger", "burgers"})) return {Wish::Burger};
-            std::erase_if(said, [](const std::string& word) { return kFiller.contains(word) || (kSpawnWords.contains(word) && word != "drop" && word != "hand"); });
+            std::erase_if(said, [](const std::string& word) {
+                return (kFiller.contains(word) || (kSpawnWords.contains(word) && word != "drop" && word != "hand")) && !Useful(word);
+            });
             const bool random = !Any(said, {"box", "boxes"}) && AnyOf(said, kRandomWords);
             if (random) std::erase_if(said, [](const std::string& word) { return kRandomWords.contains(word); });
             if (said.empty()) {
