@@ -14,7 +14,7 @@ TARGET = SERVER / "events" / "travis"
 ORIGIN = "https://astro-online.astro-online.workers.dev/ac/api/event/travis/"
 MAX_FILE = 64 * 1024 * 1024
 MAX_WORDS = 2 * 1024 * 1024
-NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\Z")
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 
 
 def get_bytes(name: str, optional: bool = False) -> bytes | None:
