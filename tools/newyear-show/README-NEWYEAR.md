@@ -54,6 +54,13 @@ slide1..slide8, fast1..fast8, title, owner, thanks, clocklabel, clock. Add nodes
 - Music: `python gen_music.py` (in `tools/newyear-show`, because the output path is relative to the repo). Needs numpy and about 2 GB of RAM, takes about a minute or two, and writes `tools/newyear-show/sound.wav` (not committed, delete it afterwards) and `server/events/newyear/sound.mp3` (192 kbps, about 5 MB) when `ffmpeg` is on the PATH. It prints the length, peak and per-section loudness, and ffmpeg's EBU R128 summary.
 - If you change the timeline (`Midnight`, slide times, volleys), change the same numbers in `gen_music.py` (`MIDNIGHT`, `DUR`, `SLIDE_*`, `VOLLEYS`) and `NEWYEAR_PRE_SECONDS` in `server/server.py`, then regenerate the music and rebuild the bundle.
 
+## Keep the committed prefab in step (no Unity needed)
+
+`python regen_assets.py` (in `tools/newyear-show`) rewrites `Assets/Show.prefab`, the card materials and
+`Assets/timeline.bytes` from the same definitions as `NewYearBuild.cs`. It mirrors that script, so change both together.
+It cannot build the AssetBundle: the bundle holds the compiled shaders (fireworks, lake, aurora, flashes) and only Unity
+can produce it. Unity re-creates the same prefab files when it builds.
+
 ## Rebuild the bundle (Unity 6000.2.9f1 with Android Build Support)
 
 1. `Unity.exe -batchmode -quit -projectPath tools\newyear-show -buildTarget Android -executeMethod NewYearBuild.Build -logFile build.log`
