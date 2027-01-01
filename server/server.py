@@ -698,42 +698,50 @@ async def save_staff_services(request: web.Request) -> web.Response:
     if not isinstance(body, dict):
         return json_response(ok=False, status=400, error="invalid request")
 
-    SERVICES["fish_enabled"] = body.get("fish_enabled") is True
-    SERVICES["ai_enabled"] = body.get("ai_enabled") is True
-    SERVICES["fish_voice_id"] = str(body.get("fish_voice_id") or "").strip()[:128]
-    SERVICES["fish_model"] = str(body.get("fish_model") or "s3-pro").strip()[:64]
-    SERVICES["ai_api_url"] = str(body.get("ai_api_url") or "").strip()[:512].rstrip("/")
-    SERVICES["ai_model"] = str(body.get("ai_model") or "").strip()[:128]
+    next_services = dict(SERVICES)
+    next_services["fish_enabled"] = body.get("fish_enabled") is True
+    next_services["ai_enabled"] = body.get("ai_enabled") is True
+    next_services["fish_voice_id"] = str(body.get("fish_voice_id") or "").strip()[:128]
+    next_services["fish_model"] = str(body.get("fish_model") or "s3-pro").strip()[:64]
+    next_services["ai_api_url"] = str(body.get("ai_api_url") or "").strip()[:512].rstrip("/")
+    next_services["ai_model"] = str(body.get("ai_model") or "").strip()[:128]
     fish_key = str(body.get("fish_api_key") or "").strip()
     ai_key = str(body.get("ai_api_key") or "").strip()
     if fish_key:
-        SERVICES["fish_api_key"] = fish_key[:512]
+        next_services["fish_api_key"] = fish_key[:512]
     elif body.get("clear_fish_key") is True:
-        SERVICES["fish_api_key"] = ""
+        next_services["fish_api_key"] = ""
     if ai_key:
-        SERVICES["ai_api_key"] = ai_key[:2048]
+        next_services["ai_api_key"] = ai_key[:2048]
     elif body.get("clear_ai_key") is True:
-        SERVICES["ai_api_key"] = ""
+        next_services["ai_api_key"] = ""
 
-    if SERVICES["fish_model"] not in {"s3-pro", "s3-pro-free", "s2.1-pro", "s2.1-pro-free"}:
+    if next_services["fish_model"] not in {"s3-pro", "s3-pro-free", "s2.1-pro", "s2.1-pro-free"}:
         return json_response(ok=False, status=400, error="Choose a supported Fish Audio model")
-    if SERVICES["ai_api_url"]:
+    if next_services["ai_api_url"]:
         try:
-            chat_completions_url(SERVICES["ai_api_url"])
+            chat_completions_url(next_services["ai_api_url"])
         except ValueError as error:
             return json_response(ok=False, status=400, error=str(error))
-    if SERVICES["fish_enabled"] and not (SERVICES["fish_api_key"] and SERVICES["fish_voice_id"]):
+    if next_services["fish_enabled"] and not (next_services["fish_api_key"] and next_services["fish_voice_id"]):
         return json_response(ok=False, status=400, error="Fish Audio needs an API key and voice ID before it can be enabled")
-    if SERVICES["ai_enabled"] and not (SERVICES["ai_api_url"] and SERVICES["ai_model"] and SERVICES["ai_api_key"]):
+    if next_services["ai_enabled"] and not (next_services["ai_api_url"] and next_services["ai_model"] and next_services["ai_api_key"]):
         return json_response(ok=False, status=400, error="AI needs an API URL, model and API key before it can be enabled")
 
-    save_services()
+    previous_services = dict(SERVICES)
+    SERVICES.clear()
+    SERVICES.update(next_services)
+    try:
+        save_services()
+    except OSError:
+        SERVICES.clear()
+        SERVICES.update(previous_services)
+        return json_response(ok=False, status=500, error="Could not save the service configuration securely")
     audit(session["username"], "bot_services_updated", "", "Updated server-side AI and voice configuration")
     for game_ws, game_state in list(CONNECTIONS.items()):
         if not game_ws.closed and game_state.get("hello"):
             await send_ws(game_ws, {"t": "bot_services", "ai": ai_ready(), "fish_voice": fish_ready()})
     return json_response(service_snapshot())
-
 
 async def test_staff_fish_voice(request: web.Request) -> web.Response:
     session = staff_session(request)
