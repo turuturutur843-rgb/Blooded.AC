@@ -8,7 +8,6 @@
 #include "Pace.hpp"
 #include "Scene.hpp"
 #include "Splash.hpp"
-#include "Strike.hpp"
 #include "WaterPump.hpp"
 
 #include <algorithm>
@@ -58,7 +57,6 @@ namespace BloodedVR::WaterDragon {
         WaterPump::Tap tap;
         Pace build;
         Pace look;
-        Pace hit;
         Pace noise;
         Vector3 centre;
         Vector3 tip;
@@ -219,7 +217,6 @@ namespace BloodedVR::WaterDragon {
             }
             Draw();
             Drip();
-            if (phase != Phase::Ending && hit.Due(0.15)) Strike::Around(tip, 2.2f);
             if (noise.Due(0.7)) PlaySound(kWaterSound, tip);
         }
     }
