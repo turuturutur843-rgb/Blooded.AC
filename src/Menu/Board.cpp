@@ -1150,7 +1150,7 @@ namespace BloodedVR::HandMenu {
                 for (int hue = 0; hue < kHueSlices; ++hue) {
                     const float from = static_cast<float>(hue) * slice;
                     paint.Arc(kCx, kCy, inner, outer, from, from + slice,
-                              Hsv((static_cast<float>(hue) + 0.5f) / static_cast<float>(kHueSlices) + 0.5f, saturation, 1.0f, base), slice);
+                              Hsv((static_cast<float>(hue) + 0.5f) / static_cast<float>(kHueSlices), saturation, 1.0f, base), slice);
                 }
             }
             paint.Arc(kCx, kCy, kRadius, kRadius + 1.5f, 0.0f, 2.0f * kPi, Canvas::Fade(kWhite, 0.72f * base), 0.12f);
