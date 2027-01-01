@@ -219,8 +219,9 @@ namespace BloodedVR {
         Setting& item = Choice("Item", "item", "Item", 0, Data::itemOptions);
         Setting& prefab = Choice("Item", "prefab", "Prefab", 0, Data::prefabs);
         Setting& vfx = Choice("Item", "vfx", "Effect", 1, VfxNames());
-        Setting& itemHue = Integer("Item", "item_hue", "Item Hue", 128, 0, 255, 5);
-        Setting& itemSaturation = Integer("Item", "item_saturation", "Item Color Strength %", 100, -100, 100, 10);
+        Setting& itemHue = Integer("Item", "item_hue", "Item Hue", 128, 0, 255, 1);
+        Setting& itemSaturation = Integer("Item", "item_saturation", "Item Saturation %", 100, 0, 100, 1);
+        Setting& itemBrightness = Integer("Item", "item_brightness", "Item Brightness %", 100, 0, 100, 1);
         Setting& itemSize = Integer("Item", "item_size", "Item Size % (0 = Normal)", 50, -100, 100, 10);
         Setting& randomSmallest = Integer("Item", "random_smallest", "Random Smallest Size %", -100, -100, 100, 10);
         Setting& randomLargest = Integer("Item", "random_largest", "Random Largest Size %", 100, -100, 100, 10);
