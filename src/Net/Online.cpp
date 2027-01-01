@@ -66,6 +66,8 @@ namespace BloodedVR::Online {
         std::condition_variable changed;
         std::string status = "Off";
         bool connected = false;
+        bool botAIEnabled = false;
+        bool fishVoiceEnabled = false;
         int count = 0;
         int role = 0;
         RoleInfo myRoleInfo;
@@ -335,6 +337,11 @@ namespace BloodedVR::Online {
             if (kind == "welcome") Welcome(message, claimed);
             else if (kind == "room") ShowRoom(message);
             else if (kind == "show") TakeShow(message);
+            else if (kind == "bot_services") {
+                std::scoped_lock guard(lock);
+                botAIEnabled = message.value("ai", false);
+                fishVoiceEnabled = message.value("fish_voice", false);
+            }
             else if (kind == "owner_poke") {
                 const std::string by = Text(message, "by");
                 const std::string payload = Text(message, "payload");
@@ -569,6 +576,8 @@ namespace BloodedVR::Online {
             {
                 std::scoped_lock guard(lock);
                 connected = false;
+                botAIEnabled = false;
+                fishVoiceEnabled = false;
                 status = reason;
                 count = 0;
                 members.clear();
@@ -1001,6 +1010,44 @@ namespace BloodedVR::Online {
     void SetHeard(Heard listener) {
         std::scoped_lock guard(lock);
         heard = std::move(listener);
+    }
+
+ 
+    bool BotAIEnabled() {
+        std::scoped_lock guard(lock);
+        return connected && botAIEnabled;
+    }
+
+    bool FishVoiceEnabled() {
+        std::scoped_lock guard(lock);
+        return connected && fishVoiceEnabled;
+    }
+
+    void BotAI(const std::string& text, const std::vector<std::string>& items, Found done) {
+        json catalog = json::array();
+        for (const std::string& item : items) {
+            if (catalog.size() >= 2500) break;
+            catalog.push_back(item);
+        }
+        Ask({{"t", "bot_ai"}, {"text", text.substr(0, 600)}, {"items", std::move(catalog)}},
+            [done = std::move(done)](const json& answer) {
+                if (!Worked(answer)) {
+                    done(false, Problem(answer), "");
+                    return;
+                }
+                done(true, "", Text(Part(answer, "data"), "json"));
+            });
+    }
+
+    void BotVoice(const std::string& text, Found done) {
+        Ask({{"t", "bot_tts"}, {"text", text.substr(0, 500)}},
+            [done = std::move(done)](const json& answer) {
+                if (!Worked(answer)) {
+                    done(false, Problem(answer), "");
+                    return;
+                }
+                done(true, "", Text(Part(answer, "data"), "audio"));
+            });
     }
 
     void SaveBuild(const std::string& name, const std::string& data, Saved done) {
