@@ -75,7 +75,7 @@ namespace BloodedVR::Inventions {
 
         std::filesystem::path Folder() { return Config::Folder() / "unityitems"; }
 
-        enum class BuiltInShape { Cluster, Row, Grid, Tower, Wall, Spiral, Ring, Stairs };
+        enum class BuiltInShape { Single, Cluster, Row, Grid, Tower, Wall, Spiral, Ring, Stairs };
 
         struct BuiltIn {
             const char* key;
@@ -87,15 +87,15 @@ namespace BloodedVR::Inventions {
 
         const std::vector<BuiltIn>& BuiltIns() {
             static const std::vector<BuiltIn> list = {
-                {"brooms_in_one", "Blood Bot - 100 Brooms In One.json", "100 Brooms In One", "item_broom", BuiltInShape::Cluster},
+                {"brooms_in_one", "Blood Bot - 100 Brooms In One.json", "100 Brooms In One", "item_broom", BuiltInShape::Single},
                 {"brooms_side_by_side", "Blood Bot - 100 Brooms Side By Side.json", "100 Brooms Next To Each Other", "item_broom", BuiltInShape::Row},
                 {"broom_tower", "Blood Bot - Tower Of 100 Brooms.json", "Tower Of 100 Brooms", "item_broom", BuiltInShape::Tower},
                 {"broom_wall", "Blood Bot - 100 Broom Wall.json", "100 Broom Wall", "item_broom", BuiltInShape::Wall},
                 {"broom_spiral", "Blood Bot - 100 Broom Spiral.json", "100 Broom Spiral", "item_broom", BuiltInShape::Spiral},
-                {"wicked_brooms", "Blood Bot - 100 Wicked Brooms.json", "100 Wicked Brooms In One", "item_broom_halloween", BuiltInShape::Cluster},
-                {"rubber_ducks", "Blood Bot - 100 Rubber Ducks.json", "100 Rubber Ducks In One", "item_rubberducky", BuiltInShape::Cluster},
-                {"bananas", "Blood Bot - 100 Bananas.json", "100 Bananas In One", "item_banana", BuiltInShape::Cluster},
-                {"gold_bars", "Blood Bot - 100 Gold Bars.json", "100 Gold Bars In One", "item_goldbar", BuiltInShape::Cluster}
+                {"wicked_brooms", "Blood Bot - 100 Wicked Brooms.json", "100 Wicked Brooms In One", "item_broom_halloween", BuiltInShape::Single},
+                {"rubber_ducks", "Blood Bot - 100 Rubber Ducks.json", "100 Rubber Ducks In One", "item_rubberducky", BuiltInShape::Single},
+                {"bananas", "Blood Bot - 100 Bananas.json", "100 Bananas In One", "item_banana", BuiltInShape::Single},
+                {"gold_bars", "Blood Bot - 100 Gold Bars.json", "100 Gold Bars In One", "item_goldbar", BuiltInShape::Single}
             };
             return list;
         }
@@ -130,6 +130,11 @@ namespace BloodedVR::Inventions {
                 double y = 0.0;
                 double z = 0.0;
                 switch (shape) {
+                    case BuiltInShape::Single:
+                        x = 0.0;
+                        y = 0.0;
+                        z = 0.0;
+                        break;
                     case BuiltInShape::Cluster: {
                         const int layers = (attached + 24) / 25;
                         x = (index % 5 - 2) * 0.18;
@@ -173,7 +178,7 @@ namespace BloodedVR::Inventions {
                         y = (index + 1) * 0.45;
                         break;
                 }
-                constexpr double spacing = 0.5;
+                constexpr double spacing = 0.15;
                 x *= spacing;
                 y *= spacing;
                 z *= spacing;
@@ -585,7 +590,8 @@ namespace BloodedVR::Inventions {
         if (std::find(Data::items.begin(), Data::items.end(), itemID) == Data::items.end()) return {};
 
         BuiltInShape shape;
-        if (layout == "cluster") shape = BuiltInShape::Cluster;
+        if (layout == "single") shape = BuiltInShape::Single;
+        else if (layout == "cluster") shape = BuiltInShape::Cluster;
         else if (layout == "row") shape = BuiltInShape::Row;
         else if (layout == "grid") shape = BuiltInShape::Grid;
         else if (layout == "tower") shape = BuiltInShape::Tower;
