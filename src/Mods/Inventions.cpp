@@ -173,6 +173,10 @@ namespace BloodedVR::Inventions {
                         y = (index + 1) * 0.45;
                         break;
                 }
+                constexpr double spacing = 0.5;
+                x *= spacing;
+                y *= spacing;
+                z *= spacing;
                 root["stuckChildren"].push_back({
                     {"item", EmptyItem(itemID)},
                     {"subParentID", 0},
