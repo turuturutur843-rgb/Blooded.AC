@@ -118,7 +118,7 @@ namespace BloodedVR::Category {
     };
 
     inline constexpr const char* kOrder[] = {
-            "Stick Walk", "Jump Button", "Glider", "Soft Landing", "Hover", "Web Shooters",
+            "Join Blooded.AC Discord", "Stick Walk", "Jump Button", "Glider", "Soft Landing", "Hover", "Web Shooters",
             "Noclip", "Gravity Modifier", "Joystick Fly", "Head Fly", "Velo Fly", "Iron Man",
             "Up & Down", "Fly Towards Gun", "Speed Boost", "Grip Speed Boost", "No Item Weight", "Dash",
             "Pull Mod", "Slow Time", "Time Changer", "Climb Anywhere", "Platforms", "Frozone",
