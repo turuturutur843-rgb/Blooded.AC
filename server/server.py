@@ -834,6 +834,7 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
         "nearest, random, back, or an exact available player name. "
         "5) Control an existing mod: {\"type\":\"mod\",\"name\":\"Noclip\",\"operation\":\"on\"}. "
         "operation must be on, off, toggle, or press. Use only available_mods. "
+        "For 'turn off all mods' or 'disable everything', use name 'all' and operation 'off'. "
         "6) Cleanup: {\"type\":\"clean\",\"scope\":\"last\"}; scope may be last or all. "
         "7) Save lobby recovery: {\"type\":\"recovery\"}. "
         "8) Other existing Blood Bot functions: {\"type\":\"quiet\"}, {\"type\":\"cancel\"}, "
