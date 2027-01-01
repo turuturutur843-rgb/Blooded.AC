@@ -358,7 +358,7 @@ namespace BloodedVR::BurgerBot {
                 }
                 const std::string bags = bagCount == 1 ? "one large backpack" : BotBrain::Number(static_cast<int>(bagCount)) + " large backpacks";
                 const std::string set = bags + " with all " + BotBrain::Number(static_cast<int>(contents.size())) + " VHS tapes, 30 per bag";
-                return places.size() > 1 ? "A full set for everyone: " + set + " each." : set + ".";
+                return places.size() > 1 ? "A full set for everyone: " + set + " each" : set + (gift ? " for " + request.player : "");
             }
             const std::vector<std::string> choices = random ? (request.target.empty() ? Data::items : BotBrain::Choices(request.target)) : std::vector<std::string>{};
             const bool bag = BotBrain::IsBag(request.target);
