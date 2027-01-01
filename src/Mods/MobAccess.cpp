@@ -107,12 +107,12 @@ namespace BloodedVR::MobAccess {
     }
 
     void Register() {
-        Mod& start = Registry::AddButton(Category::kMonsters, "Start Mob Access Unlock",
+        Mod& start = Registry::AddButton(Category::kSpawnItems, "Start Mob Access Unlock",
                                          "Press, then hold both grips and both triggers for 5 seconds to unlock Mob Access",
                                          ArmUnlock);
-        Mod& cancel = Registry::AddButton(Category::kMonsters, "Cancel Mob Access Unlock",
+        Mod& cancel = Registry::AddButton(Category::kSpawnItems, "Cancel Mob Access Unlock",
                                           "Stops a Mob Access unlock in progress", CancelUnlock);
-        Mod& relock = Registry::AddButton(Category::kMonsters, "Relock Mob Access",
+        Mod& relock = Registry::AddButton(Category::kSpawnItems, "Relock Mob Access",
                                           "Locks Mob Access again", Relock);
         start.shown = [] { return !Unlocked(); };
         cancel.shown = [] { return Arming(); };
