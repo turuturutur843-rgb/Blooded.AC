@@ -21,6 +21,7 @@ namespace BloodedVR::BotBrain {
         float size = 0.0f;
         int hue = -1;
         std::string player;
+        std::string layout;
     };
 
     struct Memory {
