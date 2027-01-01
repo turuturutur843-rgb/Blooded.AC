@@ -303,10 +303,20 @@ namespace BloodedVR::BurgerBot {
             return {};
         }
 
+        std::vector<ItemMods::Style> CanopyCardContents() {
+            std::vector<ItemMods::Style> contents;
+            for (const std::string& id : Data::items) {
+                if (id.starts_with("item_canopycard_")) contents.push_back({id});
+            }
+            return contents;
+        }
+
         std::string Serve(const Request& request, const Job& job, ::Transform* head, std::string& problem) {
             const bool random = request.wish == Wish::RandomItem;
+            const bool canopyCards = request.target == BotBrain::kCanopyCardsBag;
             const bool gift = !request.player.empty() && request.player != job.speaker;
-            if (!random && SpawnGuard::Blocked(request.target)) return problem = "Sorry, that item is not safe.", "";
+            if (canopyCards && !Giveaway::CanFill()) return problem = "I cannot fill a golden bag in this game version.", "";
+            if (!random && !canopyCards && SpawnGuard::Blocked(request.target)) return problem = "Sorry, that item is not safe.", "";
             if (!random && gift && BotBrain::Harmful(request.target)) return problem = "I do not give that to other players.", "";
             std::vector<::Transform*> places;
             if (request.player == BotBrain::kEveryone) {
@@ -320,7 +330,7 @@ namespace BloodedVR::BurgerBot {
             }
             const std::vector<std::string> choices = random ? (request.target.empty() ? Data::items : BotBrain::Choices(request.target)) : std::vector<std::string>{};
             const bool bag = BotBrain::IsBag(request.target);
-            const int count = std::min(request.count, job.mine && !gift ? kMostForMe : Options::botMost.Int());
+            const int count = canopyCards ? 1 : std::min(request.count, job.mine && !gift ? kMostForMe : Options::botMost.Int());
             std::string id = request.target;
             for (::Transform* place : places) {
                 const Vector3 centre = Before(place);
@@ -333,7 +343,8 @@ namespace BloodedVR::BurgerBot {
             }
             if (request.count > count && places.size() == 1) problem = "I can only make " + BotBrain::Number(count) + " at once.";
             const std::string style = bag ? "" : Style(request);
-            const std::string name = style + (random && count > 1 ? "surprise" : BotBrain::SpokenItem(id));
+            const std::string name = canopyCards ? "golden bag with all " + BotBrain::Number(static_cast<int>(CanopyCardContents().size())) + " canopy cards"
+                                                 : style + (random && count > 1 ? "surprise" : BotBrain::SpokenItem(id));
             if (places.size() > 1) return "one " + (random ? style + "surprise" : name) + " for everyone";
             return BotTalk::Count(count, name) + (gift ? " for " + request.player : "");
         }
@@ -556,11 +567,13 @@ namespace BloodedVR::BurgerBot {
             if (orders.empty() || now < nextSpawn || !SpawnPace::Ready()) return;
             const Order order = std::move(orders.front());
             orders.pop_front();
+            const bool canopyCards = order.id == BotBrain::kCanopyCardsBag;
             const bool bag = BotBrain::IsBag(order.id);
             const Giveaway::Kind kind = order.id == BotBrain::kMoneyBag ? Giveaway::Kind::Money : Giveaway::Kind::Giveaway;
             nextSpawn = now + (now < slowUntil ? kSlowGap : bag ? kBagGap : kSpawnGap);
             const bool styled = order.hue >= 0 || order.size != 0.0f;
-            ::Component* item = bag ? Giveaway::Spawn(order.place, order.gift, kind)
+            ::Component* item = canopyCards ? Giveaway::SpawnFilled(order.place, CanopyCardContents(), 35)
+                              : bag ? Giveaway::Spawn(order.place, order.gift, kind)
                               : styled ? ItemMods::SpawnStyled(order.id, order.place, Quaternion(), std::max(order.hue, 0), order.hue >= 0 ? 127 : 0, order.size)
                                        : ItemMods::Spawn(order.id, order.place, Quaternion());
             if (!item) return Drop();

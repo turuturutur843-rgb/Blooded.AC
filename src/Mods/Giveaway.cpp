@@ -117,7 +117,7 @@ namespace BloodedVR::Giveaway {
             return type;
         }
 
-        bool CanFill() {
+        bool CanFillInternal() {
             static const bool able = [] {
                 const BNM::Class saved = SavedType();
                 const int size = saved.IsValid() ? static_cast<int>(saved.GetClass()->instance_size) - static_cast<int>(sizeof(Il2CppObject)) : 0;
@@ -292,6 +292,8 @@ namespace BloodedVR::Giveaway {
         }
     }
 
+    bool CanFill() { return CanFillInternal() && !SpawnGuard::Blocked(kFilling); }
+
     bool CanPack(const std::string& id) { return id.find("backpack") == std::string::npos && id.find("quest") == std::string::npos; }
 
     Vector3 Spot() {
@@ -307,7 +309,7 @@ namespace BloodedVR::Giveaway {
     }
 
     ::Component* SpawnFilled(Vector3 position, std::vector<ItemMods::Style> contents, int hue, int worth) {
-        const bool fill = CanFill() && !SpawnGuard::Blocked(kFilling);
+        const bool fill = CanFill();
         if (!fill) {
             Warn("Bags can't be filled in this game version, dropping loose items");
             if (!Scatter(position, contents)) return nullptr;
