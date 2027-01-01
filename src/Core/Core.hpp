@@ -307,6 +307,7 @@ namespace BloodedVR {
         extern Setting& inventionStashable;
         extern Setting& showMyCrown;
         extern Setting& botVoice;
+        extern Setting& botVoiceProvider;
         extern Setting& botHearMe;
         extern Setting& botTeleport;
         extern Setting& botBeef;
