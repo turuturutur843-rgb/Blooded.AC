@@ -309,6 +309,7 @@ namespace BloodedVR {
         Setting& showMyCrown = Toggle("", "show_my_crown", "See My Crown", true);
 
         Setting& botVoice = Toggle("Blood Bot", "bot_voice", "Bot Answers Out Loud", true);
+        Setting& botVoiceProvider = Choice("Blood Bot", "bot_voice_provider", "Bot Voice", 0, {"Original", "Fish Audio"});
         Setting& botHearMe = Toggle("Blood Bot", "bot_hear_me", "Bot Listens To You Too", true);
         Setting& botTeleport = Toggle("Blood Bot", "bot_teleport", "Bot Can Teleport You", true);
         Setting& botBeef = Toggle("Blood Bot", "bot_beef", "Bot Hates Blue Star", true);
