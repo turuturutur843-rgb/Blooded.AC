@@ -1061,6 +1061,25 @@ namespace BloodedVR::BotBrain {
             add(phrase);
             add(wake + " " + phrase);
         }
+        for (const char* noun : {
+                 "robot", "boat", "ship", "raft", "car", "truck", "plane", "airplane", "helicopter", "submarine", "tank", "house",
+                 "castle", "bridge", "train", "bicycle", "bike", "motorcycle", "drone", "spaceship", "rocket", "sword", "shield",
+                 "armor", "dinosaur", "dog", "cat", "horse", "bird", "bee", "monster", "dragon", "statue", "person", "human",
+                 "gorilla", "chair", "table", "bed", "door", "roof", "tree", "flower", "pillow", "computer", "phone",
+                 "dildo", "bill", "dough", "money", "bag", "cash", "robot", "giant", "monster"
+             }) {
+            add(wake + " " + noun);
+            add(wake + " " + noun + "s");
+            for (const char* before : {"build a", "make a", "create a", "construct a", "craft a", "assemble a", "spawn a", "spawn", "summon a",
+                                       "give me a", "give me", "get me a", "bring me a", "i want a", "i need a", "can you build a", "can you make a",
+                                       "can you spawn a", "can you spawn"}) {
+                add(wake + " " + before + " " + noun);
+                add(wake + " " + before + " " + noun + "s");
+            }
+        }
+        add(wake + " bill dough");
+        add(wake + " spawn bill dough");
+        add(wake + " spawn a bill dough");
         for (const char* number : kNumbers) add(wake + " spawn " + number);
         for (const auto& [name, value] : kTens) add(wake + " spawn " + name);
         for (int value = 1; value <= 250; ++value) {
