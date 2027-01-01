@@ -212,15 +212,11 @@ namespace BloodedVR {
         Setting& lootNameRange = Integer("Visual", "loot_name_range", "Loot Names Range (m)", 15, 5, 60, 5);
         Setting& radarRange = Integer("Visual", "radar_range", "Radar Range (m)", 30, 10, 100, 5);
 
-        Setting& alarmRange = Integer("Monster", "alarm_range", "Alarm Range (m)", 20, 5, 60, 5);
-        Setting& shieldRange = Integer("Monster", "shield_range", "Shield Range (m)", 5, 2, 20);
-
         Setting& lootRange = Integer("Item", "loot_range", "Nearby Loot Range (m)", 10, 3, 40);
 
         Setting& quickButton = Choice("Menu", "quick_button", "Quick Wheel Button", 0, {"Left Stick Click", "Right Stick Click", "Left X", "Right A"});
 
         Setting& item = Choice("Item", "item", "Item", 0, Data::itemOptions);
-        Setting& mob = Choice("Item", "mob", "Monster", 11, Data::mobs);
         Setting& prefab = Choice("Item", "prefab", "Prefab", 0, Data::prefabs);
         Setting& vfx = Choice("Item", "vfx", "Effect", 1, VfxNames());
         Setting& itemHue = Integer("Item", "item_hue", "Item Hue", 128, 0, 255, 5);
@@ -318,7 +314,6 @@ namespace BloodedVR {
         Setting& botVoice = Toggle("Blood Bot", "bot_voice", "Bot Answers Out Loud", true);
         Setting& botHearMe = Toggle("Blood Bot", "bot_hear_me", "Bot Listens To You Too", true);
         Setting& botTeleport = Toggle("Blood Bot", "bot_teleport", "Bot Can Teleport You", true);
-        Setting& botMonsters = Toggle("Blood Bot", "bot_monsters", "Bot Can Spawn Monsters", false);
         Setting& botBeef = Toggle("Blood Bot", "bot_beef", "Bot Hates Blue Star", true);
         Setting& botMost = Integer("Blood Bot", "bot_most", "Most Items For Others", 5, 1, 250);
         Setting& botWait = Integer("Blood Bot", "bot_wait", "Seconds Between Requests", 3, 0, 30);
@@ -345,7 +340,6 @@ namespace BloodedVR {
         Setting& streamSpeed = Integer("Water Stream", "stream_speed", "Stream Speed", 14, 8, 30);
         Setting& streamPush = Integer("Water Stream", "stream_push", "Push Back (0 = Off)", 12, 0, 25);
         Setting& rainSize = Integer("Rain", "rain_size", "Rain Size (m)", 6, 3, 10);
-        Setting& rainLightning = Toggle("Rain", "rain_lightning", "Lightning Hits Monsters", true);
         Setting& rainSky = Toggle("Rain", "rain_sky", "Storm Look (Only You)", true);
         Setting& floodHeight = Decimal("Flood", "flood_height", "Water Height (m)", 2.0f, 0.5f, 5.0f, 0.5f);
         Setting& floodRadius = Integer("Flood", "flood_radius", "Flood Size (m)", 12, 5, 20);
@@ -360,7 +354,6 @@ namespace BloodedVR {
         Setting& chidoriSpeed = Integer("Jutsus", "chidori_speed", "Chidori Dash Speed", 16, 8, 30);
         Setting& cloneCount = Integer("Jutsus", "clone_count", "Shadow Clones", 2, 1, 4);
         Setting& swapFar = Integer("Jutsus", "swap_far", "Substitution Distance (m)", 8, 3, 15);
-        Setting& swapAuto = Toggle("Jutsus", "swap_auto", "Substitute Near Monsters", false);
         Setting& planetRocks = Integer("Jutsus", "planet_rocks", "Planet Rocks", 30, 12, 50);
         Setting& susanooColor = Choice("Jutsus", "susanoo_color", "Susanoo Color", 0, {"Purple", "Blue", "Green", "Red", "Gold"});
         Setting& saiyanForm = Choice("Dragon Ball", "saiyan_form", "Super Saiyan Form", 0, {"Super Saiyan", "God", "Blue", "Ultra Instinct", "Rose"});
