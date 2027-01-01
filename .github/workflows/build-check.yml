@@ -28,10 +28,17 @@ jobs:
   build:
     runs-on: windows-2025
     timeout-minutes: 45
+    env:
+      SCCACHE_GHA_ENABLED: "true"
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Set up compiler cache
+        uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          version: v0.16.0
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -50,6 +57,11 @@ jobs:
           .\build.ps1 -Number 1
           if ($LASTEXITCODE -ne 0) { throw "Native build failed with exit code $LASTEXITCODE." }
           if (-not (Test-Path libBlooded.AC.so)) { throw 'The native library was not produced.' }
+
+      - name: Show compiler cache stats
+        if: always()
+        shell: pwsh
+        run: sccache --show-stats
 
       - name: Check native library
         shell: pwsh
