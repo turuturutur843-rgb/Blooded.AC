@@ -683,7 +683,7 @@ namespace BloodedVR::Mods {
         });
         addGun(Category::kSpawnItems, "Item Gun", "Spawns the item picked in Item Settings", itemGun, kSpawnRate,
                [](const RaycastHit& hit) { SpawnPickedItem(hit.point + kUp * 0.2f); });
-        Mod& monsterGunMod = addGun(Category::kMonsters, "Monster Gun", "Spawns the monster picked in Item Settings", mobGun, kSpawnRate,
+        Mod& monsterGunMod = addGun(Category::kSpawnItems, "Monster Gun", "Spawns the monster picked in Item Settings", mobGun, kSpawnRate,
                [](const RaycastHit& hit) { SpawnPickedMonster(hit.point); });
         monsterGunMod.shown = MobAccess::Unlocked;
         addGun(Category::kFun, "Effect Gun", "Plays the effect picked in Item Settings", effectGun, 0.2f,
@@ -691,7 +691,7 @@ namespace BloodedVR::Mods {
 
         AddButton(Category::kSpawnItems, "Spawn Item", "Spawns the picked item at your right hand",
                   [] { SpawnPickedItem(player->RightHand()->GetPosition()); });
-        Mod& spawnMonsterMod = AddButton(Category::kMonsters, "Spawn Monster", "Spawns the picked monster in front of you", [] {
+        Mod& spawnMonsterMod = AddButton(Category::kSpawnItems, "Spawn Monster", "Spawns the picked monster in front of you", [] {
             SpawnPickedMonster(player->Head()->GetPosition() + Flat(player->Head()->GetForward()) * 3.0f);
         });
         spawnMonsterMod.shown = MobAccess::Unlocked;
@@ -707,8 +707,8 @@ namespace BloodedVR::Mods {
                       });
                   },
                   [] { Runtime::Post([] { Game::SetDevMode(false); }); });
-        AddButton(Category::kMonsters, "Kill All Monsters", "Kills every monster on the map", KillMonsters);
-        AddToggle(Category::kMonsters, "Rainbow Monsters", "Cycles the color of every monster", RainbowMonsters);
+        AddButton(Category::kFun, "Kill All Monsters", "Kills every monster on the map", KillMonsters);
+        AddToggle(Category::kVisual, "Rainbow Monsters", "Cycles the color of every monster", RainbowMonsters);
         AddToggle(Category::kFun, "Hand Effects", "Hold right grip to play the picked effect", HandEffects);
         AddToggle(Category::kFun, "Sound Button", "Press X to play a sound", SoundButton, {}, {}, {"Dash"});
 
