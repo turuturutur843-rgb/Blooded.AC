@@ -6,7 +6,6 @@
 #include "Motion.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
-#include "Strike.hpp"
 #include "WaterPlan.hpp"
 
 #include <array>
@@ -18,7 +17,6 @@ namespace BloodedVR::Chidori {
         constexpr int kSpark = 44;
         constexpr int kCrackle = 718;
         constexpr int kSwoosh = 584;
-        constexpr int kThunder = 299;
         constexpr float kReady = 0.35f;
         constexpr double kDashTime = 0.55;
 
@@ -26,12 +24,10 @@ namespace BloodedVR::Chidori {
         std::array<Line, 4> bolts;
         Pace spark;
         Pace crackle;
-        Pace hit;
         Pace buzz;
         Vector3 way;
         double dashEnds = 0.0;
         bool dashing = false;
-        bool struck = false;
         int index = 0;
 
         void Hide() {
@@ -61,10 +57,6 @@ namespace BloodedVR::Chidori {
             }
             Sparks(hand);
             SetVelocity(way * Options::chidoriSpeed.Float());
-            if (!hit.Due(0.05) || Strike::Around(hand, 2.0f) == 0 || struck) return;
-            struck = true;
-            PlaySound(kThunder, hand);
-            Scene::Vibrate(false, 1.0f, 0.2f);
         }
 
         void Run() {
@@ -84,7 +76,6 @@ namespace BloodedVR::Chidori {
             way = Vector3::Normalize(player->Head()->GetForward());
             dashEnds = Runtime::Now() + kDashTime;
             dashing = true;
-            struck = false;
             PlaySound(kSwoosh, position);
         }
 
@@ -96,6 +87,6 @@ namespace BloodedVR::Chidori {
     }
 
     void Register() {
-        Registry::AddToggle(Category::kJutsus, "Chidori", "Hold the right trigger to charge lightning in your hand, let go to dash and strike monsters", Run, {}, Stop, Cast::kTriggerMods);
+        Registry::AddToggle(Category::kJutsus, "Chidori", "Hold the right trigger to charge lightning in your hand, then let go to dash forward in a burst of lightning", Run, {}, Stop, Cast::kTriggerMods);
     }
 }
