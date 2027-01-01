@@ -308,7 +308,7 @@ namespace BloodedVR::Pages {
             if (!wake.empty()) rows.push_back(ActionRow("Answers To: " + wake, "The words the bot listens for, say its name like this if it misses you", {}));
             const std::string heard = BurgerBot::LastHeard();
             if (!heard.empty()) rows.push_back(ActionRow("Heard: " + heard, "The last request it understood", {}));
-            for (Setting* setting : {&Options::botVoice, &Options::botHearMe, &Options::botTeleport, &Options::botMonsters, &Options::botBeef, &Options::botMost, &Options::botWait}) rows.push_back(SettingRow(*setting));
+            for (Setting* setting : {&Options::botVoice, &Options::botHearMe, &Options::botTeleport, &Options::botBeef, &Options::botMost, &Options::botWait}) rows.push_back(SettingRow(*setting));
             return rows;
         }
 
@@ -469,7 +469,7 @@ namespace BloodedVR::Pages {
         }
 
         bool IsPage(const std::string& name) {
-            for (const char* page : {Category::kItemList, Category::kMonsterList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom, Category::kEvents}) {
+            for (const char* page : {Category::kItemList, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom, Category::kEvents}) {
                 if (name == page) return true;
             }
             return false;
@@ -548,7 +548,6 @@ namespace BloodedVR::Pages {
                 rows.push_back(ActionRow("Save Item Names With Display Names", "Saves item IDs and readable display names to Blooded.AC/item_names.txt", ItemMods::LogItemNames));
                 return rows;
             }
-            if (category == Category::kMonsterList) return PickRows(Options::mob, "Picks this for Spawn Monster");
             if (category == Category::kPrefabList) return PickRows(Options::prefab, "Picks this for the prefab mods");
             if (category == kThemes) return PickRows(Options::theme, "Uses this theme");
             if (category == Category::kWaypoints) return WaypointRows();
