@@ -160,6 +160,8 @@ button.danger:hover:not(:disabled) { background: color-mix(in srgb, rgba(0, 0, 0
 
 /* fields: the search pill of the top bar */
 .field { display: grid; gap: calc(var(--u) * 4); margin: 0 0 calc(var(--u) * 8); }
+.toggleline{display:flex;align-items:center;gap:calc(var(--u) * 7);margin:0 0 calc(var(--u) * 8);font-size:calc(var(--u) * 7.6);color:var(--text);cursor:pointer}
+.toggleline input{width:calc(var(--u) * 12);height:calc(var(--u) * 12);min-height:0;margin:0;accent-color:var(--accent);box-shadow:none}
 .field label { font-size: calc(var(--u) * 7.2); color: var(--dim); }
 input, textarea, select {
     width: 100%; border: 0; outline: 0; color: var(--text);
@@ -358,7 +360,7 @@ td.empty { text-align: center; }
             <button class="tab" data-tab="remote" aria-label="Remote Menu"><svg class="i"><use href="#i-person"/></svg><em>Remote Menu</em></button>
             <button class="tab" data-tab="builds" aria-label="Builds"><svg class="i"><use href="#i-cube"/></svg><em>Builds</em></button>
             <button class="tab" data-tab="activity" aria-label="Activity"><svg class="i"><use href="#i-chevrons"/></svg><em>Activity</em></button>
-            <button class="tab" data-tab="ai-voice" aria-label="AI and Voice"><svg class="i"><use href="#i-sparkles"/></svg><em>AI &amp; Voice</em></button>
+            <button class="tab" data-tab="ai-voice" aria-label="AI and Voice"><svg class="i"><use href="#i-globe"/></svg><em>AI &amp; Voice</em></button>
             <button class="tab" data-tab="server" aria-label="Server"><svg class="i"><use href="#i-globe"/></svg><em>Server</em></button>
         </nav>
         <div class="rule"></div>
