@@ -1155,6 +1155,9 @@ namespace BloodedVR::BotBrain {
         if (has({"nevermind", "cancel"}) || all({"never", "mind"}) || (has({"don't", "never"}) && verb)) return {Wish::Cancel};
         if (AskedImpossible(said)) return {Wish::Impossible};
         if (AskedBag(said)) return {};
+        const bool itemIntent = Any(said, {"spawn", "spawned", "spawning", "summon"}) ||
+                                (AnyOf(said, kSpawnWords) && std::any_of(said.begin(), said.end(), [](const std::string& word) { return Useful(word); }));
+        if (itemIntent) return {};
         if (has({"discord", "contact"})) return {Wish::Discord};
         if (has({"github", "link", "links", "download", "website"}) || all({"git", "hub"}) || all({"source", "code"})) return {Wish::GitHub};
         if (has({"menu"}) && has({"get", "this", "your", "mod"}) && !has({"what's", "on"})) return {Wish::GitHub};
@@ -1189,7 +1192,6 @@ namespace BloodedVR::BotBrain {
         if (has({"menu"})) return {Wish::Menu};
         const bool wonders = said.size() >= 2 && kAskWords.contains(said[0]) && (said[0] != "do" || said[1] == "you" || said[1] == "i" || said[1] == "we" || said[1] == "they");
         if (wonders && said[0] != "can" && said[0] != "do" && said[1] != "you" && !AnyOf(said, kSpawnWords)) return {Wish::EightBall};
-        if (verb) return {};
         if (has({"who", "who's"}) || all({"your", "name"})) return {Wish::Who};
         if (all({"how", "old"})) return {Wish::Age};
         if (all({"how", "you"})) return {Wish::HowAreYou};
@@ -1231,6 +1233,10 @@ namespace BloodedVR::BotBrain {
         if (AnyOf(said, kCleanWords)) return {Wish::Clean, Any(said, {"everything", "all", "up"}) ? "all" : "last"};
         const Request follow = FollowUp(said, memory.last);
         if (follow.wish != Wish::None) return follow;
+        if (found == said.end()) {
+            const Request question = Question(said);
+            if (question.wish != Wish::None) return question;
+        }
 
         const std::string action = found != said.end() ? *found : verb;
         List rest(found != said.end() ? found + 1 : said.begin(), said.end());
