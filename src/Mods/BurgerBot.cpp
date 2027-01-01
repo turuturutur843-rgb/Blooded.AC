@@ -559,10 +559,8 @@ namespace BloodedVR::BurgerBot {
                 if (!text.empty()) rest += (rest.empty() ? "" : " ") + text;
             }
             std::string text = job.reply;
-            if (!served.empty()) {
-                const bool friendly = speaker && std::rand() % 3 == 0;
-                const std::string delivered = BotTalk::List(served) + (friendly ? ", for my friend " + speaker->name + "." : BotTalk::Pick({", coming right up.", ", enjoy.", ", hot and fresh.", ", order up."}));
-                text += (text.empty() ? "" : " ") + delivered;
+            if (!served.empty() && text.empty()) {
+                text = "Spawned " + BotTalk::List(served) + ".";
             }
             const std::string response = text + (text.empty() || rest.empty() ? "" : " ") + rest;
             Speak(response);
@@ -801,7 +799,8 @@ namespace BloodedVR::BurgerBot {
                 }
                 if (requests.empty()) {
                     if (!inventionResult.empty()) {
-                        Speak("Spawned " + inventionResult + ".");
+                        const std::string done = "Spawned " + inventionResult + ".";
+                        Speak(reply.empty() ? done : reply + " " + done);
                     } else if (actionRequired) {
                         Speak("I couldn't carry that out.");
                     } else {
@@ -809,8 +808,12 @@ namespace BloodedVR::BurgerBot {
                     }
                     return;
                 }
-                const std::string inventionReply = inventionResult.empty() ? std::string() : "Spawned " + inventionResult + ".";
-                Job job{std::move(requests), speakerName, heard.mine, inventionReply};
+                std::string spokenReply = reply;
+                if (!inventionResult.empty()) {
+                    const std::string done = "Spawned " + inventionResult + ".";
+                    spokenReply = spokenReply.empty() ? done : spokenReply + " " + done;
+                }
+                Job job{std::move(requests), speakerName, heard.mine, std::move(spokenReply)};
                 if (line.empty() && orders.empty() && Runtime::Now() >= nextRequest && !actionPreparing) QueueRun(job);
                 else if (line.size() < kMostWaiting) line.push_back(std::move(job));
                 else Speak("Please wait, the grill is full.");
