@@ -1029,8 +1029,23 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
                 if exact:
                     actions.append({"type": "where", "target": exact})
 
-    if not force_invention and is_object_order() and not has_exact_catalog_name() and not any(action["type"] in {"spawn", "random", "invention"} for action in actions):
-        return await ask_bot_ai(heard, items, players, mods, speaker, force_invention=True)
+    if not force_invention and is_object_order() and not has_exact_catalog_name():
+        def requested_special(item_id: str) -> bool:
+            spoken = " " + " ".join(re.findall(r"[a-z0-9]+", heard.lower())) + " "
+            phrases = {
+                "money_bag": (" money bag ", " money bags ", " moneybags ", " bag of money ", " bags of money "),
+                "giveaway_bag": (" giveaway bag ", " giveaway bags ", " give away bag ", " give away bags "),
+                "canopy_cards_bag": (" canopy card ", " canopy cards ", " all canopy cards "),
+                "vhs_tapes_bag": (" vhs tape ", " vhs tapes ", " v h s tape ", " v h s tapes "),
+            }
+            return any(phrase in spoken for phrase in phrases.get(item_id, ()))
+
+        actions = [
+            action for action in actions
+            if action["type"] != "spawn" or requested_special(action["item_id"])
+        ]
+        if not any(action["type"] in {"spawn", "random", "invention"} for action in actions):
+            return await ask_bot_ai(heard, items, players, mods, speaker, force_invention=True)
     if force_invention:
         actions = [action for action in actions if action["type"] == "invention"]
         if not actions:
