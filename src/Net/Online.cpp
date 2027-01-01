@@ -1023,11 +1023,11 @@ namespace BloodedVR::Online {
         return connected && fishVoiceEnabled;
     }
 
-    void BotAI(const std::string& text, const std::vector<std::string>& items, Found done) {
+    void BotAI(const std::string& text, const std::vector<BotItem>& items, Found done) {
         json catalog = json::array();
-        for (const std::string& item : items) {
+        for (const BotItem& item : items) {
             if (catalog.size() >= 2500) break;
-            catalog.push_back(item);
+            catalog.push_back({{"id", item.first}, {"name", item.second}});
         }
         Ask({{"t", "bot_ai"}, {"text", text.substr(0, 600)}, {"items", std::move(catalog)}},
             [done = std::move(done)](const json& answer) {
