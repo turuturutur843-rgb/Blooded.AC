@@ -31,6 +31,7 @@ namespace BloodedVR::Category {
     inline constexpr const char* kKit = "Item Kit";
     inline constexpr const char* kBags = "Bags";
     inline constexpr const char* kEditItems = "Edit Items";
+    inline constexpr const char* kItemColor = "Color";
     inline constexpr const char* kAbilities = "Item Abilities";
     inline constexpr const char* kLoot = "Loot";
     inline constexpr const char* kBuilder = "Builder";
@@ -86,6 +87,7 @@ namespace BloodedVR::Category {
             {kKit, kItems},
             {kBags, kItems},
             {kEditItems, kItems},
+            {kItemColor, kItems},
             {kAbilities, kItems},
             {kLoot, kItems},
             {kBuilder, kItems},
@@ -133,7 +135,7 @@ namespace BloodedVR::Category {
             "Item Launcher", "Picked Item Batch", "Item Rain", "Random Item", "Random Item Gun", "Random Item Launcher",
             "Random Item Batch", "Giveaway Bags", "Money Bags", "Bags In Bags", "Water Shapes", "Get Super Soaker",
             "Water Stream", "Rain", "Flood", "Red And Blue", "Resize Held Item", "Resize Held Item (Loop)",
-            "Color Held Item", "Color Held Item (Loop)", "Randomize Held Item", "Reset Held Item", "Duplicate Held Item", "Stick Item Editor",
+            "Color Held Item", "Color All Items", "Color Held Item (Loop)", "Randomize Held Item", "Reset Held Item", "Duplicate Held Item", "Stick Item Editor",
             "Rainbow Held Item", "Resize Spawned Items", "Color Spawned Items", "Randomize Spawned Items", "Randomize My Items", "Loot Gun",
             "Gather Loot", "Send Nearby Loot", "Auto Send Loot", "Builder Mode", "Undo Block", "Clear Build",
             "Save Build", "Load Build", "Spawn Goop Build", "Spawn Prefab", "Prefab Gun", "Prefab Delete Gun",
@@ -204,6 +206,7 @@ namespace BloodedVR::Category {
             {kSpawnItems, "Item"},
             {kBags, "Bag"},
             {kEditItems, "Item"},
+            {kItemColor, "Item"},
             {kAbilities, "Abilities"},
             {kCar, "Car"},
             {kAircraft, "Aircraft"},

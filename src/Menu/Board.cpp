@@ -91,6 +91,9 @@ namespace BloodedVR::HandMenu {
             kKey = 500,
             kStar = 600,
             kDot = 700,
+            kColorWheel = 800,
+            kColorHeld = 801,
+            kColorAll = 802,
         };
 
         enum class Phase { Closed, Opening, Open, Closing };
@@ -102,6 +105,7 @@ namespace BloodedVR::HandMenu {
             int board = 0;
             Rect area;
             std::function<void()> press;
+            std::function<void(float, float)> drag;
             bool repeat = false;
             Mod* favourite = nullptr;
             std::string hint;
@@ -489,6 +493,16 @@ namespace BloodedVR::HandMenu {
             widget.press = std::move(press);
             widget.repeat = repeat;
             widget.favourite = favourite;
+            widget.hint = std::move(tip);
+            widgets.push_back(std::move(widget));
+        }
+
+        void ListenDrag(int board, int id, const Rect& area, std::function<void(float, float)> drag, std::string tip = {}) {
+            Widget widget;
+            widget.id = id;
+            widget.board = board;
+            widget.area = area;
+            widget.drag = std::move(drag);
             widget.hint = std::move(tip);
             widgets.push_back(std::move(widget));
         }
@@ -1117,7 +1131,101 @@ namespace BloodedVR::HandMenu {
             paint.Text({chip.x + 14.0f, chip.y, chip.w - 17.0f, chip.h}, text, 7.4f, Canvas::Mix(look.dim, look.text, glow), Align::Left);
         }
 
+        void PaintColorPage(Painter& paint, float base) {
+            paint.alpha = base;
+            paint.shiftX = 0.0f;
+            paint.shiftY = 0.0f;
+
+            constexpr float kCx = 77.0f;
+            constexpr float kCy = 160.0f;
+            constexpr float kRadius = 48.0f;
+            constexpr int kHueSlices = 48;
+            constexpr int kSatBands = 8;
+            const float slice = 2.0f * kPi / static_cast<float>(kHueSlices);
+
+            for (int band = 0; band < kSatBands; ++band) {
+                const float inner = kRadius * static_cast<float>(band) / static_cast<float>(kSatBands);
+                const float outer = kRadius * static_cast<float>(band + 1) / static_cast<float>(kSatBands);
+                const float saturation = (static_cast<float>(band) + 0.5f) / static_cast<float>(kSatBands);
+                for (int hue = 0; hue < kHueSlices; ++hue) {
+                    const float from = static_cast<float>(hue) * slice;
+                    paint.Arc(kCx, kCy, inner, outer, from, from + slice,
+                              Hsv((static_cast<float>(hue) + 0.5f) / static_cast<float>(kHueSlices), saturation, 1.0f, base), slice);
+                }
+            }
+            paint.Arc(kCx, kCy, kRadius, kRadius + 1.5f, 0.0f, 2.0f * kPi, Canvas::Fade(kWhite, 0.72f * base), 0.12f);
+
+            const float hue = static_cast<float>(Options::itemHue.Int()) / 255.0f;
+            const float saturation = std::clamp(static_cast<float>(Options::itemSaturation.Int()) / 100.0f, 0.0f, 1.0f);
+            const Colour selected = Hsv(hue, saturation, 1.0f, 1.0f);
+            const float markerAngle = hue * 2.0f * kPi;
+            const float markerX = kCx + std::cos(markerAngle) * kRadius * saturation;
+            const float markerY = kCy - std::sin(markerAngle) * kRadius * saturation;
+            paint.Disc(markerX, markerY, 6.7f, Canvas::Fade(kBlack, base));
+            paint.Disc(markerX, markerY, 4.9f, Canvas::Fade(kWhite, base));
+            paint.Disc(markerX, markerY, 2.8f, Canvas::Fade(selected, base));
+            paint.Text({20.0f, 105.0f, 114.0f, 11.0f}, "RGB COLOR WHEEL", 7.4f, look.dim, Align::Centre);
+            ListenDrag(0, kColorWheel, {kCx - kRadius - 4.0f, kCy - kRadius - 4.0f, (kRadius + 4.0f) * 2.0f, (kRadius + 4.0f) * 2.0f},
+                       [=](float x, float y) {
+                           float dx = (x - kCx) / kRadius;
+                           float dy = (kCy - y) / kRadius;
+                           const float distance = std::hypot(dx, dy);
+                           const float saturation = std::clamp(distance, 0.0f, 1.0f);
+                           if (distance > 1.0f) {
+                               dx /= distance;
+                               dy /= distance;
+                           }
+                           float hue = std::atan2(dy, dx) / (2.0f * kPi);
+                           if (hue < 0.0f) hue += 1.0f;
+                           Options::itemHue.Set(std::round(hue * 255.0f));
+                           Options::itemSaturation.Set(std::round(saturation * 100.0f));
+                       }, "Drag to choose a color");
+
+            const Rect preview{141.0f, 115.0f, 241.0f, 55.0f};
+            paint.Gradient(preview, 9.0f, Canvas::Mix(look.panel, look.row, 0.35f), Canvas::Mix(look.panel, kBlack, 0.18f));
+            Rim(paint, preview, 9.0f, Canvas::Fade(look.accent, 0.36f));
+            const Rect swatch{149.0f, 123.0f, 39.0f, 39.0f};
+            paint.Gradient(swatch, 7.0f, selected, selected);
+            paint.Frame(swatch, 7.0f, 1.0f, Canvas::Fade(kWhite, 0.75f));
+            char rgb[64];
+            std::snprintf(rgb, sizeof rgb, "R %03d   G %03d   B %03d",
+                          static_cast<int>(std::lround(selected[0] * 255.0f)),
+                          static_cast<int>(std::lround(selected[1] * 255.0f)),
+                          static_cast<int>(std::lround(selected[2] * 255.0f)));
+            paint.Text({196.0f, 124.0f, 177.0f, 16.0f}, rgb, 8.7f, look.text, Align::Left);
+            paint.Text({196.0f, 143.0f, 177.0f, 15.0f}, "DRAG THE DOT TO CHANGE COLOR", 6.4f, look.dim, Align::Left);
+
+            const Row* held = nullptr;
+            const Row* all = nullptr;
+            for (const Row& row : rows) {
+                if (!row.mod) continue;
+                if (row.mod->name == "Color Held Item") held = &row;
+                else if (row.mod->name == "Color All Items") all = &row;
+            }
+            const Rect buttons[2] = {{141.0f, 181.0f, 116.0f, 35.0f}, {266.0f, 181.0f, 116.0f, 35.0f}};
+            const int ids[2] = {kColorHeld, kColorAll};
+            const Row* actions[2] = {held, all};
+            for (int i = 0; i < 2; ++i) {
+                if (!actions[i]) continue;
+                const Row& row = *actions[i];
+                const bool available = !row.mod || row.mod->available.load();
+                const float lift = Hover(ids[i]);
+                Squeeze squeeze(paint, ids[i], buttons[i]);
+                const Colour top = Canvas::Mix(look.row, look.accent, 0.08f + 0.2f * lift + 0.16f * squeeze.amount);
+                const Colour bottom = Canvas::Mix(look.panel, kBlack, 0.24f);
+                paint.Gradient(buttons[i], 8.0f, Canvas::Fade(top, available ? base : 0.45f * base), Canvas::Fade(bottom, available ? base : 0.45f * base));
+                Rim(paint, buttons[i], 8.0f, Canvas::Fade(look.accent, available ? 0.24f + 0.32f * lift : 0.1f));
+                Ripple(paint, ids[i], buttons[i]);
+                paint.Text(buttons[i].Inset(4.0f), Clean(row), 8.0f, Canvas::Fade(look.text, available ? base : 0.4f * base), Align::Centre, 2);
+                if (available) Listen(0, ids[i], buttons[i], [choice = row] { Choose(choice); }, row.tooltip);
+            }
+        }
+
         void PaintList(Painter& paint, float base) {
+            if (category == Category::kItemColor) {
+                PaintColorPage(paint, base);
+                return;
+            }
             for (int i = 0; i < kPerPage; ++i) {
                 const std::size_t index = static_cast<std::size_t>(page * kPerPage + i);
                 if (index >= rows.size()) break;
@@ -1730,17 +1838,30 @@ namespace BloodedVR::HandMenu {
                 return;
             }
             if (finger.armed) {
-                if (under && under->press && now - lastPress < 0.08) return;
+                if (under && (under->press || under->drag) && now - lastPress < 0.08) return;
                 finger.armed = false;
                 finger.held = -1;
-                if (!under || !under->press) return;
+                if (!under) return;
                 finger.held = under->id;
                 finger.nextHold = now + 0.5;
+                if (under->drag) {
+                    lastPress = now;
+                    under->drag(finger.x, finger.y);
+                    return;
+                }
+                if (!under->press) {
+                    finger.held = -1;
+                    return;
+                }
                 Fire(*under, pointer, false);
                 return;
             }
             if (!under || under->id != finger.held) {
                 finger.held = -1;
+                return;
+            }
+            if (under->drag) {
+                under->drag(finger.x, finger.y);
                 return;
             }
             if (!under->repeat || !Options::holdRepeat.On() || now < finger.nextHold) return;
