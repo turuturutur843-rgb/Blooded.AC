@@ -96,6 +96,8 @@ namespace BloodedVR::Inventions {
         std::size_t recoveryInitialTotal = 0;
         std::size_t recoveryInitialSucceeded = 0;
         bool recoveryFinishedNotified = false;
+        double nextRecoveryCheck = 0.0;
+        double nextRecoveryNotice = 0.0;
 
         std::filesystem::path Folder() { return Config::Folder() / "unityitems"; }
 
@@ -644,6 +646,8 @@ namespace BloodedVR::Inventions {
         recoveryInitialTotal = 0;
         recoveryInitialSucceeded = 0;
         recoveryFinishedNotified = false;
+        nextRecoveryCheck = 0.0;
+        nextRecoveryNotice = 0.0;
         const int cleanupCount = Prefabs::CleanRoom();
         if (cleanupCount <= 0) {
             return "Saved " + std::to_string(savedCount) + " lobby items and inventions, but the game could not start room cleanup.";
@@ -743,6 +747,8 @@ namespace BloodedVR::Inventions {
             recoveryInitialTotal = recoveryTasks.size();
             recoveryInitialSucceeded = 0;
             recoveryFinishedNotified = false;
+            nextRecoveryCheck = Runtime::Now();
+            nextRecoveryNotice = 0.0;
             Runtime::Notify("Recovery Started", "Queued " + std::to_string(recoveryInitialTotal) +
                             " items and inventions. Restoring about one per second; missing items will be retried.");
         } catch (const std::exception& exception) {
@@ -763,31 +769,39 @@ namespace BloodedVR::Inventions {
             recoveryInitialTotal = 0;
             recoveryInitialSucceeded = 0;
             recoveryFinishedNotified = false;
+            nextRecoveryCheck = 0.0;
+            nextRecoveryNotice = 0.0;
             Runtime::Notify("Recovery", "Auto-recovery stopped because you changed lobbies.");
             return;
         }
         if (!player || !player->Head() || room.empty()) return;
 
-        for (const std::unique_ptr<RecoveryTask>& holder : recoveryTasks) {
-            RecoveryTask& task = *holder;
-            if (task.paused) {
-                if (now >= task.retryAt) {
-                    task.paused = false;
+        if (now >= nextRecoveryCheck) {
+            nextRecoveryCheck = now + 0.5;
+            for (const std::unique_ptr<RecoveryTask>& holder : recoveryTasks) {
+                RecoveryTask& task = *holder;
+                if (task.paused) {
+                    if (now >= task.retryAt) {
+                        task.paused = false;
+                        task.pending = true;
+                        task.failures = 0;
+                    }
+                    continue;
+                }
+                if (task.pending || !task.initialDone || now - task.spawnedAt < 3.0) continue;
+
+                ::Component* item = task.item.Get();
+                if (!item || !item->Alive() || !Prefabs::Exists(item)) {
+                    task.item.Set(nullptr);
                     task.pending = true;
                     task.failures = 0;
+                    task.retryAt = now + 1.5;
+                    task.spawnedAt = 0.0;
+                    if (now >= nextRecoveryNotice) {
+                        Runtime::Notify("Recovery Repair", "A saved item disappeared. Queued it to spawn back.");
+                        nextRecoveryNotice = now + 3.0;
+                    }
                 }
-                continue;
-            }
-            if (task.pending || !task.initialDone || now - task.spawnedAt < 3.0) continue;
-
-            ::Component* item = task.item.Get();
-            if (!item || !item->Alive() || !Prefabs::Exists(item)) {
-                task.item.Set(nullptr);
-                task.pending = true;
-                task.failures = 0;
-                task.retryAt = now + 1.5;
-                task.spawnedAt = 0.0;
-                Runtime::Notify("Recovery Repair", "A saved item disappeared. Queued it to spawn back.");
             }
         }
 
@@ -812,8 +826,9 @@ namespace BloodedVR::Inventions {
                     ++recoveryInitialSucceeded;
                 }
                 if (!task.initialDone) task.initialDone = true;
-                if (task.spawnedAt > 0.0 && task.initialDone && recoveryFinishedNotified) {
+                if (task.spawnedAt > 0.0 && task.initialDone && recoveryFinishedNotified && now >= nextRecoveryNotice) {
                     Runtime::Notify("Recovery Repair", "A missing item or invention was restored.");
+                    nextRecoveryNotice = now + 3.0;
                 }
             } else {
                 ++task.failures;
@@ -822,12 +837,17 @@ namespace BloodedVR::Inventions {
                     task.pending = false;
                     task.paused = true;
                     task.retryAt = now + 10.0;
-                    Runtime::Notify("Recovery Retry", "An item failed three times. It will be tried again in 10 seconds. " + problem);
+                    if (now >= nextRecoveryNotice) {
+                        Runtime::Notify("Recovery Retry", "An item failed three times. It will be tried again in 10 seconds. " + problem);
+                        nextRecoveryNotice = now + 3.0;
+                    }
                 } else {
                     task.retryAt = now + (task.failures * 2.0);
                 }
             }
             nextRecoverySpawn = now + 1.0;
+        } else {
+            nextRecoverySpawn = now + 0.5;
         }
 
         if (!recoveryFinishedNotified &&
