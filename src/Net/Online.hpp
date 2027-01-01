@@ -8,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace BloodedVR::Net { struct Expected; }
@@ -34,6 +35,7 @@ namespace BloodedVR::Online {
     };
 
     using Told = std::function<void(bool worked, const std::string& problem)>;
+    using BotItem = std::pair<std::string, std::string>;
     using Heard = std::function<void(const std::string& by, const std::string& payload)>;
 
     struct RemoteRequest {
@@ -67,7 +69,7 @@ namespace BloodedVR::Online {
     std::string Status();
     bool BotAIEnabled();
     bool FishVoiceEnabled();
-    void BotAI(const std::string& text, const std::vector<std::string>& items, Found done);
+    void BotAI(const std::string& text, const std::vector<BotItem>& items, Found done);
     void BotVoice(const std::string& text, Found done);
     int Build();
     int NewestBuild();
