@@ -4,7 +4,6 @@
 #include "Ki.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
-#include "Strike.hpp"
 
 #include <array>
 
@@ -42,7 +41,6 @@ namespace BloodedVR::KiBlasts {
         void Burst(Shot& shot) {
             if (EffectsFree()) PlayEffect(Ki::kSpark, shot.position, Quaternion());
             PlaySound(kHit, shot.position);
-            Strike::Around(shot.position, Ki::Range(0.3f));
             Blast::Out(shot.position, Ki::Range(0.4f), Options::kiPower.Float() * 0.7f);
             End(shot);
         }
@@ -79,8 +77,7 @@ namespace BloodedVR::KiBlasts {
                 return;
             }
             shot.position = shot.position + shot.way * step;
-            if (Strike::Nearest(shot.position, 1.1f)) Burst(shot);
-            else Ki::Show(shot.ball, shot.position, shot.width, Ki::Hue());
+            Ki::Show(shot.ball, shot.position, shot.width, Ki::Hue());
         }
 
         void Run() {
