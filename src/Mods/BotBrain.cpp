@@ -1273,7 +1273,7 @@ namespace BloodedVR::BotBrain {
         List said = Split(heard);
         std::erase(said, "[unk]");
         const bool asksForItem = AnyOf(said, kSpawnWords);
-        const bool hasDildo = std::any_of(Items().begin(), Items().end(), [](const Named& item) {
+        const bool hasDildo = std::any_of(Items().begin(), Items().end(), [](const auto& item) {
             return std::any_of(item.names.begin(), item.names.end(), [](const List& alias) { return Join(alias) == "dildo"; });
         });
         if (asksForItem && hasDildo) {
