@@ -21,7 +21,6 @@
 #include "Holding.hpp"
 #include "ItemLock.hpp"
 #include "Jutsus.hpp"
-#include "MonsterGrab.hpp"
 #include "Prop.hpp"
 #include "RedBlue.hpp"
 #include "Swarm.hpp"
@@ -36,8 +35,6 @@
 #include "Emotes.hpp"
 #include "HollowPurple.hpp"
 #include "ItemMods.hpp"
-#include "Monsters.hpp"
-#include "Missiles.hpp"
 #include "Music.hpp"
 #include "RockPrinter.hpp"
 #include "NameList.hpp"
@@ -204,7 +201,6 @@ namespace {
         ItemLock::Tick();
         Prefabs::Tick();
         Giveaway::Tick();
-        Monsters::Tick();
         SpawnGuard::Tick();
         Domain::Tick();
         Jutsus::Tick();
@@ -219,7 +215,6 @@ namespace {
         BlackHole::Tick();
         AirStrike::Tick();
         WorldExploits::Tick();
-        Missiles::Tick();
         RockPrinter::Tick();
         BurgerBot::Tick();
         Loot::Tick();
@@ -248,7 +243,6 @@ namespace {
         BNM::InvokeHook(update, NewUpdate, oldUpdate);
         Weapons::InstallHooks();
         ItemMods::InstallHooks();
-        MonsterGrab::InstallHooks();
         Holding::InstallHooks();
         Protection::InstallHooks();
         Sound::InstallHooks();
