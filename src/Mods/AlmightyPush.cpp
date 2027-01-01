@@ -6,7 +6,6 @@
 #include "Motion.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
-#include "Strike.hpp"
 #include "WaterPlan.hpp"
 
 namespace BloodedVR::AlmightyPush {
@@ -33,13 +32,12 @@ namespace BloodedVR::AlmightyPush {
             }
             PlaySound(kImpulse, head);
             PlaySound(kSlap, head);
-            Strike::Around(head, range);
             Blast::Out(head + kDown * 0.5f, range, Options::jutsuPower.Float());
             for (const bool left : {true, false}) Scene::Vibrate(left, 1.0f, 0.3f);
         }
     }
 
     void Register() {
-        Registry::AddButton(Category::kJutsus, "Almighty Push", "Throws every loose item and hits every monster around you, all at once", Push).supported = Loot::Supported;
+        Registry::AddButton(Category::kJutsus, "Almighty Push", "Throws every loose item away from you in all directions at once", Push).supported = Loot::Supported;
     }
 }
