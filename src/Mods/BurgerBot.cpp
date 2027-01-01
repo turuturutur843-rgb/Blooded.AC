@@ -111,6 +111,8 @@ namespace BloodedVR::BurgerBot {
         Mod* mod = nullptr;
         Mod* control = nullptr;
         std::mutex textLock;
+        std::mutex speechLock;
+        std::deque<std::string> pendingSpeech;
         std::string lastHeard;
         bool actionPreparing = false;
         int actionTicket = 0;
@@ -175,8 +177,14 @@ namespace BloodedVR::BurgerBot {
             const std::string name = Config::BotName();
             for (std::size_t at = text.find(mark); at != std::string::npos; at = text.find(mark, at + name.size())) text.replace(at, mark.size(), name);
             lastSaid = text;
-            if (!Options::botVoice.On() || !SoundBoard::FreeFor(kVoice)) {
+            if (!Options::botVoice.On()) {
                 Runtime::Notify(Config::BotName(), text);
+                return;
+            }
+            if (SoundBoard::Playing(kVoice) || !SoundBoard::FreeFor(kVoice)) {
+                std::scoped_lock guard(speechLock);
+                if (pendingSpeech.size() >= 16) pendingSpeech.pop_front();
+                pendingSpeech.push_back(std::move(text));
                 return;
             }
             if (Options::botVoiceProvider.Int() == 1) {
@@ -204,6 +212,18 @@ namespace BloodedVR::BurgerBot {
                 std::vector<std::int16_t> local = RobotVoice::Say(text);
                 PlayGenerated(text, {}, std::move(local));
             }).detach();
+        }
+
+        void NextSpeech() {
+            if (!Options::botVoice.On() || actionPreparing || SoundBoard::Playing(kVoice) || !SoundBoard::FreeFor(kVoice)) return;
+            std::string text;
+            {
+                std::scoped_lock guard(speechLock);
+                if (pendingSpeech.empty()) return;
+                text = std::move(pendingSpeech.front());
+                pendingSpeech.pop_front();
+            }
+            Speak(std::move(text));
         }
 
         void SpeakAction(std::string text, std::function<void()> action) {
@@ -632,7 +652,11 @@ namespace BloodedVR::BurgerBot {
                 else Runtime::Notify(Config::BotName(), "Please wait, I am still speaking.");
                 return;
             }
-            if (!SoundBoard::FreeFor(kVoice)) return TurnModsNow(heard);
+            if (SoundBoard::Playing(kVoice) || !SoundBoard::FreeFor(kVoice)) {
+                TurnModsNow(heard);
+                Speak(TurnCue(heard));
+                return;
+            }
             actionPreparing = true;
             SpeakAction(TurnCue(heard), [heard] {
                 actionPreparing = false;
@@ -935,6 +959,7 @@ namespace BloodedVR::BurgerBot {
             NextTurn();
             NextJob();
             SpawnNext();
+            NextSpeech();
         } catch (const std::exception& error) {
             Drop();
             line.clear();
