@@ -744,9 +744,9 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
 
     def is_object_order() -> bool:
         words = re.findall(r"[a-z0-9]+", heard.lower())
-        while words and words[0] in {"hey", "okay", "yo", "burger", "blood", "bot"}:
+        while words and words[0] in {"hey", "okay", "yo", "burger", "blood", "bot", "boat"}:
             words.pop(0)
-        if not words:
+        if not words or any(word in {"joke", "jokes", "fact", "facts", "song", "songs", "advice", "help", "laugh", "hello", "hi", "thanks", "thank", "sorry"} for word in words):
             return False
         object_verbs = {"spawn", "summon", "make", "build", "create", "construct", "craft", "assemble", "give", "get", "have", "want", "need", "bring", "fetch", "drop", "hand"}
         if any(word in object_verbs for word in words):
@@ -782,6 +782,10 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
         if any(word in commands for word in words):
             return True
         if "where" in words or ("who" in words and any(word in words for word in {"here", "online", "playing"})):
+            return True
+        if "players" in words and any(word in words for word in {"many", "here", "online", "playing"}):
+            return True
+        if "menu" in words:
             return True
         return "my" in words and "name" in words
 
