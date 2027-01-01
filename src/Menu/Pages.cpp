@@ -422,6 +422,21 @@ namespace BloodedVR::Pages {
             return rows;
         }
 
+        std::vector<Row> RecoveryRows() {
+            std::vector<Row> rows;
+            rows.push_back(ActionRow("Open Recovery Folder", "Shows the folder where Blood Bot lobby snapshots are saved", [] { Runtime::Post(Inventions::ShowRecoveryFolder); }));
+            const std::vector<Inventions::RecoveryFile> files = Inventions::RecoveryFiles();
+            if (files.empty()) {
+                rows.push_back(ActionRow("No lobby saves found", "Say \"Blood Bot, Clean Up\" while in a lobby to save its items and inventions here", {}));
+                return rows;
+            }
+            for (const Inventions::RecoveryFile& file : files) {
+                rows.push_back(ActionRow("Recover " + file.name + " (" + std::to_string(file.itemCount) + " items)",
+                    "Restores the saved items and complete inventions at their original positions", [name = file.name] { Runtime::Post([name] { Inventions::Recover(name); }); }));
+            }
+            return rows;
+        }
+
         std::vector<Row> PluginRows() {
             std::vector<Row> rows;
             const auto plugins = Plugins::All();
@@ -469,7 +484,7 @@ namespace BloodedVR::Pages {
         }
 
         bool IsPage(const std::string& name) {
-            for (const char* page : {Category::kItemList, Category::kItemColor, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kPlugins, Category::kRoom, Category::kEvents}) {
+            for (const char* page : {Category::kItemList, Category::kItemColor, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kRecovery, Category::kPlugins, Category::kRoom, Category::kEvents}) {
                 if (name == page) return true;
             }
             return false;
@@ -556,6 +571,7 @@ namespace BloodedVR::Pages {
             if (category == Category::kOnline) return OnlineRows();
             if (category == Category::kGoop) return GoopRows();
             if (category == Category::kInventions) return InventionRows();
+            if (category == Category::kRecovery) return RecoveryRows();
             if (category == Category::kPlugins) return PluginRows();
             if (category == Category::kRoom) return RoomRows();
             if (category == Category::kEvents) return ModsWhere([](const Mod& mod) { return mod.category == Category::kEvents; });

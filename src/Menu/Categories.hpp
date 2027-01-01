@@ -37,6 +37,7 @@ namespace BloodedVR::Category {
     inline constexpr const char* kBuilder = "Builder";
     inline constexpr const char* kGoop = "Goop Builds";
     inline constexpr const char* kInventions = "Inventions";
+    inline constexpr const char* kRecovery = "Recovery";
     inline constexpr const char* kPrefabs = "Prefabs";
     inline constexpr const char* kPrefabList = "Prefab List";
 
@@ -93,6 +94,7 @@ namespace BloodedVR::Category {
             {kBuilder, kItems},
             {kGoop, kItems},
             {kInventions, kItems},
+            {kRecovery, kItems},
             {kPrefabs, kItems},
             {kPrefabList, kPrefabs},
             {kMomBoss, kItems},
