@@ -132,6 +132,33 @@ Do not expose the plain HTTP panel directly to the internet. For a non-Tailscale
 
 Keep the firewall closed for port `8787` from the public internet; only the reverse proxy should reach it. Back up `server/data/` securely.
 
+## Blood Bot AI and Fish Audio
+
+Sign in to the staff panel and open **AI & Voice**. Fish Audio and the AI provider are configured there; API keys remain on the server and are stored in the private `data/bot-services.json` file with restrictive permissions. The Docker deployment keeps this file in the persistent `blooded-data` volume.
+
+For Fish Audio, enter an API key with text-to-speech permission, a voice Model ID / `reference_id`, and a supported model. Enable Fish Audio and save. In the game menu, open Blood Bot settings and choose **Fish Audio** under **Bot Voice**. Choosing **Original** keeps the built-in local voice. If the Fish Audio service is unavailable, the client falls back to Original.
+
+For AI fallback, enter an OpenAI-compatible API URL (for example `https://api.openai.com/v1`), API key and model name, then enable AI and save. The normal Blood Bot parser still handles commands it understands. Only a named command it cannot interpret is sent to the configured model.
+
+The client sends the full item catalog for its current build, including item IDs and display names. The model must return one JSON object. The supported action is deliberately restricted to spawning an exact item ID from that catalog:
+
+```json
+{
+  "reply": "On it! Here comes a banana.",
+  "actions": [
+    { "type": "spawn", "item_id": "item_banana", "count": 1 }
+  ]
+}
+```
+
+- `reply` is the sentence Blood Bot speaks.
+- `actions` is an array of supported actions.
+- `type` must be `spawn`.
+- `item_id` must exactly match an ID from the current in-game catalog.
+- `count` is clamped to 1–250 and then goes through the normal Blood Bot spawn queue and safety checks.
+
+Unknown IDs, unsafe prefabs and unsupported action types are discarded. The generated JSON is data only; it is never executed as code. Do not copy API keys into the game client or commit `data/bot-services.json`.
+
 ## Staff panel features
 
 - Live connected-user count and account list.
@@ -142,6 +169,7 @@ Keep the firewall closed for port `8787` from the public internet; only the reve
 - Set the current build number and immediately notify connected clients.
 - Create custom player roles with an uploaded PNG, JPG, WebP or sanitized SVG badge, assign them to accounts, and remove roles.
 - Review and remove shared Goop builds.
+- Configure server-side Fish Audio voice and OpenAI-compatible AI fallback for Blood Bot.
 - Review recent staff/server actions.
 
 Custom role images and names appear above assigned players in-game for clients running a build that supports custom roles. PNG, JPG, WebP and SVG uploads are normalized to a small PNG for the game client. Built-in Owner and Admin badges take priority. The staff role manager also previews every badge.
