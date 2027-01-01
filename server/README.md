@@ -171,7 +171,7 @@ The client sends the full item catalog for its current build, including item IDs
 - `reply` is the sentence Blood Bot speaks.
 - Use `type: "spawn"` for a normal item with `item_id` (an exact catalog ID) and `count` (1–250).
 - Use `type: "invention"` for a multi-part construction. `rootItem` is the game's loadout-item JSON; `stuckChildren` attaches more real catalog items with relative positions and rotations.
-- The two `EXACT_CATALOG_ITEM_ID` values are illustrative placeholders. The model must replace them with IDs from the complete catalog passed by the client.
+- This example uses actual catalog IDs: `item_wood_pallet` and `item_plank`. The model must choose only IDs from the complete catalog passed by the client.
 
 The server checks every generated item ID and build field, and the game validates the whole construction again before saving a Blood Bot AI invention JSON file and loading it through the game's own invention parser. Unknown IDs, unsafe prefabs, invalid coordinates, excessive part counts and unsupported action types are discarded. Generated JSON is data only; it is never executed as code. Do not copy API keys into the game client or commit `data/bot-services.json`.
 
