@@ -16,6 +16,7 @@ namespace BloodedVR::Inventions {
     std::vector<RecoveryFile> RecoveryFiles();
     void ShowRecoveryFolder();
     void Recover(const std::string& name);
+    void Tick();
     void Spawn(const std::string& name);
     std::string SpawnBuiltIn(const std::string& key);
     std::string SpawnCustom(const std::string& itemID, int count, const std::string& layout);
