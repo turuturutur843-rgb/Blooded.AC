@@ -399,7 +399,7 @@ namespace BloodedVR::BotBrain {
                 if (Any(said, {"wall"})) return "broom_wall";
                 if (Any(said, {"spiral"})) return "broom_spiral";
                 if (Any(said, {"wicked", "halloween"})) return "wicked_brooms";
-                if (Any(said, {"next", "side", "each", "other", "beside"})) return "brooms_side_by_side";
+                if (Any(said, {"next", "side", "each", "other", "eachother", "beside"})) return "brooms_side_by_side";
                 return "brooms_in_one";
             }
             if (Any(said, {"duck", "ducks"})) return "rubber_ducks";
@@ -982,7 +982,7 @@ namespace BloodedVR::BotBrain {
                                    "vhs tape", "vhs tapes", "all vhs tape", "all vhs tapes", "all the vhs tapes", "every vhs tape", "spawn all vhs tapes",
                                    "v h s tape", "v h s tapes", "all v h s tapes", "spawn all v h s tapes",
                                    "one hundred brooms in one", "a hundred brooms in one", "hundred brooms in one",
-                                   "one hundred brooms next to each other", "a hundred brooms next to each other", "one hundred brooms side by side",
+                                   "one hundred brooms next to each other", "a hundred brooms next to each other", "one hundred brooms next to eachother", "one hundred brooms side by side",
                                    "tower of one hundred brooms", "one hundred brooms in a tower", "one hundred brooms stacked",
                                    "one hundred brooms in a wall", "one hundred broom wall", "one hundred brooms in a spiral",
                                    "one hundred wicked brooms in one", "one hundred rubber ducks in one",
