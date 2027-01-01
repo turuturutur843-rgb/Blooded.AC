@@ -1,6 +1,7 @@
 #include "StashDupe.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
+#include "Game.hpp"
 
 #include <algorithm>
 #include <atomic>
