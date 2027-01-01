@@ -3,6 +3,7 @@
 #include "SpokenNames.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
@@ -51,7 +52,7 @@ namespace BloodedVR::BotBrain {
             {"christmas ball", "item_metal_ball_xmas"}, {"peppermint ball", "item_metal_ball_xmas"}, {"pet", "item_pet"},
             {"xmas ball", "item_metal_ball_xmas"}, {"metal christmas ball", "item_metal_ball_xmas"},
             {"gta six", "item_gorillathiccaura"}, {"grand theft auto six", "item_gorillathiccaura"},
-            {"dice", "item_d20"}, {"card", "item_rare_card"}, {"pokemon card", "item_rare_card"}, {"egg", "item_egg"}, {"soda", "item_ac_cola"},
+            {"dice", "item_d20"}, {"card", "item_rare_card"}, {"pokemon card", "item_rare_card"}, {"keycard", "item_keycard"}, {"egg", "item_egg"}, {"soda", "item_ac_cola"},
             {"coke", "item_cola"}, {"safe zone", "item_portable_safe_zone"}, {"guitar", "item_ukulele"}, {"nuke", "item_c4_explosive"},
             {"sticky bomb", "item_sticky_dynamite"}, {"flash", "item_flashbang"}, {"duck", "item_rubberducky"}, {"backpack", "item_backpack"},
             {"fishing rod", "item_basic_fishing_rod"}, {"water gun", "item_water_gun_blue"}, {"shield", "item_shield"}, {"balloon", "item_balloon"},
@@ -292,6 +293,17 @@ namespace BloodedVR::BotBrain {
 
         std::optional<int> ReadNumber(const List& said, std::size_t& at) {
             std::size_t next = at;
+            if (next < said.size() && !said[next].empty() &&
+                std::all_of(said[next].begin(), said[next].end(), [](unsigned char ch) { return std::isdigit(ch); })) {
+                int value = 0;
+                const std::string& token = said[next];
+                const auto parsed = std::from_chars(token.data(), token.data() + token.size(), value);
+                if (parsed.ec == std::errc{} && parsed.ptr == token.data() + token.size()) {
+                    ++next;
+                    at = next;
+                    return value;
+                }
+            }
             const auto small = [&](std::size_t index) {
                 const auto found = index < said.size() ? std::find(std::begin(kNumbers), std::end(kNumbers), said[index]) : std::end(kNumbers);
                 return found == std::end(kNumbers) ? -1 : static_cast<int>(found - std::begin(kNumbers));
@@ -392,24 +404,74 @@ namespace BloodedVR::BotBrain {
             return Any(said, {"giveaway", "giveaways"}) ? kGiveawayBag : nullptr;
         }
 
-        const char* AskedInvention(const List& said) {
-            if (!Any(said, {"100", "hundred"})) return nullptr;
-            if (Any(said, {"broom", "brooms"})) {
-                if (Any(said, {"tower", "stack", "stacked"})) return "broom_tower";
-                if (Any(said, {"wall"})) return "broom_wall";
-                if (Any(said, {"spiral"})) return "broom_spiral";
-                if (Any(said, {"wicked", "halloween"})) return "wicked_brooms";
-                if (Any(said, {"next", "side", "each", "other", "eachother", "beside"})) return "brooms_side_by_side";
-                return "brooms_in_one";
+        std::optional<Request> AskedInvention(const List& said) {
+            std::string layout;
+            if (Any(said, {"tower", "stack", "stacked"})) layout = "tower";
+            else if (Any(said, {"wall"})) layout = "wall";
+            else if (Any(said, {"spiral"})) layout = "spiral";
+            else if (Any(said, {"grid"})) layout = "grid";
+            else if (Any(said, {"row", "rows", "side", "next", "each", "other", "eachother", "beside"})) layout = "row";
+            else if (Any(said, {"cluster", "pile", "bundle", "together"})) layout = "cluster";
+            if (layout.empty()) {
+                for (std::size_t i = 0; i + 1 < said.size(); ++i) {
+                    if (said[i] == "in" && said[i + 1] == "one") {
+                        layout = "cluster";
+                        break;
+                    }
+                }
             }
-            if (Any(said, {"duck", "ducks"})) return "rubber_ducks";
-            if (Any(said, {"banana", "bananas"})) return "bananas";
-            if (Any(said, {"gold", "bar", "bars"})) return "gold_bars";
-            return nullptr;
+            if (layout.empty()) return std::nullopt;
+
+            std::optional<int> quantity;
+            std::vector<bool> numberPart(said.size(), false);
+            for (std::size_t i = 0; i < said.size(); ++i) {
+                if (said[i] == "one" && i > 0 && said[i - 1] == "in") continue;
+                std::size_t end = i;
+                const std::optional<int> number = ReadNumber(said, end);
+                if (!number || end == i) continue;
+                quantity = number;
+                for (std::size_t part = i; part < end; ++part) numberPart[part] = true;
+                break;
+            }
+            if (!quantity || *quantity < 1) return std::nullopt;
+
+            static const std::set<std::string, std::less<>> buildWords = {
+                "tower", "stack", "stacked", "wall", "spiral", "row", "rows", "side", "by", "next", "each",
+                "other", "eachother", "beside", "grid", "cluster", "pile", "bundle", "together", "invention",
+                "in", "one", "of", "a", "an", "the", "please", "spawn", "spawned", "spawning", "give", "get",
+                "make", "summon", "want", "need", "drop", "bring", "hand", "me", "can", "you", "could", "would",
+                "will", "just", "hey", "okay", "now"
+            };
+            List itemWords;
+            for (std::size_t i = 0; i < said.size(); ++i) {
+                if (numberPart[i] || buildWords.contains(said[i])) continue;
+                itemWords.push_back(said[i]);
+            }
+            List asked = Singles(itemWords);
+            if (asked.empty()) return std::nullopt;
+
+            std::string itemID;
+            const auto nickname = kNicknames.find(Join(asked));
+            const Named* exactItem = Exact(Items(), asked);
+            if (nickname != kNicknames.end()) itemID = nickname->second;
+            else if (exactItem) itemID = exactItem->id;
+            else {
+                float score = 0.0f;
+                const Named* item = Best(Items(), asked, score);
+                if (!item || score < 0.66f) return std::nullopt;
+                itemID = item->id;
+            }
+
+            Request request;
+            request.wish = Wish::Invention;
+            request.target = std::move(itemID);
+            request.count = *quantity;
+            request.layout = std::move(layout);
+            return request;
         }
 
         Request Order(List said, bool sure) {
-            if (const char* invention = AskedInvention(said)) return {Wish::Invention, invention};
+            if (const std::optional<Request> invention = AskedInvention(said)) return *invention;
             Request request;
             if (const char* bag = AskedBag(said)) {
                 request.wish = Wish::Item;
@@ -981,18 +1043,22 @@ namespace BloodedVR::BotBrain {
                                    "canopy card", "canopy cards", "all canopy card", "all canopy cards", "all the canopy cards", "every canopy card", "every canopy cards", "spawn all canopy cards", "golden bag of canopy cards",
                                    "vhs tape", "vhs tapes", "all vhs tape", "all vhs tapes", "all the vhs tapes", "every vhs tape", "spawn all vhs tapes",
                                    "v h s tape", "v h s tapes", "all v h s tapes", "spawn all v h s tapes",
-                                   "one hundred brooms in one", "a hundred brooms in one", "hundred brooms in one",
-                                   "one hundred brooms next to each other", "a hundred brooms next to each other", "one hundred brooms next to eachother", "one hundred brooms side by side",
-                                   "tower of one hundred brooms", "one hundred brooms in a tower", "one hundred brooms stacked",
-                                   "one hundred brooms in a wall", "one hundred broom wall", "one hundred brooms in a spiral",
-                                   "one hundred wicked brooms in one", "one hundred rubber ducks in one",
-                                   "one hundred bananas in one", "one hundred gold bars in one",
+                                   "tower of", "stack of", "stacked", "wall of", "spiral of", "row of", "grid of",
+                                   "side by side", "next to each other", "next to eachother", "in one", "cluster of",
+                                   "pile of", "bundle of", "together", "keycard", "key cards",
             }) {
             add(phrase);
             add(wake + " " + phrase);
         }
         for (const char* number : kNumbers) add(wake + " spawn " + number);
         for (const auto& [name, value] : kTens) add(wake + " spawn " + name);
+        for (int value = 1; value <= 250; ++value) {
+            const std::string number = Number(value);
+            add(wake + " " + number);
+            for (const char* layout : {"tower of", "stack of", "wall of", "spiral of", "row of", "grid of", "cluster of", "pile of", "bundle of"}) {
+                add(wake + " " + layout + " " + number);
+            }
+        }
         for (const auto& [name, hue] : kColours) add(name);
         for (const auto& [name, size] : kSizes) add(name);
         for (const auto& [name, step] : kSteps) add(name);
