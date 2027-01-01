@@ -43,6 +43,7 @@ namespace BloodedVR::ItemMods {
         struct Paint {
             std::uint8_t hue = 0;
             std::int8_t strength = 0;
+            std::uint8_t brightness = 100;
         };
 
         struct Look {
@@ -222,7 +223,9 @@ namespace BloodedVR::ItemMods {
         const std::string& PickedId() { return Data::items[Options::item.Int()]; }
 
         Paint PickedPaint() {
-            return {static_cast<std::uint8_t>(Options::itemHue.Int()), static_cast<std::int8_t>(Options::itemSaturation.Int() * 127 / 100)};
+            return {static_cast<std::uint8_t>(Options::itemHue.Int()),
+                    static_cast<std::int8_t>(Options::itemSaturation.Int() * 127 / 100),
+                    static_cast<std::uint8_t>(Options::itemBrightness.Int())};
         }
 
         float PickedSize() { return Options::itemSize.Float() / 100.0f; }
@@ -254,6 +257,8 @@ namespace BloodedVR::ItemMods {
             static BNM::Method<void> setStrength = ObjectType().GetMethod("set_colorSaturation", 1);
             static BNM::Method<void> hueChanged = ObjectType().GetMethod("HandleColorHueChanged", 0);
             static BNM::Method<void> strengthChanged = ObjectType().GetMethod("HandleColorSaturationChanged", 0);
+            static BNM::Field<Il2CppObject*> appearanceCache = ObjectType().GetField("_itemAppearanceCached");
+            static BNM::Method<void> setBrightness = Find("ItemAppearance").GetMethod("SetColorBrightness", 1);
             static BNM::Method<void> setSize = ObjectType().GetMethod("SetNormalizedScaleModifier", 1);
             static BNM::Method<void> sizeChanged = ObjectType().GetMethod("HandleScaleChanged", 0);
             ::Component* object = Grabbable(item);
@@ -263,6 +268,10 @@ namespace BloodedVR::ItemMods {
                 setStrength[object](static_cast<BNM::Types::sbyte>(look.paint->strength));
                 if (hueChanged.IsValid()) hueChanged[object]();
                 if (strengthChanged.IsValid()) strengthChanged[object]();
+                if (appearanceCache.IsValid() && setBrightness.IsValid()) {
+                    Il2CppObject* appearance = appearanceCache[static_cast<void*>(object)].Get();
+                    if (appearance) setBrightness[appearance](static_cast<float>(look.paint->brightness) / 100.0f);
+                }
             }
             if (look.size) {
                 setSize[object](std::clamp(*look.size, -1.0f, 1.0f));

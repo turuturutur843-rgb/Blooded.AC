@@ -98,10 +98,17 @@ jobs:
   release:
     runs-on: windows-2025
     timeout-minutes: 45
+    env:
+      SCCACHE_GHA_ENABLED: "true"
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Set up compiler cache
+        uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          version: v0.16.0
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -135,6 +142,15 @@ jobs:
             Write-Host ("::error::" + ((@($failed) + $lines) -join '%0A'))
             exit 1
           }
+
+      - name: Show compiler cache stats
+        if: always()
+        shell: pwsh
+        run: |
+          $sccache = $env:SCCACHE_PATH
+          if (-not $sccache) { $sccache = (Get-Command sccache -ErrorAction Stop).Source }
+          & $sccache --show-stats
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read compiler cache statistics.' }
 
       - name: Check
         shell: pwsh

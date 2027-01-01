@@ -34,7 +34,20 @@ Compress-Archive -Path $soundFiles.FullName -DestinationPath $soundsZip -Compres
 $CMake = (Get-Command $CMake).Source
 $Ninja = (Get-Command $Ninja).Source
 
-& $CMake -S $PSScriptRoot -B $BuildDir -G Ninja "-DCMAKE_MAKE_PROGRAM=$Ninja" "-DCMAKE_TOOLCHAIN_FILE=$Ndk\build\cmake\android.toolchain.cmake" '-DANDROID_ABI=arm64-v8a' '-DANDROID_PLATFORM=android-27' '-DANDROID_STL=c++_static' '-DCMAKE_BUILD_TYPE=Release' "-DBLOODED_BUILD=$Number" "-DBLOODED_SERVER_HOST=$ServerHost" "-DBLOODED_SERVER_PORT=$ServerPort" "-DBLOODED_SERVER_SECURE=$ServerSecure"
+$compilerLauncherArgs = @()
+$sccachePath = $env:SCCACHE_PATH
+if (-not $sccachePath) {
+    $sccacheCommand = Get-Command sccache -ErrorAction SilentlyContinue
+    if ($sccacheCommand) { $sccachePath = $sccacheCommand.Source }
+}
+if ($sccachePath) {
+    $compilerLauncherArgs = @(
+        "-DCMAKE_C_COMPILER_LAUNCHER=$sccachePath",
+        "-DCMAKE_CXX_COMPILER_LAUNCHER=$sccachePath"
+    )
+}
+
+& $CMake -S $PSScriptRoot -B $BuildDir -G Ninja "-DCMAKE_MAKE_PROGRAM=$Ninja" "-DCMAKE_TOOLCHAIN_FILE=$Ndk\build\cmake\android.toolchain.cmake" '-DANDROID_ABI=arm64-v8a' '-DANDROID_PLATFORM=android-27' '-DANDROID_STL=c++_static' '-DCMAKE_BUILD_TYPE=Release' "-DBLOODED_BUILD=$Number" "-DBLOODED_SERVER_HOST=$ServerHost" "-DBLOODED_SERVER_PORT=$ServerPort" "-DBLOODED_SERVER_SECURE=$ServerSecure" @compilerLauncherArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & $CMake --build $BuildDir --target BloodedAC
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

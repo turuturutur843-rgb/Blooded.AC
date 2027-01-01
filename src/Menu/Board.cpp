@@ -12,7 +12,10 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <map>
+#include <string>
 #include <vector>
 
 namespace BloodedVR::HandMenu {
@@ -94,6 +97,9 @@ namespace BloodedVR::HandMenu {
             kColorWheel = 800,
             kColorHeld = 801,
             kColorAll = 802,
+            kColorHex = 803,
+            kColorRgb = 804,
+            kColorHsl = 805,
         };
 
         enum class Phase { Closed, Opening, Open, Closing };
@@ -1131,6 +1137,241 @@ namespace BloodedVR::HandMenu {
             paint.Text({chip.x + 14.0f, chip.y, chip.w - 17.0f, chip.h}, text, 7.4f, Canvas::Mix(look.dim, look.text, glow), Align::Left);
         }
 
+        float WrapHue(float hue) {
+            hue -= std::floor(hue);
+            return hue;
+        }
+
+        float PickerHue() {
+            return WrapHue(static_cast<float>(Options::itemHue.Int()) / 255.0f + 0.5f);
+        }
+
+        float PickerSaturation() {
+            return std::clamp(static_cast<float>(Options::itemSaturation.Int()) / 100.0f, 0.0f, 1.0f);
+        }
+
+        float PickerValue() {
+            return std::clamp(static_cast<float>(Options::itemBrightness.Int()) / 100.0f, 0.0f, 1.0f);
+        }
+
+        void SetPickerColor(float hue, float saturation, float value) {
+            hue = WrapHue(hue);
+            saturation = std::clamp(saturation, 0.0f, 1.0f);
+            value = std::clamp(value, 0.0f, 1.0f);
+            if (saturation < 0.0005f) hue = 0.0f;
+
+            Options::itemHue.Set(std::round(WrapHue(hue + 0.5f) * 255.0f));
+            Options::itemSaturation.Set(std::round(saturation * 100.0f));
+            Options::itemBrightness.Set(std::round(value * 100.0f));
+        }
+
+        std::array<float, 3> RgbToHsv(float red, float green, float blue) {
+            const float high = std::max({red, green, blue});
+            const float low = std::min({red, green, blue});
+            const float span = high - low;
+            float hue = 0.0f;
+            const float saturation = high <= 0.000001f ? 0.0f : span / high;
+            if (span > 0.000001f) {
+                if (high == red) hue = std::fmod((green - blue) / span, 6.0f);
+                else if (high == green) hue = (blue - red) / span + 2.0f;
+                else hue = (red - green) / span + 4.0f;
+                hue = WrapHue(hue / 6.0f);
+            }
+            return {hue, saturation, high};
+        }
+
+        std::array<float, 3> RgbToHsl(float red, float green, float blue) {
+            const float high = std::max({red, green, blue});
+            const float low = std::min({red, green, blue});
+            const float span = high - low;
+            const float lightness = (high + low) * 0.5f;
+            float hue = 0.0f;
+            float saturation = 0.0f;
+            if (span > 0.000001f) {
+                saturation = span / (1.0f - std::fabs(2.0f * lightness - 1.0f));
+                if (high == red) hue = std::fmod((green - blue) / span, 6.0f);
+                else if (high == green) hue = (blue - red) / span + 2.0f;
+                else hue = (red - green) / span + 4.0f;
+                hue = WrapHue(hue / 6.0f);
+            }
+            return {hue, saturation, lightness};
+        }
+
+        std::array<float, 3> HslToRgb(float hue, float saturation, float lightness) {
+            hue = WrapHue(hue);
+            saturation = std::clamp(saturation, 0.0f, 1.0f);
+            lightness = std::clamp(lightness, 0.0f, 1.0f);
+            const float chroma = (1.0f - std::fabs(2.0f * lightness - 1.0f)) * saturation;
+            const float sector = hue * 6.0f;
+            const float secondary = chroma * (1.0f - std::fabs(std::fmod(sector, 2.0f) - 1.0f));
+            const float offset = lightness - chroma * 0.5f;
+            float red = 0.0f;
+            float green = 0.0f;
+            float blue = 0.0f;
+            if (sector < 1.0f) { red = chroma; green = secondary; }
+            else if (sector < 2.0f) { red = secondary; green = chroma; }
+            else if (sector < 3.0f) { green = chroma; blue = secondary; }
+            else if (sector < 4.0f) { green = secondary; blue = chroma; }
+            else if (sector < 5.0f) { red = secondary; blue = chroma; }
+            else { red = chroma; blue = secondary; }
+            return {red + offset, green + offset, blue + offset};
+        }
+
+        std::array<float, 3> PickerRgb() {
+            const Colour colour = Hsv(PickerHue(), PickerSaturation(), PickerValue(), 1.0f);
+            return {colour[0], colour[1], colour[2]};
+        }
+
+        std::string PickerHex() {
+            const auto rgb = PickerRgb();
+            char text[16];
+            std::snprintf(text, sizeof(text), "#%02X%02X%02X",
+                          static_cast<int>(std::lround(rgb[0] * 255.0f)),
+                          static_cast<int>(std::lround(rgb[1] * 255.0f)),
+                          static_cast<int>(std::lround(rgb[2] * 255.0f)));
+            return text;
+        }
+
+        std::string PickerRgbText() {
+            const auto rgb = PickerRgb();
+            char text[48];
+            std::snprintf(text, sizeof(text), "R %03d  G %03d  B %03d",
+                          static_cast<int>(std::lround(rgb[0] * 255.0f)),
+                          static_cast<int>(std::lround(rgb[1] * 255.0f)),
+                          static_cast<int>(std::lround(rgb[2] * 255.0f)));
+            return text;
+        }
+
+        std::string PickerHslText() {
+            const auto rgb = PickerRgb();
+            const auto hsl = RgbToHsl(rgb[0], rgb[1], rgb[2]);
+            char text[48];
+            std::snprintf(text, sizeof(text), "H %03d  S %02d%%  L %02d%%",
+                          static_cast<int>(std::lround(hsl[0] * 360.0f)),
+                          static_cast<int>(std::lround(hsl[1] * 100.0f)),
+                          static_cast<int>(std::lround(hsl[2] * 100.0f)));
+            return text;
+        }
+
+        bool ParseHexColor(const std::string& input, std::array<float, 3>& rgb) {
+            std::string digits;
+            for (unsigned char ch : input) {
+                if (std::isspace(ch)) continue;
+                if (ch == '#') {
+                    if (!digits.empty()) return false;
+                    continue;
+                }
+                if (!std::isxdigit(ch)) return false;
+                digits.push_back(static_cast<char>(ch));
+            }
+            if (digits.size() == 3) {
+                const std::string shortHex = digits;
+                digits.clear();
+                for (char ch : shortHex) {
+                    digits.push_back(ch);
+                    digits.push_back(ch);
+                }
+            } else if (digits.size() == 8) {
+                digits.resize(6);
+            }
+            if (digits.size() != 6) return false;
+
+            const auto nibble = [](char ch) -> int {
+                if (ch >= '0' && ch <= '9') return ch - '0';
+                if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+                if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+                return -1;
+            };
+            int channels[3]{};
+            for (int i = 0; i < 3; ++i) {
+                const int high = nibble(digits[static_cast<std::size_t>(i) * 2]);
+                const int low = nibble(digits[static_cast<std::size_t>(i) * 2 + 1]);
+                if (high < 0 || low < 0) return false;
+                channels[i] = high * 16 + low;
+            }
+            rgb = {channels[0] / 255.0f, channels[1] / 255.0f, channels[2] / 255.0f};
+            return true;
+        }
+
+        bool ParseTriplet(const std::string& input, std::array<float, 3>& values) {
+            const char* cursor = input.c_str();
+            int count = 0;
+            while (*cursor && count < 3) {
+                const unsigned char ch = static_cast<unsigned char>(*cursor);
+                if (std::isdigit(ch) || *cursor == '-' || *cursor == '+' || *cursor == '.') {
+                    char* end = nullptr;
+                    const float value = std::strtof(cursor, &end);
+                    if (end != cursor) {
+                        values[static_cast<std::size_t>(count++)] = value;
+                        cursor = end;
+                        continue;
+                    }
+                }
+                ++cursor;
+            }
+            return count == 3;
+        }
+
+        void SetPickerFromRgb(const std::array<float, 3>& rgb) {
+            const auto hsv = RgbToHsv(rgb[0], rgb[1], rgb[2]);
+            SetPickerColor(hsv[0], hsv[1], hsv[2]);
+        }
+
+        void OpenColorInput(int kind) {
+            if (kind == 0) {
+                asking = {"HEX Color", PickerHex().substr(1), [](const std::string& text) {
+                    std::array<float, 3> rgb{};
+                    if (!ParseHexColor(text, rgb)) {
+                        Runtime::Notify("Color Picker", "Enter a 3 or 6 digit HEX color, like FFFFFF.");
+                        return;
+                    }
+                    SetPickerFromRgb(rgb);
+                }};
+            } else if (kind == 1) {
+                asking = {"RGB Color", PickerRgbText(), [](const std::string& text) {
+                    std::array<float, 3> rgb{};
+                    if (!ParseTriplet(text, rgb) || rgb[0] < 0.0f || rgb[0] > 255.0f ||
+                        rgb[1] < 0.0f || rgb[1] > 255.0f || rgb[2] < 0.0f || rgb[2] > 255.0f) {
+                        Runtime::Notify("Color Picker", "Enter red, green and blue from 0 to 255, separated by spaces.");
+                        return;
+                    }
+                    SetPickerFromRgb({rgb[0] / 255.0f, rgb[1] / 255.0f, rgb[2] / 255.0f});
+                }};
+            } else {
+                const auto rgb = PickerRgb();
+                const auto hsl = RgbToHsl(rgb[0], rgb[1], rgb[2]);
+                char initial[48];
+                std::snprintf(initial, sizeof(initial), "%d %d %d",
+                              static_cast<int>(std::lround(hsl[0] * 360.0f)),
+                              static_cast<int>(std::lround(hsl[1] * 100.0f)),
+                              static_cast<int>(std::lround(hsl[2] * 100.0f)));
+                asking = {"HSL Color", initial, [](const std::string& text) {
+                    std::array<float, 3> values{};
+                    if (!ParseTriplet(text, values) || values[0] < 0.0f || values[0] > 360.0f ||
+                        values[1] < 0.0f || values[1] > 100.0f || values[2] < 0.0f || values[2] > 100.0f) {
+                        Runtime::Notify("Color Picker", "Enter hue 0-360, saturation 0-100 and lightness 0-100.");
+                        return;
+                    }
+                    SetPickerFromRgb(HslToRgb(values[0] / 360.0f, values[1] / 100.0f, values[2] / 100.0f));
+                }};
+            }
+            OpenKeyboard(Typing::Name);
+        }
+
+        void PaintColorInput(Painter& paint, int id, const Rect& area, const char* label, int kind, float base) {
+            const float lift = Hover(id);
+            Squeeze squeeze(paint, id, area);
+            const Colour top = Canvas::Mix(look.row, look.accent, 0.08f + 0.2f * lift + 0.16f * squeeze.amount);
+            const Colour bottom = Canvas::Mix(look.panel, kBlack, 0.2f);
+            paint.Gradient(area, 6.0f, Canvas::Fade(top, base), Canvas::Fade(bottom, base));
+            Rim(paint, area, 6.0f, Canvas::Fade(look.accent, 0.2f + 0.32f * lift));
+            Ripple(paint, id, area);
+            paint.Text(area.Inset(3.0f), label, 7.6f, Canvas::Fade(look.text, base), Align::Centre);
+            Listen(0, id, area, [kind] { OpenColorInput(kind); },
+                   kind == 0 ? "Type a HEX color such as FFFFFF" :
+                   kind == 1 ? "Type RGB values: 255 255 255" : "Type HSL values: 210 50 50");
+        }
+
         void PaintColorPage(Painter& paint, float base) {
             paint.alpha = base;
             paint.shiftX = 0.0f;
@@ -1142,59 +1383,60 @@ namespace BloodedVR::HandMenu {
             constexpr int kHueSlices = 48;
             constexpr int kSatBands = 8;
             const float slice = 2.0f * kPi / static_cast<float>(kHueSlices);
+            const float hue = PickerHue();
+            const float saturation = PickerSaturation();
+            const float value = PickerValue();
 
             for (int band = 0; band < kSatBands; ++band) {
                 const float inner = kRadius * static_cast<float>(band) / static_cast<float>(kSatBands);
                 const float outer = kRadius * static_cast<float>(band + 1) / static_cast<float>(kSatBands);
-                const float saturation = (static_cast<float>(band) + 0.5f) / static_cast<float>(kSatBands);
-                for (int hue = 0; hue < kHueSlices; ++hue) {
-                    const float from = static_cast<float>(hue) * slice;
+                const float bandSaturation = (static_cast<float>(band) + 0.5f) / static_cast<float>(kSatBands);
+                for (int hueIndex = 0; hueIndex < kHueSlices; ++hueIndex) {
+                    const float from = static_cast<float>(hueIndex) * slice;
                     paint.Arc(kCx, kCy, inner, outer, from, from + slice,
-                              Hsv((static_cast<float>(hue) + 0.5f) / static_cast<float>(kHueSlices), saturation, 1.0f, base), slice);
+                              Hsv((static_cast<float>(hueIndex) + 0.5f) / static_cast<float>(kHueSlices), bandSaturation, value, base), slice);
                 }
             }
             paint.Arc(kCx, kCy, kRadius, kRadius + 1.5f, 0.0f, 2.0f * kPi, Canvas::Fade(kWhite, 0.72f * base), 0.12f);
+            paint.Disc(kCx, kCy, kRadius / static_cast<float>(kSatBands), Hsv(hue, 0.0f, value, base));
 
-            const float hue = static_cast<float>(Options::itemHue.Int()) / 255.0f + 0.5f;
-            const float saturation = std::clamp(static_cast<float>(Options::itemSaturation.Int()) / 100.0f, 0.0f, 1.0f);
-            const Colour selected = Hsv(hue, saturation, 1.0f, 1.0f);
+            const Colour selected = Hsv(hue, saturation, value, 1.0f);
             const float markerAngle = hue * 2.0f * kPi;
             const float markerX = kCx + std::cos(markerAngle) * kRadius * saturation;
             const float markerY = kCy - std::sin(markerAngle) * kRadius * saturation;
             paint.Disc(markerX, markerY, 6.7f, Canvas::Fade(kBlack, base));
             paint.Disc(markerX, markerY, 4.9f, Canvas::Fade(kWhite, base));
             paint.Disc(markerX, markerY, 2.8f, Canvas::Fade(selected, base));
-            paint.Text({20.0f, 105.0f, 114.0f, 11.0f}, "RGB COLOR WHEEL", 7.4f, look.dim, Align::Centre);
+            paint.Text({20.0f, 105.0f, 114.0f, 11.0f}, "HUE + SATURATION", 7.4f, look.dim, Align::Centre);
+
             ListenDrag(0, kColorWheel, {kCx - kRadius - 4.0f, kCy - kRadius - 4.0f, (kRadius + 4.0f) * 2.0f, (kRadius + 4.0f) * 2.0f},
                        [=](float x, float y) {
                            float dx = (x - kCx) / kRadius;
                            float dy = (kCy - y) / kRadius;
                            const float distance = std::hypot(dx, dy);
-                           const float saturation = std::clamp(distance, 0.0f, 1.0f);
+                           const float nextSaturation = std::clamp(distance, 0.0f, 1.0f);
                            if (distance > 1.0f) {
                                dx /= distance;
                                dy /= distance;
                            }
-                           float hue = std::atan2(dy, dx) / (2.0f * kPi) + 0.5f;
-                           if (hue >= 1.0f) hue -= 1.0f;
-                           if (hue < 0.0f) hue += 1.0f;
-                           Options::itemHue.Set(std::round(hue * 255.0f));
-                           Options::itemSaturation.Set(std::round(saturation * 100.0f));
-                       }, "Drag to choose a color");
+                           float nextHue = std::atan2(dy, dx) / (2.0f * kPi);
+                           if (nextHue < 0.0f) nextHue += 1.0f;
+                           SetPickerColor(nextHue, nextSaturation, PickerValue());
+                       }, "Drag to choose hue and saturation");
 
-            const Rect preview{141.0f, 115.0f, 241.0f, 55.0f};
-            paint.Gradient(preview, 9.0f, Canvas::Mix(look.panel, look.row, 0.35f), Canvas::Mix(look.panel, kBlack, 0.18f));
-            Rim(paint, preview, 9.0f, Canvas::Fade(look.accent, 0.36f));
-            const Rect swatch{149.0f, 123.0f, 39.0f, 39.0f};
-            paint.Gradient(swatch, 7.0f, selected, selected);
-            paint.Frame(swatch, 7.0f, 1.0f, Canvas::Fade(kWhite, 0.75f));
-            char rgb[64];
-            std::snprintf(rgb, sizeof rgb, "R %03d   G %03d   B %03d",
-                          static_cast<int>(std::lround(selected[0] * 255.0f)),
-                          static_cast<int>(std::lround(selected[1] * 255.0f)),
-                          static_cast<int>(std::lround(selected[2] * 255.0f)));
-            paint.Text({196.0f, 124.0f, 177.0f, 16.0f}, rgb, 8.7f, look.text, Align::Left);
-            paint.Text({196.0f, 143.0f, 177.0f, 15.0f}, "DRAG THE DOT TO CHANGE COLOR", 6.4f, look.dim, Align::Left);
+            const Rect preview{141.0f, 108.0f, 241.0f, 40.0f};
+            paint.Gradient(preview, 8.0f, Canvas::Mix(look.panel, look.row, 0.35f), Canvas::Mix(look.panel, kBlack, 0.18f));
+            Rim(paint, preview, 8.0f, Canvas::Fade(look.accent, 0.36f));
+            const Rect swatch{148.0f, 113.0f, 30.0f, 30.0f};
+            paint.Gradient(swatch, 6.0f, selected, selected);
+            paint.Frame(swatch, 6.0f, 1.0f, Canvas::Fade(kWhite, 0.75f));
+            paint.Text({185.0f, 111.0f, 190.0f, 11.0f}, "HEX " + PickerHex(), 7.8f, look.text, Align::Left);
+            paint.Text({185.0f, 123.0f, 190.0f, 11.0f}, PickerRgbText(), 7.1f, look.text, Align::Left);
+            paint.Text({185.0f, 135.0f, 190.0f, 11.0f}, PickerHslText(), 7.1f, look.dim, Align::Left);
+
+            PaintColorInput(paint, kColorHex, {141.0f, 153.0f, 74.0f, 22.0f}, "HEX", 0, base);
+            PaintColorInput(paint, kColorRgb, {224.0f, 153.0f, 74.0f, 22.0f}, "RGB", 1, base);
+            PaintColorInput(paint, kColorHsl, {307.0f, 153.0f, 75.0f, 22.0f}, "HSL", 2, base);
 
             const Row* held = nullptr;
             const Row* all = nullptr;

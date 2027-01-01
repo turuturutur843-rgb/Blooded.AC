@@ -228,6 +228,7 @@ namespace BloodedVR {
         extern Setting& vfx;
         extern Setting& itemHue;
         extern Setting& itemSaturation;
+        extern Setting& itemBrightness;
         extern Setting& itemSize;
         extern Setting& randomSmallest;
         extern Setting& randomLargest;
