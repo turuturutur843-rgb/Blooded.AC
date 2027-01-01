@@ -2,6 +2,7 @@
 #include "Logger.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
+#include "Data.hpp"
 #include "Game.hpp"
 #include "Prefabs.hpp"
 #include "ItemMods.hpp"
@@ -74,7 +75,7 @@ namespace BloodedVR::Inventions {
 
         std::filesystem::path Folder() { return Config::Folder() / "unityitems"; }
 
-        enum class BuiltInShape { Cluster, Grid, Tower, Wall, Spiral };
+        enum class BuiltInShape { Cluster, Row, Grid, Tower, Wall, Spiral };
 
         struct BuiltIn {
             const char* key;
@@ -87,7 +88,7 @@ namespace BloodedVR::Inventions {
         const std::vector<BuiltIn>& BuiltIns() {
             static const std::vector<BuiltIn> list = {
                 {"brooms_in_one", "Blood Bot - 100 Brooms In One.json", "100 Brooms In One", "item_broom", BuiltInShape::Cluster},
-                {"brooms_side_by_side", "Blood Bot - 100 Brooms Side By Side.json", "100 Brooms Next To Each Other", "item_broom", BuiltInShape::Grid},
+                {"brooms_side_by_side", "Blood Bot - 100 Brooms Side By Side.json", "100 Brooms Next To Each Other", "item_broom", BuiltInShape::Row},
                 {"broom_tower", "Blood Bot - Tower Of 100 Brooms.json", "Tower Of 100 Brooms", "item_broom", BuiltInShape::Tower},
                 {"broom_wall", "Blood Bot - 100 Broom Wall.json", "100 Broom Wall", "item_broom", BuiltInShape::Wall},
                 {"broom_spiral", "Blood Bot - 100 Broom Spiral.json", "100 Broom Spiral", "item_broom", BuiltInShape::Spiral},
@@ -119,29 +120,36 @@ namespace BloodedVR::Inventions {
             };
         }
 
-        Json BuiltInDocument(const BuiltIn& builtIn) {
-            Json root = EmptyItem(builtIn.itemID);
-            for (int i = 1; i < 100; ++i) {
-                const int index = i - 1;
+        Json BuiltInDocument(const char* itemID, int count, BuiltInShape shape) {
+            Json root = EmptyItem(itemID);
+            const int attached = count - 1;
+            const int columns = std::min(10, std::max(1, attached));
+            const int rows = (attached + columns - 1) / columns;
+            for (int index = 0; index < attached; ++index) {
                 double x = 0.0;
                 double y = 0.0;
                 double z = 0.0;
-                switch (builtIn.shape) {
-                    case BuiltInShape::Cluster:
+                switch (shape) {
+                    case BuiltInShape::Cluster: {
+                        const int layers = (attached + 24) / 25;
                         x = (index % 5 - 2) * 0.18;
-                        y = (index / 25 - 1) * 0.18;
+                        y = (index / 25 - (layers - 1) / 2.0) * 0.18;
                         z = (index / 5 % 5 - 2) * 0.18;
                         break;
+                    }
+                    case BuiltInShape::Row:
+                        x = (index - (attached - 1) / 2.0) * 1.1;
+                        break;
                     case BuiltInShape::Grid:
-                        x = (index % 10 - 4.5) * 1.4;
-                        z = (index / 10 - 4.5) * 1.4;
+                        x = (index % columns - (columns - 1) / 2.0) * 1.4;
+                        z = (index / columns - (rows - 1) / 2.0) * 1.4;
                         break;
                     case BuiltInShape::Tower:
                         y = (index + 1) * 0.85;
                         break;
                     case BuiltInShape::Wall:
-                        x = (index % 10 - 4.5) * 1.4;
-                        y = (index / 10) * 0.85;
+                        x = (index % columns - (columns - 1) / 2.0) * 1.4;
+                        y = (index / columns) * 0.85;
                         break;
                     case BuiltInShape::Spiral: {
                         const double angle = index * 0.52;
@@ -153,7 +161,7 @@ namespace BloodedVR::Inventions {
                     }
                 }
                 root["stuckChildren"].push_back({
-                    {"item", EmptyItem(builtIn.itemID)},
+                    {"item", EmptyItem(itemID)},
                     {"subParentID", 0},
                     {"pos", {x, y, z}},
                     {"rot", {0.0, 0.0, 0.0, 1.0}},
@@ -174,7 +182,7 @@ namespace BloodedVR::Inventions {
                 if (std::filesystem::exists(path, error) && !error) continue;
                 error.clear();
                 std::ofstream stream(path, std::ios::binary | std::ios::trunc);
-                if (stream) stream << BuiltInDocument(builtIn).dump();
+                if (stream) stream << BuiltInDocument(builtIn.itemID, 100, builtIn.shape).dump();
             }
         }
 
@@ -556,6 +564,37 @@ namespace BloodedVR::Inventions {
         InstallBuiltIns();
         Spawn(found->filename);
         return found->label;
+    }
+
+    std::string SpawnCustom(const std::string& itemID, int count, const std::string& layout) {
+        if (count < 1 || count > 250) return {};
+        if (std::find(Data::items.begin(), Data::items.end(), itemID) == Data::items.end()) return {};
+
+        BuiltInShape shape;
+        if (layout == "cluster") shape = BuiltInShape::Cluster;
+        else if (layout == "row") shape = BuiltInShape::Row;
+        else if (layout == "grid") shape = BuiltInShape::Grid;
+        else if (layout == "tower") shape = BuiltInShape::Tower;
+        else if (layout == "wall") shape = BuiltInShape::Wall;
+        else if (layout == "spiral") shape = BuiltInShape::Spiral;
+        else return {};
+
+        std::error_code error;
+        std::filesystem::create_directories(Folder(), error);
+        if (error) return {};
+
+        std::string filename = "Blood Bot - Generated " + std::to_string(count) + " " + itemID + " " + layout + ".json";
+        const std::filesystem::path path = Folder() / filename;
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        if (!stream) return {};
+        stream << BuiltInDocument(itemID.c_str(), count, shape).dump();
+        stream.close();
+        if (!stream) return {};
+
+        Spawn(filename);
+        std::string label = itemID.starts_with("item_") ? itemID.substr(5) : itemID;
+        std::replace(label.begin(), label.end(), '_', ' ');
+        return std::to_string(count) + " " + label + " " + layout;
     }
 
 }
