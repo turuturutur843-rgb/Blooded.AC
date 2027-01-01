@@ -1053,8 +1053,9 @@ namespace BloodedVR::BotBrain {
                                    "tower of", "stack of", "stacked", "column of", "wall of", "spiral of", "ring of",
                                    "circle of", "stairs of", "staircase of", "row of", "line of", "grid of",
                                    "side by side", "next to each other", "next to eachother", "in one", "all in one",
-                                   "and one", "in one position", "in one spot", "in the same position", "in the same spot",
-                                   "at the same position", "at the same spot", "cluster of", "pile of", "bundle of",
+                                   "in one position", "in one spot", "in one place", "all in one spot", "all in one place",
+                                   "in the same position", "in the same spot", "at the same position", "at the same spot",
+                                   "cluster of", "pile of", "bundle of",
                                    "together", "keycard", "key cards",
             }) {
             add(phrase);
