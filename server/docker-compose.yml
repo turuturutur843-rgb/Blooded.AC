@@ -28,8 +28,6 @@ services:
       context: .
       dockerfile: Dockerfile
     network_mode: service:tailscale
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     depends_on:
       tailscale:
         condition: service_healthy
