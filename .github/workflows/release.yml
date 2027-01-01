@@ -43,12 +43,13 @@ jobs:
           gh release view launcher-v1 --json tagName --jq .tagName 2>$null | Out-Null
           $releaseLookupExitCode = $LASTEXITCODE
           $global:LASTEXITCODE = 0
+
           if ($releaseLookupExitCode -eq 0) {
             "build=false" >> $env:GITHUB_OUTPUT
-            Write-Host 'The one-time launcher release already exists; skipping the launcher build.'
+            Write-Host 'The one-time launcher release already exists; skipping.'
           } else {
             "build=true" >> $env:GITHUB_OUTPUT
-            Write-Host 'No launcher-v1 release exists; building the launcher once.'
+            Write-Host 'Building the one-time launcher.'
           }
 
       - name: Set up Java
@@ -74,7 +75,7 @@ jobs:
         shell: pwsh
         run: |
           sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-          if ($LASTEXITCODE -ne 0) { throw 'Android SDK package installation failed.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Android SDK installation failed.' }
           "ANDROID_NDK_HOME=$env:ANDROID_HOME\ndk\27.2.12479018" >> $env:GITHUB_ENV
 
       - name: Build launcher APK
@@ -82,8 +83,10 @@ jobs:
         shell: pwsh
         run: |
           .\launcher\build.ps1 -Sdk $env:ANDROID_HOME -Ndk $env:ANDROID_NDK_HOME
-          if ($LASTEXITCODE -ne 0) { throw 'The launcher build failed.' }
-          if (-not (Test-Path launcher\BloodedACLauncher.apk)) { throw 'The launcher APK was not created.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed.' }
+          if (-not (Test-Path launcher\BloodedACLauncher.apk)) {
+            throw 'Launcher APK was not created.'
+          }
 
       - name: Publish one-time launcher release
         if: steps.launcher-once.outputs.build == 'true'
@@ -93,13 +96,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release create launcher-v1 launcher\BloodedACLauncher.apk --target $env:GITHUB_SHA --title "Blooded.AC Launcher 1.3" --notes "One-time Android launcher build. The launcher checks this repository for Blooded.AC menu releases and imports Workshop inventions and BlueStar sounds."
-          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the one-time launcher release.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not publish launcher release.' }
 
   release:
-    runs-on: windows-2025
+    runs-on: ${{ vars.BLOODED_BUILD_RUNNER || 'windows-2025' }}
     timeout-minutes: 45
+
     env:
       SCCACHE_GHA_ENABLED: "true"
+      CMAKE_BUILD_PARALLEL_LEVEL: "4"
+
     steps:
       - uses: actions/checkout@v7
         with:
@@ -119,26 +125,65 @@ jobs:
         shell: pwsh
         run: |
           python -m py_compile server\server.py
-          if ($LASTEXITCODE -ne 0) { throw 'The server Python file does not compile.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Server Python syntax check failed.' }
 
-      - name: Build
+      - name: Show build configuration
+        shell: pwsh
+        run: |
+          Write-Host "Processors: $([Environment]::ProcessorCount)"
+          Write-Host "Parallel build: $env:CMAKE_BUILD_PARALLEL_LEVEL"
+          Write-Host "SCCACHE: $env:SCCACHE_PATH"
+
+      - name: Build Blooded.AC
         shell: pwsh
         run: |
           $failed = $null
+          $timer = [Diagnostics.Stopwatch]::StartNew()
+
           try {
+            $parallelJobs = [Environment]::ProcessorCount
+            $env:CMAKE_BUILD_PARALLEL_LEVEL = [string]$parallelJobs
+
+            Write-Host "Building native library with $parallelJobs parallel jobs."
+
             $serverHost = "${{ vars.BLOODED_SERVER_HOST }}"
-            if (-not $serverHost) { $serverHost = "blooded-ac.taile72e9a.ts.net" }
+            if (-not $serverHost) {
+              $serverHost = "blooded-ac.taile72e9a.ts.net"
+            }
+
             $serverPort = "${{ vars.BLOODED_SERVER_PORT }}"
-            if (-not $serverPort) { $serverPort = "443" }
+            if (-not $serverPort) {
+              $serverPort = "443"
+            }
+
             $serverSecure = "${{ vars.BLOODED_SERVER_SECURE }}" -ne "false"
-            .\build.ps1 -Number ([int]$env:GITHUB_RUN_NUMBER) -ServerHost $serverHost -ServerPort ([int]$serverPort) -ServerSecure:$serverSecure *>&1 | ForEach-Object { "$_" } | Tee-Object build.log
-            if ($LASTEXITCODE -ne 0) { $failed = "build.ps1 stopped with code $LASTEXITCODE" }
-          } catch {
+
+            .\build.ps1 -Number ([int]$env:GITHUB_RUN_NUMBER) -ServerHost $serverHost -ServerPort ([int]$serverPort) -ServerSecure:$serverSecure *>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath build.log
+
+            if ($LASTEXITCODE -ne 0) {
+              $failed = "build.ps1 exited with code $LASTEXITCODE"
+            }
+          }
+          catch {
             $failed = "$_"
           }
+          finally {
+            $timer.Stop()
+          }
+
+          Write-Host "Native build duration: $($timer.Elapsed)"
+
           if ($failed) {
-            $lines = @(Select-String -Path build.log -Pattern 'error[: ]|CMake Error|FAILED' -Context 0, 4 -ErrorAction SilentlyContinue | Select-Object -First 6 | ForEach-Object { $_.Line; $_.Context.PostContext })
-            if (-not $lines) { $lines = @(Get-Content build.log -Tail 15 -ErrorAction SilentlyContinue) }
+            $lines = @(
+              Select-String -Path build.log -Pattern 'error[: ]|CMake Error|FAILED' -Context 0, 4 -ErrorAction SilentlyContinue |
+              Select-Object -First 8 |
+              ForEach-Object { $_.Line; $_.Context.PostContext }
+            )
+
+            if (-not $lines) {
+              $lines = @(Get-Content build.log -Tail 20 -ErrorAction SilentlyContinue)
+            }
+
             Write-Host ("::error::" + ((@($failed) + $lines) -join '%0A'))
             exit 1
           }
@@ -148,41 +193,76 @@ jobs:
         shell: pwsh
         run: |
           $sccache = $env:SCCACHE_PATH
-          if (-not $sccache) { $sccache = (Get-Command sccache -ErrorAction Stop).Source }
-          & $sccache --show-stats
-          if ($LASTEXITCODE -ne 0) { throw 'Could not read compiler cache statistics.' }
 
-      - name: Check
+          if (-not $sccache) {
+            $command = Get-Command sccache -ErrorAction SilentlyContinue
+            if ($command) { $sccache = $command.Source }
+          }
+
+          if ($sccache) {
+            & $sccache --show-stats
+            if ($LASTEXITCODE -ne 0) {
+              Write-Warning 'Could not read compiler cache statistics.'
+            }
+          } else {
+            Write-Warning 'sccache was not found.'
+          }
+
+      - name: Check native library
         shell: pwsh
         run: |
           $nm = Join-Path $env:ANDROID_NDK_HOME 'toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
+
           $symbols = & $nm -D --defined-only libBlooded.AC.so
-          if ($LASTEXITCODE -ne 0) { throw 'The build is not a valid library.' }
-          if (-not ($symbols -match ' T JNI_OnLoad$')) { throw 'JNI_OnLoad is missing.' }
-          if ((Get-Item libBlooded.AC.so).Length -lt 40MB) { throw 'The build is too small, so assets are missing.' }
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'The build is not a valid shared library.'
+          }
+
+          if (-not ($symbols -match ' T JNI_OnLoad$')) {
+            throw 'JNI_OnLoad is missing.'
+          }
+
+          if ((Get-Item libBlooded.AC.so).Length -lt 40MB) {
+            throw 'The library is too small; assets might be missing.'
+          }
 
       - name: Pack the plugin template
         shell: pwsh
         run: |
           .\plugin-template\build.ps1 -Examples
-          if ($LASTEXITCODE -ne 0) { throw 'The plugin template does not build.' }
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Plugin template build failed.'
+          }
+
           $nm = Join-Path $env:ANDROID_NDK_HOME 'toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
+
           foreach ($plugin in Get-ChildItem plugin-template\out\*.so) {
             $symbols = & $nm -D --defined-only $plugin.FullName
-            if (-not ($symbols -match ' T bloodedvr_plugin_start$')) { throw "$($plugin.Name) cannot be loaded." }
+
+            if (-not ($symbols -match ' T bloodedvr_plugin_start$')) {
+              throw "$($plugin.Name) cannot be loaded."
+            }
           }
-          Compress-Archive plugin-template\out\hand-lasers.so, plugin-template\out\item-fountain.so, plugin-template\out\friend-finder.so ExamplePlugins.zip
+
+          Compress-Archive -Path plugin-template\out\hand-lasers.so, plugin-template\out\item-fountain.so, plugin-template\out\friend-finder.so -DestinationPath ExamplePlugins.zip -CompressionLevel Fastest
+
           git archive --format=zip -o Blooded.ACPluginTemplate.zip HEAD:plugin-template
-          if ($LASTEXITCODE -ne 0) { throw 'The template could not be packed.' }
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Plugin template could not be packed.'
+          }
 
       - name: Verify launcher APK
         shell: pwsh
         run: |
           if (-not (Test-Path launcher\BloodedACLauncher.apk)) {
-            throw 'launcher\BloodedACLauncher.apk is missing. Add the built launcher APK before publishing.'
+            throw 'launcher\BloodedACLauncher.apk is missing.'
           }
+
           if ((Get-Item launcher\BloodedACLauncher.apk).Length -lt 100KB) {
-            throw 'The launcher APK is unexpectedly small.'
+            throw 'Launcher APK is unexpectedly small.'
           }
 
       - name: Post the release
@@ -193,8 +273,15 @@ jobs:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           $title = "$env:MESSAGE".Split("`n")[0].Trim()
-          if (-not $title) { $title = "Build $env:GITHUB_RUN_NUMBER" }
+
+          if (-not $title) {
+            $title = "Build $env:GITHUB_RUN_NUMBER"
+          }
+
           gh release create "build-$env:GITHUB_RUN_NUMBER" libBlooded.AC.so Blooded.ACPluginTemplate.zip ExamplePlugins.zip Emote-Sounds.zip launcher\BloodedACLauncher.apk --target $env:GITHUB_SHA --title $title --notes "Install BloodedACLauncher.apk to patch or update Blooded.AC. The launcher downloads libBlooded.AC.so from this repository and includes Mikeybox Workshop Inventions and BlueStar Sounds tabs. Blooded.ACPluginTemplate.zip is for making your own plugins, and ExamplePlugins.zip has three to try. Extract Emote-Sounds.zip into Blooded.AC/Sounds for automatic emote audio. Built from $env:GITHUB_SHA." --latest
-          if ($LASTEXITCODE -ne 0) { throw 'Could not publish the release.' }
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Could not publish the release.'
+          }
 
 # Rebuild trigger for the restored 6f09ec0 baseline.
