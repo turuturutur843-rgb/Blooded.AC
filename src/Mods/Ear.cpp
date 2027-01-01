@@ -6,10 +6,10 @@
 
 namespace BloodedVR {
     namespace {
-        constexpr float kSoftest = -58.0f;
+        constexpr float kSoftest = -61.0f;
         constexpr float kOverNoise = 8.0f;
-        constexpr float kStayOverNoise = 5.0f;
-        constexpr float kBehindVoice = 17.0f;
+        constexpr float kStayOverNoise = 4.0f;
+        constexpr float kBehindVoice = 22.0f;
         constexpr float kTarget = -20.0f;
         constexpr float kMostGain = 36.0f;
         constexpr float kShut = 0.06f;
@@ -18,7 +18,7 @@ namespace BloodedVR {
         constexpr int kStartBlocks = 4;
         constexpr int kLeadBlocks = 35;
         constexpr int kLookBlocks = 12;
-        constexpr int kEndBlocks = 60;
+        constexpr int kEndBlocks = 70;
         constexpr int kLongest = 1200;
 
         float Loudness(float power) { return 10.0f * std::log10(power + 1e-12f); }
