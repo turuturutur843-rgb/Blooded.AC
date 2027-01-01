@@ -146,7 +146,7 @@ namespace BloodedVR::Category {
             "Planetary Devastation", "Super Saiyan", "Kamehameha", "Ki Blasts", "Spirit Bomb", "Destructo Disc",
             "Instant Transmission", "Item Wings", "Hand Effects", "Effect Gun", "Sound Button", "Laser Pointer",
             "Emote Wheel", "Stop Emote", "Emote Sounds", "Play Theremin", "Play Ukulele", "Song Player",
-            "Tracking Missiles", "Rock Printer", "Undo Print", "Blood Bot", "Voice Control", "Test Voice",
+            "Rock Printer", "Undo Print", "Blood Bot", "Voice Control", "Test Voice",
             "Giant Water Ball", "Bot Movement", "Bag Of Held Item", "Item Kit Bag", "Increase Sell Value", "Sell From Anywhere",
             "Il2Cpp Dump", "Owner Pick Target", "Owner Turn Mod On", "Owner Turn Mod Off", "Owner Grant Beta Tester", "Owner Grant Event Host", "Owner Grant Admin", "Owner Grant VIP", "Owner Grant Cool Person", "Owner Remove Role",
     };
@@ -185,7 +185,6 @@ namespace BloodedVR::Category {
             {"Wings", ""},
             {"Emotes", ""},
             {"Music", ""},
-            {"Missiles", ""},
             {"Rock Printer", ""},
             {"Blood Bot", ""},
             {"Experimental", ""},
