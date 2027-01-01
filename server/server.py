@@ -829,7 +829,7 @@ async def save_staff_services(request: web.Request) -> web.Response:
     elif body.get("clear_ai_key") is True:
         next_services["ai_api_key"] = ""
 
-    if next_services["fish_model"] not in {"s3-pro", "s3-pro-free", "s2.1-pro", "s2.1-pro-free"}:
+    if next_services["fish_model"] not in {"s3-pro", "s3-pro-free", "s2.1-pro", "s2.1-pro-free", "s2-pro", "drama-3"}:
         return json_response(ok=False, status=400, error="Choose a supported Fish Audio model")
     if next_services["ai_api_url"]:
         try:
