@@ -806,6 +806,17 @@ namespace BloodedVR::BurgerBot {
                 if (!head) head = player->Head();
                 return Speak(Reply(heard.requests.front(), heard, speaker, head));
             }
+            const bool modsOnly = std::all_of(heard.requests.begin(), heard.requests.end(), [](const Request& request) {
+                return request.wish == Wish::Switch || request.wish == Wish::UnknownMod;
+            });
+            if (modsOnly) return TurnMods(heard);
+            if (std::all_of(heard.requests.begin(), heard.requests.end(), Automatic)) {
+                Job job{heard.requests, speaker ? speaker->name : "", heard.mine, {}};
+                if (line.empty() && orders.empty() && Runtime::Now() >= nextRequest && !actionPreparing) QueueRun(job);
+                else if (line.size() < kMostWaiting) line.push_back(std::move(job));
+                else Speak("Please wait, the grill is full.");
+                return;
+            }
             AskAI(heard, speaker ? speaker->name : "");
         }
 
