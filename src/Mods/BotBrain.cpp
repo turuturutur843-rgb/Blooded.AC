@@ -1155,7 +1155,9 @@ namespace BloodedVR::BotBrain {
         if (has({"nevermind", "cancel"}) || all({"never", "mind"}) || (has({"don't", "never"}) && verb)) return {Wish::Cancel};
         if (AskedImpossible(said)) return {Wish::Impossible};
         if (AskedBag(said)) return {};
-        if (verb) return {};
+        const bool itemIntent = Any(said, {"spawn", "spawned", "spawning", "summon"}) ||
+                                (AnyOf(said, kSpawnWords) && std::any_of(said.begin(), said.end(), [](const std::string& word) { return Useful(word); }));
+        if (itemIntent) return {};
         if (has({"discord", "contact"})) return {Wish::Discord};
         if (has({"github", "link", "links", "download", "website"}) || all({"git", "hub"}) || all({"source", "code"})) return {Wish::GitHub};
         if (has({"menu"}) && has({"get", "this", "your", "mod"}) && !has({"what's", "on"})) return {Wish::GitHub};
