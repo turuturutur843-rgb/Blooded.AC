@@ -19,6 +19,7 @@
 #include <json.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cctype>
 #include <cmath>
@@ -113,6 +114,7 @@ namespace BloodedVR::BurgerBot {
         std::mutex textLock;
         std::mutex speechLock;
         std::deque<std::string> pendingSpeech;
+        std::atomic<bool> speechPreparing{false};
         std::string lastHeard;
         bool actionPreparing = false;
         int actionTicket = 0;
@@ -154,11 +156,12 @@ namespace BloodedVR::BurgerBot {
             return decoded;
         }
 
-        void PlayGenerated(const std::string& text, std::string audio, std::vector<std::int16_t> local) {
+        void PlayGenerated(const std::string& text, std::string audio, std::vector<std::int16_t> local, bool releaseSpeech = false) {
             if (!audio.empty()) {
                 Speech::Deafen(SpokenTime(text));
                 const std::string decoded = DecodeBase64(audio);
                 if (decoded.empty()) {
+                    if (releaseSpeech) speechPreparing.store(false);
                     Runtime::Notify(Config::BotName(), "Fish Audio returned invalid MP3 data.");
                     return;
                 }
@@ -169,6 +172,13 @@ namespace BloodedVR::BurgerBot {
             } else {
                 Runtime::Notify(Config::BotName(), text);
             }
+            if (releaseSpeech) speechPreparing.store(false);
+        }
+
+        void QueueSpeech(std::string text) {
+            std::scoped_lock guard(speechLock);
+            if (pendingSpeech.size() >= 16) pendingSpeech.pop_front();
+            pendingSpeech.push_back(std::move(text));
         }
 
         void Speak(std::string text) {
@@ -181,10 +191,13 @@ namespace BloodedVR::BurgerBot {
                 Runtime::Notify(Config::BotName(), text);
                 return;
             }
+            if (speechPreparing.exchange(true)) {
+                QueueSpeech(std::move(text));
+                return;
+            }
             if (SoundBoard::Playing(kVoice) || !SoundBoard::FreeFor(kVoice)) {
-                std::scoped_lock guard(speechLock);
-                if (pendingSpeech.size() >= 16) pendingSpeech.pop_front();
-                pendingSpeech.push_back(std::move(text));
+                speechPreparing.store(false);
+                QueueSpeech(std::move(text));
                 return;
             }
             if (Options::botVoiceProvider.Int() == 1) {
@@ -196,13 +209,13 @@ namespace BloodedVR::BurgerBot {
                 } else {
                     Online::BotVoice(text, [text](bool worked, const std::string& problem, const std::string& audio) {
                         if (worked && !audio.empty()) {
-                            PlayGenerated(text, audio, {});
+                            PlayGenerated(text, audio, {}, true);
                             return;
                         }
                         Runtime::Notify("Fish Audio", problem.empty() ? "Voice generation failed. Using Original voice." : problem);
                         std::thread([text] {
                             std::vector<std::int16_t> local = RobotVoice::Say(text);
-                            PlayGenerated(text, {}, std::move(local));
+                            PlayGenerated(text, {}, std::move(local), true);
                         }).detach();
                     });
                     return;
@@ -210,12 +223,12 @@ namespace BloodedVR::BurgerBot {
             }
             std::thread([text] {
                 std::vector<std::int16_t> local = RobotVoice::Say(text);
-                PlayGenerated(text, {}, std::move(local));
+                PlayGenerated(text, {}, std::move(local), true);
             }).detach();
         }
 
         void NextSpeech() {
-            if (!Options::botVoice.On() || actionPreparing || SoundBoard::Playing(kVoice) || !SoundBoard::FreeFor(kVoice)) return;
+            if (!Options::botVoice.On() || actionPreparing || speechPreparing.load() || SoundBoard::Playing(kVoice) || !SoundBoard::FreeFor(kVoice)) return;
             std::string text;
             {
                 std::scoped_lock guard(speechLock);
@@ -652,7 +665,7 @@ namespace BloodedVR::BurgerBot {
                 else Runtime::Notify(Config::BotName(), "Please wait, I am still speaking.");
                 return;
             }
-            if (SoundBoard::Playing(kVoice) || !SoundBoard::FreeFor(kVoice)) {
+            if (speechPreparing.load() || SoundBoard::Playing(kVoice) || !SoundBoard::FreeFor(kVoice)) {
                 TurnModsNow(heard);
                 Speak(TurnCue(heard));
                 return;
