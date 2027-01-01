@@ -805,7 +805,7 @@ namespace BloodedVR::BurgerBot {
             }
             Other* speaker = heard.mine ? nullptr : Speaker(heard);
             Runtime::Notify(Config::BotName(), (heard.mine ? "You" : speaker ? speaker->name : "Someone") + ": " + heard.text);
-            if (first == Wish::Time) {
+            if (first == Wish::Time && heard.requests.size() == 1) {
                 ::Transform* head = HeadOf(speaker);
                 if (!head) head = player->Head();
                 return Speak(Reply(heard.requests.front(), heard, speaker, head));
