@@ -497,10 +497,10 @@ td.empty { text-align: center; }
       "type": "invention",
       "name": "Boat",
       "rootItem": {
-        "itemID": "EXACT_CATALOG_ITEM_ID",
+        "itemID": "item_wood_pallet",
         "stuckChildren": [
           {
-            "item": { "itemID": "ANOTHER_EXACT_CATALOG_ITEM_ID" },
+            "item": { "itemID": "item_plank" },
             "subParentID": 0,
             "pos": [0, 0, 1],
             "rot": [0, 0, 0, 1],
@@ -513,7 +513,7 @@ td.empty { text-align: center; }
     }
   ]
 }</div>
-                    <p class="muted" style="margin:7u 0 0">JSON tutorial: <span class="code">reply</span> is what Blood Bot says. <span class="code">actions</span> contains safe commands. Use <span class="code">spawn</span> for one catalog item, with an exact <span class="code">item_id</span> and <span class="code">count</span> from 1–250. Use <span class="code">invention</span> for a multi-part build: <span class="code">rootItem</span> is a game loadout item, and <span class="code">stuckChildren</span> attaches real catalog parts using relative <span class="code">pos</span> and quaternion <span class="code">rot</span>. The two <span class="code">EXACT_CATALOG_ITEM_ID</span> values above are placeholders; the AI must replace them with actual IDs. The full item list and display names are sent with every request. The server and game both reject unknown IDs, unsafe parts, invalid positions and oversized builds. AI output is JSON data, never executable code.</p>
+                    <p class="muted" style="margin:7u 0 0">JSON tutorial: <span class="code">reply</span> is what Blood Bot says. <span class="code">actions</span> contains safe commands. Use <span class="code">spawn</span> for one catalog item, with an exact <span class="code">item_id</span> and <span class="code">count</span> from 1–250. Use <span class="code">invention</span> for a multi-part build: <span class="code">rootItem</span> is a game loadout item, and <span class="code">stuckChildren</span> attaches real catalog parts using relative <span class="code">pos</span> and quaternion <span class="code">rot</span>. This example uses real catalog IDs: <span class="code">item_wood_pallet</span> and <span class="code">item_plank</span>. The full item list and display names are sent with every request. The server and game both reject unknown IDs, unsafe parts, invalid positions and oversized builds. AI output is JSON data, never executable code.</p>
                 </div>
             </section>
 
