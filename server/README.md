@@ -138,9 +138,9 @@ Sign in to the staff panel and open **AI & Voice**. Fish Audio and the AI provid
 
 For Fish Audio, enter an API key with text-to-speech permission, a voice Model ID / `reference_id`, and a supported model. Enable Fish Audio and save. In the game menu, open Blood Bot settings and choose **Fish Audio** under **Bot Voice**. Choosing **Original** keeps the built-in local voice. If the Fish Audio service is unavailable, the client falls back to Original.
 
-For AI fallback, enter an OpenAI-compatible API URL (for example `https://api.openai.com/v1`), API key and model name, then enable AI and save. The normal Blood Bot parser still handles commands it understands. Only a named command it cannot interpret is sent to the configured model.
+For AI fallback, choose Responses API for OpenAI (default) or Chat Completions for local OpenAI-compatible servers. Enter the API base URL (for example `https://api.openai.com/v1`), API key and model name, then enable AI and save. OpenAI defaults to `gpt-6-luna`. The normal Blood Bot parser still handles commands it understands. Only a named command it cannot interpret or confidently match is sent to the configured model.
 
-The client sends the full item catalog for its current build, including item IDs and display names. The model must return one JSON object. The supported action is deliberately restricted to spawning an exact item ID from that catalog:
+The client sends the full item catalog for its current build, including item IDs and display names. The model must return one JSON object. The supported actions are normal spawns using exact item IDs, or small multi-part inventions built from catalog items:
 
 ```json
 {
@@ -170,7 +170,7 @@ The client sends the full item catalog for its current build, including item IDs
 
 - `reply` is the sentence Blood Bot speaks.
 - Use `type: "spawn"` for a normal item with `item_id` (an exact catalog ID) and `count` (1–250).
-- Use `type: "invention"` for a multi-part construction. `rootItem` is the game's loadout-item JSON; `stuckChildren` attaches more real catalog items with relative positions and rotations.
+- Use `type: "invention"` for a multi-part construction. `rootItem` is the game's loadout-item JSON; `stuckChildren` attaches more real catalog items with relative positions and rotations. Builds are limited to a root and flat attached parts; the server normalizes rotations and fills default game state.
 - This example uses actual catalog IDs: `item_wood_pallet` and `item_plank`. The model must choose only IDs from the complete catalog passed by the client.
 
 The server checks every generated item ID and build field, and the game validates the whole construction again before saving a Blood Bot AI invention JSON file and loading it through the game's own invention parser. Unknown IDs, unsafe prefabs, invalid coordinates, excessive part counts and unsupported action types are discarded. Generated JSON is data only; it is never executed as code. Do not copy API keys into the game client or commit `data/bot-services.json`.
