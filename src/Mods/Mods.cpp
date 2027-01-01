@@ -51,7 +51,6 @@
 #include "Hurt.hpp"
 #include "ItemGuns.hpp"
 #include "ItemProtect.hpp"
-#include "Missiles.hpp"
 #include "Music.hpp"
 #include "RockPrinter.hpp"
 #include "Motion.hpp"
@@ -616,7 +615,6 @@ namespace BloodedVR::Mods {
         Domain::Register();
         Wings::Register();
         Music::Register();
-        Missiles::Register();
         RockPrinter::Register();
         Room::Register();
         BlackHole::Register();
