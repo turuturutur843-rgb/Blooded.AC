@@ -406,11 +406,13 @@ namespace BloodedVR::BotBrain {
 
         std::optional<Request> AskedInvention(const List& said) {
             std::string layout;
-            if (Any(said, {"tower", "stack", "stacked"})) layout = "tower";
+            if (Any(said, {"tower", "stack", "stacked", "column", "vertical"})) layout = "tower";
             else if (Any(said, {"wall"})) layout = "wall";
             else if (Any(said, {"spiral"})) layout = "spiral";
+            else if (Any(said, {"ring", "circle", "circular"})) layout = "ring";
+            else if (Any(said, {"stairs", "staircase"})) layout = "stairs";
             else if (Any(said, {"grid"})) layout = "grid";
-            else if (Any(said, {"row", "rows", "side", "next", "each", "other", "eachother", "beside"})) layout = "row";
+            else if (Any(said, {"row", "rows", "line", "lined", "side", "next", "each", "other", "eachother", "beside"})) layout = "row";
             else if (Any(said, {"cluster", "pile", "bundle", "together"})) layout = "cluster";
             if (layout.empty()) {
                 for (std::size_t i = 0; i + 1 < said.size(); ++i) {
@@ -436,8 +438,9 @@ namespace BloodedVR::BotBrain {
             if (!quantity || *quantity < 1) return std::nullopt;
 
             static const std::set<std::string, std::less<>> buildWords = {
-                "tower", "stack", "stacked", "wall", "spiral", "row", "rows", "side", "by", "next", "each",
-                "other", "eachother", "beside", "grid", "cluster", "pile", "bundle", "together", "invention",
+                "tower", "stack", "stacked", "column", "vertical", "wall", "spiral", "ring", "circle", "circular",
+                "stairs", "staircase", "row", "rows", "line", "lined", "side", "by", "next", "each", "other",
+                "eachother", "beside", "grid", "cluster", "pile", "bundle", "together", "invention",
                 "in", "one", "of", "a", "an", "the", "please", "spawn", "spawned", "spawning", "give", "get",
                 "make", "summon", "want", "need", "drop", "bring", "hand", "me", "can", "you", "could", "would",
                 "will", "just", "hey", "okay", "now"
@@ -1043,7 +1046,8 @@ namespace BloodedVR::BotBrain {
                                    "canopy card", "canopy cards", "all canopy card", "all canopy cards", "all the canopy cards", "every canopy card", "every canopy cards", "spawn all canopy cards", "golden bag of canopy cards",
                                    "vhs tape", "vhs tapes", "all vhs tape", "all vhs tapes", "all the vhs tapes", "every vhs tape", "spawn all vhs tapes",
                                    "v h s tape", "v h s tapes", "all v h s tapes", "spawn all v h s tapes",
-                                   "tower of", "stack of", "stacked", "wall of", "spiral of", "row of", "grid of",
+                                   "tower of", "stack of", "stacked", "column of", "wall of", "spiral of", "ring of",
+                                   "circle of", "stairs of", "staircase of", "row of", "line of", "grid of",
                                    "side by side", "next to each other", "next to eachother", "in one", "cluster of",
                                    "pile of", "bundle of", "together", "keycard", "key cards",
             }) {
@@ -1055,7 +1059,7 @@ namespace BloodedVR::BotBrain {
         for (int value = 1; value <= 250; ++value) {
             const std::string number = Number(value);
             add(wake + " " + number);
-            for (const char* layout : {"tower of", "stack of", "wall of", "spiral of", "row of", "grid of", "cluster of", "pile of", "bundle of"}) {
+            for (const char* layout : {"tower of", "stack of", "column of", "wall of", "spiral of", "ring of", "circle of", "stairs of", "staircase of", "row of", "line of", "grid of", "cluster of", "pile of", "bundle of"}) {
                 add(wake + " " + layout + " " + number);
             }
         }
