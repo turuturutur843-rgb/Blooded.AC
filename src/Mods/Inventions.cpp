@@ -75,7 +75,7 @@ namespace BloodedVR::Inventions {
 
         std::filesystem::path Folder() { return Config::Folder() / "unityitems"; }
 
-        enum class BuiltInShape { Cluster, Row, Grid, Tower, Wall, Spiral };
+        enum class BuiltInShape { Cluster, Row, Grid, Tower, Wall, Spiral, Ring, Stairs };
 
         struct BuiltIn {
             const char* key;
@@ -137,9 +137,11 @@ namespace BloodedVR::Inventions {
                         z = (index / 5 % 5 - 2) * 0.18;
                         break;
                     }
-                    case BuiltInShape::Row:
-                        x = (index - (attached - 1) / 2.0) * 1.1;
+                    case BuiltInShape::Row: {
+                        const int side = index / 2 + 1;
+                        x = (index % 2 == 0 ? -side : side) * 1.1;
                         break;
+                    }
                     case BuiltInShape::Grid:
                         x = (index % columns - (columns - 1) / 2.0) * 1.4;
                         z = (index / columns - (rows - 1) / 2.0) * 1.4;
@@ -159,6 +161,17 @@ namespace BloodedVR::Inventions {
                         z = std::sin(angle) * radius;
                         break;
                     }
+                    case BuiltInShape::Ring: {
+                        const double angle = 6.283185307179586 * index / std::max(1, attached);
+                        const double radius = std::max(1.5, attached * 0.055);
+                        x = std::cos(angle) * radius;
+                        z = std::sin(angle) * radius;
+                        break;
+                    }
+                    case BuiltInShape::Stairs:
+                        x = index * 0.85;
+                        y = (index + 1) * 0.45;
+                        break;
                 }
                 root["stuckChildren"].push_back({
                     {"item", EmptyItem(itemID)},
@@ -577,6 +590,8 @@ namespace BloodedVR::Inventions {
         else if (layout == "tower") shape = BuiltInShape::Tower;
         else if (layout == "wall") shape = BuiltInShape::Wall;
         else if (layout == "spiral") shape = BuiltInShape::Spiral;
+        else if (layout == "ring") shape = BuiltInShape::Ring;
+        else if (layout == "stairs") shape = BuiltInShape::Stairs;
         else return {};
 
         std::error_code error;
