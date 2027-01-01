@@ -35,6 +35,7 @@
 #include "Emotes.hpp"
 #include "HollowPurple.hpp"
 #include "ItemMods.hpp"
+#include "Inventions.hpp"
 #include "Music.hpp"
 #include "RockPrinter.hpp"
 #include "NameList.hpp"
@@ -211,6 +212,7 @@ namespace {
         Wings::Tick();
         Music::Tick();
         Room::Tick();
+        Inventions::Tick();
         Builder::Tick();
         BlackHole::Tick();
         AirStrike::Tick();
