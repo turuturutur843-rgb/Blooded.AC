@@ -605,6 +605,37 @@ namespace BloodedVR::BurgerBot {
             }
         }
 
+        bool ItemOrder(const Request& request) {
+            return request.wish == Wish::Item || request.wish == Wish::RandomItem ||
+                   request.wish == Wish::Maybe || request.wish == Wish::UnknownItem;
+        }
+
+        bool AIConversation(const Request& request) {
+            return request.wish == Wish::Joke || request.wish == Wish::Fact ||
+                   request.wish == Wish::Sing || request.wish == Wish::EightBall ||
+                   request.wish == Wish::Invention;
+        }
+
+        std::string AIText(const std::vector<Request>& requests) {
+            std::string prompt;
+            for (const Request& request : requests) {
+                std::string part;
+                switch (request.wish) {
+                    case Wish::Joke: part = "Tell me a joke."; break;
+                    case Wish::Fact: part = "Tell me an interesting fact."; break;
+                    case Wish::Sing: part = "Sing me a short song."; break;
+                    case Wish::EightBall: part = "Give me a magic eight-ball answer."; break;
+                    case Wish::Invention:
+                        part = "Create an invention using " + BotBrain::Number(request.count) + " " +
+                               BotBrain::SpokenItem(request.target) + " arranged in a " + request.layout + ".";
+                        break;
+                    default: break;
+                }
+                if (!part.empty()) prompt += (prompt.empty() ? "" : " ") + part;
+            }
+            return prompt;
+        }
+
         void QueueRun(const Job& job) {
             Run(job);
         }
@@ -716,6 +747,7 @@ namespace BloodedVR::BurgerBot {
                     for (const auto& action : *actions) {
                         if (!action.is_object()) continue;
                         const std::string type = action.value("type", std::string());
+                        if (type == "spawn" || type == "random") continue;
                         if (type == "spawn" || type == "random") {
                             Request request;
                             request.wish = type == "random" ? Wish::RandomItem : Wish::Item;
@@ -845,6 +877,37 @@ namespace BloodedVR::BurgerBot {
                 ::Transform* head = HeadOf(speaker);
                 if (!head) head = player->Head();
                 return Speak(Reply(heard.requests.front(), heard, speaker, head));
+            }
+            const bool hasItemOrder = std::any_of(heard.requests.begin(), heard.requests.end(), ItemOrder);
+            if (hasItemOrder) {
+                std::vector<Request> localRequests;
+                std::vector<Request> aiRequests;
+                for (const Request& request : heard.requests) {
+                    if (ItemOrder(request) || Automatic(request)) localRequests.push_back(request);
+                    else if (AIConversation(request)) aiRequests.push_back(request);
+                    else localRequests.push_back(request);
+                }
+
+                std::string prompt = AIText(aiRequests);
+                if (prompt.empty()) {
+                    localRequests.insert(localRequests.end(), aiRequests.begin(), aiRequests.end());
+                    aiRequests.clear();
+                }
+
+                if (!localRequests.empty()) {
+                    Job job{std::move(localRequests), speaker ? speaker->name : "", heard.mine, {}};
+                    if (line.empty() && orders.empty() && Runtime::Now() >= nextRequest && !actionPreparing) QueueRun(job);
+                    else if (line.size() < kMostWaiting) line.push_back(std::move(job));
+                    else Speak("Please wait, the grill is full.");
+                }
+
+                if (!aiRequests.empty()) {
+                    Speech::Heard conversation = heard;
+                    conversation.requests = std::move(aiRequests);
+                    conversation.text = std::move(prompt);
+                    AskAI(conversation, speaker ? speaker->name : "");
+                }
+                return;
             }
             const bool modsOnly = std::all_of(heard.requests.begin(), heard.requests.end(), [](const Request& request) {
                 return request.wish == Wish::Switch || request.wish == Wish::UnknownMod;
