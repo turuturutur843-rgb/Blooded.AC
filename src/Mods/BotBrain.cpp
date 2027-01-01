@@ -413,15 +413,19 @@ namespace BloodedVR::BotBrain {
             else if (Any(said, {"stairs", "staircase"})) layout = "stairs";
             else if (Any(said, {"grid"})) layout = "grid";
             else if (Any(said, {"row", "rows", "line", "lined", "side", "next", "each", "other", "eachother", "beside"})) layout = "row";
-            else if (Any(said, {"cluster", "pile", "bundle", "together"})) layout = "cluster";
+            else if (Any(said, {"cluster", "pile", "bundle"})) layout = "cluster";
             if (layout.empty()) {
                 for (std::size_t i = 0; i + 1 < said.size(); ++i) {
-                    if (said[i] == "in" && said[i + 1] == "one") {
-                        layout = "cluster";
+                    const bool inOne = said[i] == "in" && said[i + 1] == "one";
+                    const bool sameSpot = (said[i] == "same" && (said[i + 1] == "spot" || said[i + 1] == "position" || said[i + 1] == "place")) ||
+                                          (said[i] == "one" && (said[i + 1] == "spot" || said[i + 1] == "position" || said[i + 1] == "place"));
+                    if (inOne || sameSpot) {
+                        layout = "single";
                         break;
                     }
                 }
             }
+            if (layout.empty() && Any(said, {"together"})) layout = "cluster";
             if (layout.empty()) return std::nullopt;
 
             std::optional<int> quantity;
@@ -441,7 +445,7 @@ namespace BloodedVR::BotBrain {
                 "tower", "stack", "stacked", "column", "vertical", "wall", "spiral", "ring", "circle", "circular",
                 "stairs", "staircase", "row", "rows", "line", "lined", "side", "by", "next", "each", "other",
                 "eachother", "beside", "grid", "cluster", "pile", "bundle", "together", "invention",
-                "in", "one", "of", "a", "an", "the", "please", "spawn", "spawned", "spawning", "give", "get",
+                "in", "one", "all", "same", "spot", "position", "place", "at", "of", "a", "an", "the", "please", "spawn", "spawned", "spawning", "give", "get",
                 "make", "summon", "want", "need", "drop", "bring", "hand", "me", "can", "you", "could", "would",
                 "will", "just", "hey", "okay", "now"
             };
@@ -1048,8 +1052,10 @@ namespace BloodedVR::BotBrain {
                                    "v h s tape", "v h s tapes", "all v h s tapes", "spawn all v h s tapes",
                                    "tower of", "stack of", "stacked", "column of", "wall of", "spiral of", "ring of",
                                    "circle of", "stairs of", "staircase of", "row of", "line of", "grid of",
-                                   "side by side", "next to each other", "next to eachother", "in one", "cluster of",
-                                   "pile of", "bundle of", "together", "keycard", "key cards",
+                                   "side by side", "next to each other", "next to eachother", "in one", "all in one",
+                                   "and one", "in one position", "in one spot", "in the same position", "in the same spot",
+                                   "at the same position", "at the same spot", "cluster of", "pile of", "bundle of",
+                                   "together", "keycard", "key cards",
             }) {
             add(phrase);
             add(wake + " " + phrase);
@@ -1062,6 +1068,9 @@ namespace BloodedVR::BotBrain {
             for (const char* layout : {"tower of", "stack of", "column of", "wall of", "spiral of", "ring of", "circle of", "stairs of", "staircase of", "row of", "line of", "grid of", "cluster of", "pile of", "bundle of"}) {
                 add(wake + " " + layout + " " + number);
             }
+            add(wake + " spawn " + number + " in one");
+            add(wake + " spawn " + number + " all in one");
+
         }
         for (const auto& [name, hue] : kColours) add(name);
         for (const auto& [name, size] : kSizes) add(name);
@@ -1241,6 +1250,12 @@ namespace BloodedVR::BotBrain {
             } else if (i > 0 && said[i] == "and" && said[i - 1] == "hundred" && (kTens.contains(said[i + 1]) || std::find(std::begin(kNumbers), std::end(kNumbers), said[i + 1]) != std::end(kNumbers))) {
                 said.erase(said.begin() + static_cast<std::ptrdiff_t>(i));
             }
+        }
+        for (std::size_t i = 0; i + 1 < said.size(); ++i) {
+            if (said[i] != "and" || said[i + 1] != "one") continue;
+            const bool endsBundle = i + 2 == said.size() ||
+                (i + 2 < said.size() && (said[i + 2] == "spot" || said[i + 2] == "position" || said[i + 2] == "place"));
+            if (endsBundle) said[i] = "in";
         }
         for (std::size_t i = 0; i < said.size(); ++i) {
             if (const auto same = kSame.find(said[i]); same != kSame.end()) said[i] = same->second;
