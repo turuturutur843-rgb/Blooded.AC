@@ -716,7 +716,7 @@ namespace BloodedVR::BurgerBot {
             }
             Other* speaker = heard.mine ? nullptr : Speaker(heard);
             Runtime::Notify(Config::BotName(), (heard.mine ? "You" : speaker ? speaker->name : "Someone") + ": " + heard.text);
-            if (first == Wish::Confused || first == Wish::UnknownItem) {
+            if (first == Wish::Confused || first == Wish::UnknownItem || (first == Wish::Maybe && Online::BotAIEnabled())) {
                 AskAI(heard, speaker ? speaker->name : "");
                 return;
             }
