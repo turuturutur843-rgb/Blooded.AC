@@ -823,7 +823,7 @@ namespace BloodedVR::BurgerBot {
             const bool botEnabled = BotOn();
             const bool voiceControlEnabled = control && control->enabled.load();
             if (!botEnabled && !voiceControlEnabled) return;
-            if (botEnabled && heard.mine && !Options::botHearMe.On()) return;
+            if (botEnabled && !voiceControlEnabled && heard.mine && !Options::botHearMe.On()) return;
             const bool rival = !heard.mine && Options::botBeef.On() && Rival(Speaker(heard));
             const bool overheard = heard.requests.front().target == BotBrain::kOverheard;
             if (rival || overheard) {
