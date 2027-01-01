@@ -33,6 +33,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up compiler cache
+        uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          version: v0.16.0
+
       - name: Check one-time launcher release
         id: launcher-once
         shell: pwsh
@@ -98,6 +103,8 @@ jobs:
   release:
     runs-on: windows-2025
     timeout-minutes: 45
+    env:
+      SCCACHE_GHA_ENABLED: "true"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -135,6 +142,11 @@ jobs:
             Write-Host ("::error::" + ((@($failed) + $lines) -join '%0A'))
             exit 1
           }
+
+      - name: Show compiler cache stats
+        if: always()
+        shell: pwsh
+        run: sccache --show-stats
 
       - name: Check
         shell: pwsh
