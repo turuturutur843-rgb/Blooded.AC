@@ -787,11 +787,10 @@ namespace BloodedVR::BurgerBot {
         void Handle(const Speech::Heard& heard) {
             if (heard.requests.empty()) return;
             const Wish first = heard.requests.front().wish;
-            if (!BotOn()) {
-                if (first == Wish::Switch || first == Wish::UnknownMod) return TurnMods(heard);
-                return;
-            }
-            if (heard.mine && !Options::botHearMe.On()) return;
+            const bool botEnabled = BotOn();
+            const bool voiceControlEnabled = control && control->enabled.load();
+            if (!botEnabled && !voiceControlEnabled) return;
+            if (botEnabled && heard.mine && !Options::botHearMe.On()) return;
             const bool rival = !heard.mine && Options::botBeef.On() && Rival(Speaker(heard));
             const bool overheard = heard.requests.front().target == BotBrain::kOverheard;
             if (rival || overheard) {
