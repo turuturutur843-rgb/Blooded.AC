@@ -810,7 +810,7 @@ namespace BloodedVR::BurgerBot {
                     if (!inventionResult.empty()) {
                         const std::string done = "Spawned " + inventionResult + ".";
                         Speak(reply.empty() ? done : reply + " " + done);
-                    } else if (actionRequired) {
+                    } else if (actionRequired && reply.empty()) {
                         Speak("I couldn't carry that out.");
                     } else {
                         Speak(reply.empty() ? "I do not know how to answer that yet." : reply);
