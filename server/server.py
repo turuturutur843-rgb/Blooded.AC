@@ -602,78 +602,77 @@ def safe_invention_vector(value: object, count: int, limit: float) -> list[float
     return result
 
 
-def safe_invention_int(source: dict, key: str, fallback: int, minimum: int, maximum: int) -> int:
-    value = source.get(key, fallback)
-    if isinstance(value, bool) or not isinstance(value, int):
-        return fallback
-    return max(minimum, min(maximum, value))
+def safe_invention_quaternion(value: object) -> list[float] | None:
+    rotation = safe_invention_vector(value, 4, 1.5)
+    if rotation is None:
+        return None
+    magnitude = math.sqrt(sum(part * part for part in rotation))
+    if magnitude < 0.8 or magnitude > 1.2:
+        return None
+    return [part / magnitude for part in rotation]
 
 
 def safe_generated_invention_item(source: object, allowed: set[str], depth: int, total: list[int]) -> dict | None:
-    if not isinstance(source, dict) or depth > 4:
+    if not isinstance(source, dict) or depth > 1:
         return None
     total[0] += 1
-    if total[0] > 80:
+    if total[0] > 40:
         return None
     item_id = source.get("itemID")
-    if (not isinstance(item_id, str) or item_id not in allowed or
-            any(term in item_id for term in ("grenade", "bomb", "dynamite", "c4", "landmine", "tripwire",
-                                             "seamine", "boomfish", "explosive", "flashbang", "flamethrower",
-                                             "molotov", "new_year_ball", "rpg_barrage", "laser_bomb"))):
+    if not isinstance(item_id, str) or item_id not in allowed:
+        return None
+    if any(term in item_id for term in ("grenade", "bomb", "dynamite", "c4", "landmine", "tripwire",
+                                        "seamine", "boomfish", "explosive", "flashbang", "flamethrower",
+                                        "molotov", "new_year_ball", "rpg_barrage", "laser_bomb")):
+        return None
+
+    children = source.get("children", [])
+    stuck_children = source.get("stuckChildren", [])
+    if not isinstance(children, list) or children:
+        return None
+    if not isinstance(stuck_children, list):
+        return None
+    if depth == 1 and stuck_children:
+        return None
+    if depth == 0 and len(stuck_children) > 39:
         return None
 
     result = {
         "itemID": item_id,
-        "jsonData": str(source.get("jsonData") or "")[:4096],
-        "stashPos": safe_invention_int(source, "stashPos", 0, 0, 1000),
+        "jsonData": "",
+        "stashPos": 0,
         "children": [],
         "stuckChildren": [],
         "grabPos": [],
         "grabRot": [],
-        "state": safe_invention_int(source, "state", 0, 0, 100000),
-        "ammo": safe_invention_int(source, "ammo", 0, 0, 100000),
-        "isBlueprint": source.get("isBlueprint") is True,
-        "scaleModifier": safe_invention_int(source, "scaleModifier", 0, -100, 100),
-        "colorHue": safe_invention_int(source, "colorHue", 0, 0, 255),
-        "colorSaturation": safe_invention_int(source, "colorSaturation", 0, -100, 100),
-        "jellyStrength": safe_invention_int(source, "jellyStrength", 0, 0, 255),
-        "customState": str(source.get("customState") or "")[:2048],
+        "state": 0,
+        "ammo": 0,
+        "isBlueprint": False,
+        "scaleModifier": 0,
+        "colorHue": 0,
+        "colorSaturation": 0,
+        "jellyStrength": 0,
+        "customState": "",
     }
-
-    children = source.get("children", [])
-    stuck_children = source.get("stuckChildren", [])
-    if not isinstance(children, list) or len(children) > 40:
-        return None
-    if not isinstance(stuck_children, list) or len(stuck_children) > 60:
-        return None
-
-    for child in children:
-        safe_child = safe_generated_invention_item(child, allowed, depth + 1, total)
-        if safe_child is None:
-            return None
-        result["children"].append(safe_child)
+    if depth == 1:
+        return result
 
     for child in stuck_children:
         if not isinstance(child, dict):
             return None
         safe_item = safe_generated_invention_item(child.get("item"), allowed, depth + 1, total)
-        position = safe_invention_vector(child.get("pos"), 3, 8.0)
-        rotation = safe_invention_vector(child.get("rot"), 4, 1.5)
-        pose_position = safe_invention_vector(child.get("posePos"), 3, 8.0)
-        pose_rotation = safe_invention_vector(child.get("poseRot"), 4, 1.5)
-        if safe_item is None or None in (position, rotation, pose_position, pose_rotation):
-            return None
-        dynamic = child.get("wasDynamicStuck", False)
-        if not isinstance(dynamic, bool):
+        position = safe_invention_vector(child.get("pos"), 3, 5.0)
+        rotation = safe_invention_quaternion(child.get("rot"))
+        if safe_item is None or position is None or rotation is None:
             return None
         result["stuckChildren"].append({
             "item": safe_item,
-            "subParentID": safe_invention_int(child, "subParentID", 0, 0, 64),
+            "subParentID": 0,
             "pos": position,
             "rot": rotation,
-            "posePos": pose_position,
-            "poseRot": pose_rotation,
-            "wasDynamicStuck": dynamic,
+            "posePos": [0.0, 0.0, 0.0],
+            "poseRot": [0.0, 0.0, 0.0, 1.0],
+            "wasDynamicStuck": False,
         })
     return result
 
