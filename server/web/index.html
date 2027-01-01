@@ -160,6 +160,8 @@ button.danger:hover:not(:disabled) { background: color-mix(in srgb, rgba(0, 0, 0
 
 /* fields: the search pill of the top bar */
 .field { display: grid; gap: calc(var(--u) * 4); margin: 0 0 calc(var(--u) * 8); }
+.toggleline{display:flex;align-items:center;gap:calc(var(--u) * 7);margin:0 0 calc(var(--u) * 8);font-size:calc(var(--u) * 7.6);color:var(--text);cursor:pointer}
+.toggleline input{width:calc(var(--u) * 12);height:calc(var(--u) * 12);min-height:0;margin:0;accent-color:var(--accent);box-shadow:none}
 .field label { font-size: calc(var(--u) * 7.2); color: var(--dim); }
 input, textarea, select {
     width: 100%; border: 0; outline: 0; color: var(--text);
@@ -358,6 +360,7 @@ td.empty { text-align: center; }
             <button class="tab" data-tab="remote" aria-label="Remote Menu"><svg class="i"><use href="#i-person"/></svg><em>Remote Menu</em></button>
             <button class="tab" data-tab="builds" aria-label="Builds"><svg class="i"><use href="#i-cube"/></svg><em>Builds</em></button>
             <button class="tab" data-tab="activity" aria-label="Activity"><svg class="i"><use href="#i-chevrons"/></svg><em>Activity</em></button>
+            <button class="tab" data-tab="ai-voice" aria-label="AI and Voice"><svg class="i"><use href="#i-globe"/></svg><em>AI &amp; Voice</em></button>
             <button class="tab" data-tab="server" aria-label="Server"><svg class="i"><use href="#i-globe"/></svg><em>Server</em></button>
         </nav>
         <div class="rule"></div>
@@ -445,6 +448,76 @@ td.empty { text-align: center; }
                 </div>
             </section>
 
+            <section class="page hidden" data-page="ai-voice">
+                <div class="head"><div><h2>AI &amp; Voice</h2><p>Configure Blood Bot's server-side voice generation and command understanding</p></div><span class="pill" id="servicesStatus">Checking</span></div>
+                <form id="servicesForm">
+                    <div class="layout2">
+                        <div class="card">
+                            <div class="cardhead"><h2>Fish Audio voice</h2><span class="pill" id="fishStatus">Not configured</span></div>
+                            <label class="toggleline"><input id="fishEnabled" type="checkbox"><span>Allow Fish Audio voice requests</span></label>
+                            <p class="muted" style="margin:5u 0 8u">The Fish Audio API key and voice ID stay on this server. Each player can choose Original or Fish Audio in the Blood Bot menu.</p>
+                            <div class="field"><label for="fishKey">Fish Audio API key</label><input id="fishKey" type="password" autocomplete="new-password" placeholder="Enter key once; saved on server"></div>
+                            <div class="field"><label for="fishVoice">Voice model ID / reference ID</label><input id="fishVoice" maxlength="128" placeholder="Copy Model ID from Fish Audio"></div>
+                            <div class="field"><label for="fishModel">TTS model</label><select id="fishModel"><option value="s3-pro">S3 Pro</option><option value="s3-pro-free">S3 Pro Free</option><option value="s2.1-pro">S2.1 Pro</option><option value="s2.1-pro-free">S2.1 Pro Free</option><option value="s2-pro">S2 Pro</option><option value="drama-3">Drama 3</option></select></div>
+                            <div class="actions"><button id="testFish" class="subtle" type="button">Test Fish Audio</button><span class="statusline" id="fishTestStatus"></span></div>
+                        </div>
+                        <div class="card">
+                            <div class="cardhead"><h2>AI command fallback</h2><span class="pill" id="aiStatus">Not configured</span></div>
+                            <label class="toggleline"><input id="aiEnabled" type="checkbox"><span>Enable AI for unrecognized Bot commands</span></label>
+                            <p class="muted" style="margin:5u 0 8u">Normal Blood Bot commands stay on the local parser. The AI is called only when a named command is not understood.</p>
+                            <div class="field"><label for="aiApiMode">API format</label><select id="aiApiMode"><option value="responses">OpenAI Responses API</option><option value="chat_completions">Chat Completions (OpenAI-compatible)</option></select></div>
+                            <div class="field"><label for="aiUrl">API base URL</label><input id="aiUrl" type="url" maxlength="512" placeholder="https://api.openai.com/v1"></div>
+                            <div class="field"><label for="aiKey">API key</label><input id="aiKey" type="password" autocomplete="new-password" placeholder="Enter key once; saved on server"></div>
+                            <div class="field"><label for="aiModel">Model name</label><input id="aiModel" maxlength="128" placeholder="gpt-6-luna"></div>
+                            <p class="muted" style="margin:0">Use Responses API for OpenAI with <span class="code">https://api.openai.com/v1</span>. Choose Chat Completions for local OpenAI-compatible servers such as Ollama. Enter the base URL ending in <span class="code">/v1</span>; a full <span class="code">/chat/completions</span> path is also accepted in Chat Completions mode.</p>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="cardhead"><h2>Save server settings</h2></div>
+                        <p class="muted" style="margin:0 0 8u">Blank API key fields keep the currently saved key. Tick a clear checkbox to remove a saved key. Secrets are not sent back to this panel or to game clients.</p>
+                        <div class="layout2">
+                            <label class="toggleline"><input id="clearFishKey" type="checkbox"><span>Remove saved Fish Audio key</span></label>
+                            <label class="toggleline"><input id="clearAiKey" type="checkbox"><span>Remove saved AI key</span></label>
+                        </div>
+                        <div class="actions"><button id="saveServices" type="submit">Save AI &amp; Voice settings</button><span class="statusline" id="servicesSaveStatus"></span></div>
+                        <div class="error" id="servicesError" role="alert"></div>
+                    </div>
+                </form>
+                <div class="card">
+                    <div class="cardhead"><h2>Setup guide</h2></div>
+                    <ol style="margin:0;padding-left:18u">
+                        <li>For Fish Audio, create an API key with TTS access, copy your voice's Model ID / reference ID, enter both above, choose a model, enable Fish Audio and save.</li>
+                        <li>For AI, choose Responses API for OpenAI or Chat Completions for local compatible servers, then enter the API URL, key and model. OpenAI uses <span class="code">https://api.openai.com/v1</span> and the default model is <span class="code">gpt-6-luna</span>.</li>
+                        <li>In-game, open Blood Bot settings and set <strong>Bot Voice</strong> to Original or Fish Audio. AI fallback works after the server admin enables it.</li>
+                    </ol>
+                    <p class="muted" style="margin:8u 0 4u">The game sends the complete item catalog from its current build with each fallback request. The AI must choose exact IDs from that catalog; Blooded.AC checks the response again before spawning.</p>
+                    <div class="code" style="white-space:pre-wrap;background:rgba(0,0,0,.32);padding:9u;border-radius:6u">{
+  "reply": "I made a little boat from the available parts.",
+  "actions": [
+    {
+      "type": "invention",
+      "name": "Boat",
+      "rootItem": {
+        "itemID": "item_wood_pallet",
+        "stuckChildren": [
+          {
+            "item": { "itemID": "item_plank" },
+            "subParentID": 0,
+            "pos": [0, 0, 1],
+            "rot": [0, 0, 0, 1],
+            "posePos": [0, 0, 0],
+            "poseRot": [0, 0, 0, 1],
+            "wasDynamicStuck": false
+          }
+        ]
+      }
+    }
+  ]
+}</div>
+                    <p class="muted" style="margin:7u 0 0">JSON tutorial: <span class="code">reply</span> is what Blood Bot says. <span class="code">actions</span> contains safe commands. Use <span class="code">spawn</span> for one catalog item, with an exact <span class="code">item_id</span> and <span class="code">count</span> from 1–250. Use <span class="code">invention</span> for a multi-part build: <span class="code">rootItem</span> is a game loadout item, and <span class="code">stuckChildren</span> attaches real catalog parts using relative <span class="code">pos</span> and quaternion <span class="code">rot</span>. This example uses real catalog IDs: <span class="code">item_wood_pallet</span> and <span class="code">item_plank</span>. The full item list and display names are sent with every request. The server and game both reject unknown IDs, unsafe parts, invalid positions and oversized builds. AI output is JSON data, never executable code.</p>
+                </div>
+            </section>
+
             <section class="page hidden" data-page="remote">
                 <div class="head"><div><h2>Remote Menu</h2><p>Live controls for a connected player's Blooded.AC client</p></div><span class="pill" id="remoteStatus">Choose a player</span></div>
                 <div class="card" style="margin-bottom:10u">
@@ -523,6 +596,46 @@ function roleName(role){
  return assigned?.name||(value===0?'Menu':'Unknown role');
 }
 function esc(text){return String(text??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+let servicesLoaded = false;
+async function loadServices(){
+ const config=await api('/services');
+ $('fishEnabled').checked=Boolean(config.fish_enabled);
+ $('fishVoice').value=config.fish_voice_id||'';
+ $('fishModel').value=config.fish_model||'s3-pro';
+ $('aiEnabled').checked=Boolean(config.ai_enabled);
+ $('aiUrl').value=config.ai_api_url||'https://api.openai.com/v1';
+ $('aiApiMode').value=config.ai_api_mode||'responses';
+ $('aiModel').value=config.ai_model||'gpt-6-luna';
+ $('fishKey').value='';$('aiKey').value='';
+ $('fishKey').placeholder=config.fish_configured?'Key saved · leave blank to keep it':'Enter Fish Audio API key';
+ $('aiKey').placeholder=config.ai_configured?'Key saved · leave blank to keep it':'Enter AI API key';
+ $('fishStatus').textContent=config.fish_ready?'Ready':config.fish_configured?'Saved · disabled':'Not configured';
+ $('fishStatus').className='pill'+(config.fish_ready?' online':'');
+ $('aiStatus').textContent=config.ai_ready?'Ready':config.ai_configured?'Saved · disabled':'Not configured';
+ $('aiStatus').className='pill'+(config.ai_ready?' online':'');
+ $('servicesStatus').textContent=config.ai_ready||config.fish_ready?'Configured':'Setup required';
+ $('servicesStatus').className='pill'+(config.ai_ready||config.fish_ready?' online':'');
+ servicesLoaded=true;
+}
+$('servicesForm').addEventListener('submit',async e=>{
+ e.preventDefault();$('servicesError').textContent='';$('servicesSaveStatus').textContent='';
+ $('saveServices').disabled=true;
+ try{
+  await api('/services',{method:'POST',body:JSON.stringify({
+   fish_enabled:$('fishEnabled').checked,fish_api_key:$('fishKey').value.trim(),fish_voice_id:$('fishVoice').value.trim(),fish_model:$('fishModel').value,clear_fish_key:$('clearFishKey').checked,
+   ai_enabled:$('aiEnabled').checked,ai_api_url:$('aiUrl').value.trim(),ai_api_mode:$('aiApiMode').value,ai_api_key:$('aiKey').value.trim(),ai_model:$('aiModel').value.trim(),clear_ai_key:$('clearAiKey').checked
+  })});
+  $('fishKey').value='';$('aiKey').value='';$('clearFishKey').checked=false;$('clearAiKey').checked=false;
+  await loadServices();$('servicesSaveStatus').textContent='Saved securely on this server';toast('AI & Voice settings saved');
+ }catch(error){$('servicesError').textContent=error.message}
+ finally{$('saveServices').disabled=false}
+});
+$('testFish').addEventListener('click',async()=>{
+ $('testFish').disabled=true;$('fishTestStatus').textContent='Testing…';
+ try{const result=await api('/services/test-fish',{method:'POST',body:'{}'});$('fishTestStatus').textContent='Success · '+result.audio_bytes+' audio bytes'}
+ catch(error){$('fishTestStatus').textContent=error.message}
+ finally{$('testFish').disabled=false}
+});
 function renderUsers(){
  const query=$('search').value.toLowerCase();
  const users=(state?.users||[]).filter(u=>(u.display_name+' '+u.id+' '+u.room).toLowerCase().includes(query));
@@ -586,7 +699,7 @@ $('stopEvent').addEventListener('click',async()=>{
   try{await api('/events/stop',{method:'POST',body:'{}'});toast('Global event stopped');await refresh()}
   catch(error){toast(error.message);$('stopEvent').disabled=false}
 });
-async function refresh(){state=await api('/state');$('online').textContent=state.online;$('accounts').textContent=state.accounts;$('buildCount').textContent=state.build_count;$('buildNumber').textContent=state.build;$('buildInput').value=state.build;$('connection').textContent='Live · '+state.online;$('ownerStatus').textContent=state.owner_claim_available?'Available':'Claimed';$('ownerKey').value=state.owner_claim_available?state.owner_claim_key:'Owner key already claimed';$('copyOwner').disabled=!state.owner_claim_available; if(state.owner_claim_available){$('ownerNotice').textContent='First-start setup: save the one-time owner claim key shown on the Server page. It grants the first claiming account Owner role.';$('ownerNotice').classList.remove('hidden')}else{$('ownerNotice').classList.add('hidden')}renderUsers();renderRoles();renderBuilds();renderAudit();renderEvent();fillRemotePlayers();if(remoteAccount)loadRemoteMenu()}
+async function refresh(){state=await api('/state');if(!servicesLoaded)await loadServices();$('online').textContent=state.online;$('accounts').textContent=state.accounts;$('buildCount').textContent=state.build_count;$('buildNumber').textContent=state.build;$('buildInput').value=state.build;$('connection').textContent='Live · '+state.online;$('ownerStatus').textContent=state.owner_claim_available?'Available':'Claimed';$('ownerKey').value=state.owner_claim_available?state.owner_claim_key:'Owner key already claimed';$('copyOwner').disabled=!state.owner_claim_available; if(state.owner_claim_available){$('ownerNotice').textContent='First-start setup: save the one-time owner claim key shown on the Server page. It grants the first claiming account Owner role.';$('ownerNotice').classList.remove('hidden')}else{$('ownerNotice').classList.add('hidden')}renderUsers();renderRoles();renderBuilds();renderAudit();renderEvent();fillRemotePlayers();if(remoteAccount)loadRemoteMenu()}
 function pullPlayers(){
   const q=$('pullSearch').value.trim().toLowerCase();
   const users=(state?.users||[]).filter(u=>u.online&&!u.banned);

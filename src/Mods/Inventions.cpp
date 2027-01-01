@@ -1,4 +1,5 @@
 #include "Inventions.hpp"
+#include "BotBrain.hpp"
 #include "Logger.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
@@ -302,6 +303,64 @@ namespace BloodedVR::Inventions {
         std::string StringValue(const Json& value, const char* name, const std::string& fallback = {}) {
             const Json* entry = Member(value, name);
             return entry && entry->is_string() ? entry->get<std::string>() : fallback;
+        }
+
+        bool SafeGeneratedVector(const Json* source, std::size_t count, double limit, Json& output) {
+            if (!source || !source->is_array() || source->size() != count) return false;
+            output = Json::array();
+            for (const Json& value : *source) {
+                if (!value.is_number()) return false;
+                const double number = value.get<double>();
+                if (!std::isfinite(number) || std::abs(number) > limit) return false;
+                output.push_back(number);
+            }
+            return true;
+        }
+
+        bool SafeGeneratedRotation(const Json* source, Json& output) {
+            Json rotation;
+            if (!SafeGeneratedVector(source, 4, 1.5, rotation)) return false;
+            double magnitude = 0.0;
+            for (const Json& value : rotation) magnitude += value.get<double>() * value.get<double>();
+            if (magnitude < 0.64 || magnitude > 1.44) return false;
+            const double scale = 1.0 / std::sqrt(magnitude);
+            output = Json::array();
+            for (const Json& value : rotation) output.push_back(value.get<double>() * scale);
+            return true;
+        }
+
+        bool SafeGeneratedItem(const Json& source, Json& output, const std::unordered_set<std::string>& allowed,
+                               int depth, std::size_t& total) {
+            if (!source.is_object() || depth > 1 || ++total > 40) return false;
+            const std::string id = StringValue(source, "itemID");
+            if (id.empty() || !allowed.contains(id) || SpawnGuard::Blocked(id) || BotBrain::Harmful(id)) return false;
+
+            const Json* children = Member(source, "children");
+            if (children && (!children->is_array() || !children->empty())) return false;
+            const Json* stuck = Member(source, "stuckChildren");
+            if (depth == 1 && stuck && (!stuck->is_array() || !stuck->empty())) return false;
+            if (depth == 0 && stuck && (!stuck->is_array() || stuck->size() > 39)) return false;
+
+            output = EmptyItem(id.c_str());
+            if (depth == 1 || !stuck) return true;
+            for (const Json& child : *stuck) {
+                if (!child.is_object()) return false;
+                const Json* item = Member(child, "item");
+                Json safeItem, pos, rot;
+                if (!item || !SafeGeneratedItem(*item, safeItem, allowed, depth + 1, total) ||
+                    !SafeGeneratedVector(Member(child, "pos"), 3, 5.0, pos) ||
+                    !SafeGeneratedRotation(Member(child, "rot"), rot)) return false;
+                output["stuckChildren"].push_back({
+                    {"item", std::move(safeItem)},
+                    {"subParentID", 0},
+                    {"pos", std::move(pos)},
+                    {"rot", std::move(rot)},
+                    {"posePos", {0.0, 0.0, 0.0}},
+                    {"poseRot", {0.0, 0.0, 0.0, 1.0}},
+                    {"wasDynamicStuck", false}
+                });
+            }
+            return true;
         }
 
         void Prune() {
@@ -1080,6 +1139,64 @@ namespace BloodedVR::Inventions {
         InstallBuiltIns();
         Spawn(found->filename);
         return found->label;
+    }
+
+    std::string SpawnGenerated(const std::string& name, const std::string& rootJson) {
+        try {
+            if (!LayoutSupported()) return {};
+            const Json parsed = Json::parse(rootJson, nullptr, false);
+            if (!parsed.is_object()) return {};
+            const Json* root = Member(parsed, "rootItem");
+            if (!root || !root->is_object()) return {};
+
+            const std::unordered_set<std::string> allowed(Data::items.begin(), Data::items.end());
+            Json safeRoot;
+            std::size_t total = 0;
+            if (!SafeGeneratedItem(*root, safeRoot, allowed, 0, total) || total < 2) return {};
+            if (safeRoot["stuckChildren"].empty() && safeRoot["children"].empty()) return {};
+
+            std::string label;
+            for (unsigned char ch : name) {
+                if (std::isalnum(ch) || ch == ' ' || ch == '-' || ch == '_') label.push_back(static_cast<char>(ch));
+                if (label.size() >= 48) break;
+            }
+            while (!label.empty() && std::isspace(static_cast<unsigned char>(label.back()))) label.pop_back();
+            if (label.empty()) label = "AI Invention";
+
+            std::error_code error;
+            std::filesystem::create_directories(Folder(), error);
+            if (error) return {};
+            static unsigned long long serial = 0;
+            std::string filename;
+            std::filesystem::path path;
+            do {
+                filename = "Blood Bot AI - " + label + " - " +
+                           std::to_string(static_cast<unsigned long long>(Runtime::Now() * 1000.0)) + "-" +
+                           std::to_string(serial++) + ".json";
+                path = Folder() / filename;
+            } while (std::filesystem::exists(path, error) && !error);
+            if (error) return {};
+
+            const Json document = {{"version", ItemVersion(parsed)}, {"rootItem", std::move(safeRoot)}};
+            const std::string bytes = document.dump();
+            if (bytes.empty() || bytes.size() > kMaxFileBytes) return {};
+            std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+            if (!stream) return {};
+            stream.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+            stream.close();
+            if (!stream) {
+                std::filesystem::remove(path, error);
+                return {};
+            }
+            Spawn(filename);
+            return label;
+        } catch (const std::exception& error) {
+            Runtime::Notify("Blood Bot AI", "Could not save the generated invention: " + std::string(error.what()));
+            return {};
+        } catch (...) {
+            Runtime::Notify("Blood Bot AI", "Could not save the generated invention");
+            return {};
+        }
     }
 
     std::string SpawnCustom(const std::string& itemID, int count, const std::string& layout) {

@@ -132,6 +132,49 @@ Do not expose the plain HTTP panel directly to the internet. For a non-Tailscale
 
 Keep the firewall closed for port `8787` from the public internet; only the reverse proxy should reach it. Back up `server/data/` securely.
 
+## Blood Bot AI and Fish Audio
+
+Sign in to the staff panel and open **AI & Voice**. Fish Audio and the AI provider are configured there; API keys remain on the server and are stored in the private `data/bot-services.json` file with restrictive permissions. The Docker deployment keeps this file in the persistent `blooded-data` volume.
+
+For Fish Audio, enter an API key with text-to-speech permission, a voice Model ID / `reference_id`, and a supported model. Enable Fish Audio and save. In the game menu, open Blood Bot settings and choose **Fish Audio** under **Bot Voice**. Choosing **Original** keeps the built-in local voice. If the Fish Audio service is unavailable, the client falls back to Original.
+
+For AI fallback, choose Responses API for OpenAI (default) or Chat Completions for local OpenAI-compatible servers. Enter the API base URL (for example `https://api.openai.com/v1`), API key and model name, then enable AI and save. OpenAI defaults to `gpt-6-luna`. The normal Blood Bot parser still handles commands it understands. Only a named command it cannot interpret or confidently match is sent to the configured model.
+
+The client sends the full item catalog for its current build, including item IDs and display names. The model must return one JSON object. The supported actions are normal spawns using exact item IDs, or small multi-part inventions built from catalog items:
+
+```json
+{
+  "reply": "I made a little boat from the available parts.",
+  "actions": [
+    {
+      "type": "invention",
+      "name": "Boat",
+      "rootItem": {
+        "itemID": "item_wood_pallet",
+        "stuckChildren": [
+          {
+            "item": { "itemID": "item_plank" },
+            "subParentID": 0,
+            "pos": [0, 0, 1],
+            "rot": [0, 0, 0, 1],
+            "posePos": [0, 0, 0],
+            "poseRot": [0, 0, 0, 1],
+            "wasDynamicStuck": false
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+- `reply` is the sentence Blood Bot speaks.
+- Use `type: "spawn"` for a normal item with `item_id` (an exact catalog ID) and `count` (1–250).
+- Use `type: "invention"` for a multi-part construction. `rootItem` is the game's loadout-item JSON; `stuckChildren` attaches more real catalog items with relative positions and rotations. Builds are limited to a root and flat attached parts; the server normalizes rotations and fills default game state.
+- This example uses actual catalog IDs: `item_wood_pallet` and `item_plank`. The model must choose only IDs from the complete catalog passed by the client.
+
+The server checks every generated item ID and build field, and the game validates the whole construction again before saving a Blood Bot AI invention JSON file and loading it through the game's own invention parser. Unknown IDs, unsafe prefabs, invalid coordinates, excessive part counts and unsupported action types are discarded. Generated JSON is data only; it is never executed as code. Do not copy API keys into the game client or commit `data/bot-services.json`.
+
 ## Staff panel features
 
 - Live connected-user count and account list.
@@ -142,6 +185,7 @@ Keep the firewall closed for port `8787` from the public internet; only the reve
 - Set the current build number and immediately notify connected clients.
 - Create custom player roles with an uploaded PNG, JPG, WebP or sanitized SVG badge, assign them to accounts, and remove roles.
 - Review and remove shared Goop builds.
+- Configure server-side Fish Audio voice and OpenAI-compatible AI fallback for Blood Bot.
 - Review recent staff/server actions.
 
 Custom role images and names appear above assigned players in-game for clients running a build that supports custom roles. PNG, JPG, WebP and SVG uploads are normalized to a small PNG for the game client. Built-in Owner and Admin badges take priority. The staff role manager also previews every badge.
