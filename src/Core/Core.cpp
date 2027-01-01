@@ -241,10 +241,6 @@ namespace BloodedVR {
         Setting& songInstrument = Choice("Music", "song_instrument", "Songs Play On", 2, {"Theremin", "Ukulele", "Both"});
         Setting& songTempo = Integer("Music", "song_tempo", "Song Speed %", 100, 50, 200, 10);
         Setting& songRepeat = Toggle("Music", "song_repeat", "Repeat Songs", false);
-        Setting& missileKind = Choice("Missiles", "missile_kind", "Missile", 0, {"Rocket", "Egg Rocket", "Shoe Rocket", "Spear Rocket"});
-        Setting& missileCount = Integer("Missiles", "missile_count", "Missiles Per Shot", 4, 1, 8);
-        Setting& missileSpeed = Integer("Missiles", "missile_speed", "Missile Speed", 25, 10, 50, 5);
-        Setting& missileRange = Integer("Missiles", "missile_range", "Lock Range (m)", 60, 20, 100, 10);
         Setting& rockReplace = Toggle("Rock Printer", "rock_replace", "Replace Whole Asteroid", true);
         Setting& rockFill = Integer("Rock Printer", "rock_fill", "Size On Asteroids %", 100, 30, 100, 10);
         Setting& rockSize = Integer("Rock Printer", "rock_size", "Size In Caves (blocks)", 14, 8, 45, 1);
