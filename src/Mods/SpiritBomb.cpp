@@ -3,6 +3,7 @@
 #include "Categories.hpp"
 #include "Cloud.hpp"
 #include "Ki.hpp"
+#include "Hurt.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
 #include "WaterPlan.hpp"
@@ -121,6 +122,7 @@ namespace BloodedVR::SpiritBomb {
             Cloud::Puff(centre + kUp, Color(0.8f, 0.9f, 1.0f, 0.6f));
             PlayEffect(Ki::kFlash, centre, Quaternion());
             PlaySound(kBoom, centre);
+            Hurt::AtPoint(centre, Ki::Range(share * 1.2f));
             const float share = 0.5f + 0.75f * width / kLarge;
             Blast::Out(centre, Ki::Range(share * 1.4f), Options::kiPower.Float());
             for (const bool left : {true, false}) Scene::Vibrate(left, 1.0f, 0.4f);
