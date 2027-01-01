@@ -90,7 +90,7 @@ namespace BloodedVR::Inventions {
             double retryAt = 0.0;
         };
 
-        std::vector<RecoveryTask> recoveryTasks;
+        std::vector<std::unique_ptr<RecoveryTask>> recoveryTasks;
         std::string recoveryRoom;
         double nextRecoverySpawn = 0.0;
         std::size_t recoveryInitialTotal = 0;
@@ -720,16 +720,16 @@ namespace BloodedVR::Inventions {
             }
 
             const int version = ItemVersion(document);
-            std::vector<RecoveryTask> tasks;
+            std::vector<std::unique_ptr<RecoveryTask>> tasks;
             tasks.reserve(list->size());
             for (const Json& entry : *list) {
                 const Json* root = Member(entry, "rootItem");
                 Vector3 position;
                 Quaternion rotation{};
                 if (!root || !root->is_object() || !ReadVector(Member(entry, "position"), position) || !ReadRotation(Member(entry, "rotation"), rotation)) continue;
-                RecoveryTask task;
-                task.entry = entry;
-                task.version = version;
+                auto task = std::make_unique<RecoveryTask>();
+                task->entry = entry;
+                task->version = version;
                 tasks.push_back(std::move(task));
             }
             if (tasks.empty()) {
@@ -768,7 +768,8 @@ namespace BloodedVR::Inventions {
         }
         if (!player || !player->Head() || room.empty()) return;
 
-        for (RecoveryTask& task : recoveryTasks) {
+        for (const std::unique_ptr<RecoveryTask>& holder : recoveryTasks) {
+            RecoveryTask& task = *holder;
             if (task.paused) {
                 if (now >= task.retryAt) {
                     task.paused = false;
@@ -792,43 +793,45 @@ namespace BloodedVR::Inventions {
 
         if (now < nextRecoverySpawn) return;
 
-        auto next = std::find_if(recoveryTasks.begin(), recoveryTasks.end(), [now](const RecoveryTask& task) {
+        auto next = std::find_if(recoveryTasks.begin(), recoveryTasks.end(), [now](const std::unique_ptr<RecoveryTask>& holder) {
+            const RecoveryTask& task = *holder;
             return task.pending && !task.paused && now >= task.retryAt;
         });
         if (next != recoveryTasks.end()) {
+            RecoveryTask& task = **next;
             std::string problem;
             ::Component* spawnedItem = nullptr;
-            if (SpawnRecoveryEntry(next->entry, next->version, problem, &spawnedItem)) {
-                next->item.Set(spawnedItem);
-                next->spawnedAt = now;
-                next->pending = false;
-                next->paused = false;
-                next->failures = 0;
-                if (!next->initialSucceeded) {
-                    next->initialSucceeded = true;
+            if (SpawnRecoveryEntry(task.entry, task.version, problem, &spawnedItem)) {
+                task.item.Set(spawnedItem);
+                task.spawnedAt = now;
+                task.pending = false;
+                task.paused = false;
+                task.failures = 0;
+                if (!task.initialSucceeded) {
+                    task.initialSucceeded = true;
                     ++recoveryInitialSucceeded;
                 }
-                if (!next->initialDone) next->initialDone = true;
-                if (next->spawnedAt > 0.0 && next->initialDone && recoveryFinishedNotified) {
+                if (!task.initialDone) task.initialDone = true;
+                if (task.spawnedAt > 0.0 && task.initialDone && recoveryFinishedNotified) {
                     Runtime::Notify("Recovery Repair", "A missing item or invention was restored.");
                 }
             } else {
-                ++next->failures;
-                if (!next->initialDone && next->failures >= 3) next->initialDone = true;
-                if (next->failures >= 3) {
-                    next->pending = false;
-                    next->paused = true;
-                    next->retryAt = now + 10.0;
+                ++task.failures;
+                if (!task.initialDone && task.failures >= 3) task.initialDone = true;
+                if (task.failures >= 3) {
+                    task.pending = false;
+                    task.paused = true;
+                    task.retryAt = now + 10.0;
                     Runtime::Notify("Recovery Retry", "An item failed three times. It will be tried again in 10 seconds. " + problem);
                 } else {
-                    next->retryAt = now + (next->failures * 2.0);
+                    task.retryAt = now + (task.failures * 2.0);
                 }
             }
             nextRecoverySpawn = now + 1.0;
         }
 
         if (!recoveryFinishedNotified &&
-            std::all_of(recoveryTasks.begin(), recoveryTasks.end(), [](const RecoveryTask& task) { return task.initialDone; })) {
+            std::all_of(recoveryTasks.begin(), recoveryTasks.end(), [](const std::unique_ptr<RecoveryTask>& task) { return task->initialDone; })) {
             recoveryFinishedNotified = true;
             Runtime::Notify("Recovery Finished", "Restored " + std::to_string(recoveryInitialSucceeded) + " of " +
                             std::to_string(recoveryInitialTotal) + " saved roots. Auto-repair remains active in this lobby.");
