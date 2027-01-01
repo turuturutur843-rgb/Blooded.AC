@@ -1,7 +1,6 @@
 #include "MapHide.hpp"
 #include "Core.hpp"
 #include "Hook.hpp"
-#include "Monsters.hpp"
 #include "Others.hpp"
 
 #include <algorithm>
@@ -52,8 +51,13 @@ namespace BloodedVR {
 
         BNM::MonoType* TypeOf(BNM::Class type) { return type.IsValid() ? type.GetMonoType() : nullptr; }
 
+        BNM::MonoType* ActorType() {
+            static const BNM::Class type("AnimalCompany.Monsters", "Monster", BNM::Image("AnimalCompany.dll"));
+            return TypeOf(type);
+        }
+
         bool Someone(::Component* object) {
-            static BNM::MonoType* const kinds[] = {TypeOf(NetPlayer::Type()), TypeOf(Find("MobController")), TypeOf(Monsters::NewerType()), TypeOf(Find("GorillaLocomotion"))};
+            static BNM::MonoType* const kinds[] = {TypeOf(NetPlayer::Type()), TypeOf(Find("MobController")), ActorType(), TypeOf(Find("MomBossController")), TypeOf(Find("GorillaLocomotion"))};
             return std::any_of(std::begin(kinds), std::end(kinds), [object](BNM::MonoType* kind) { return Within(object, kind); });
         }
 
