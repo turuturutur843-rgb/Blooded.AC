@@ -5,6 +5,7 @@
 #include "Cloud.hpp"
 #include "Core.hpp"
 #include "Fire.hpp"
+#include "Hurt.hpp"
 #include "Motion.hpp"
 #include "Others.hpp"
 #include "Pace.hpp"
@@ -93,6 +94,7 @@ namespace BloodedVR::Fireball {
             Cloud::Burst(centre, Color(1.0f, 0.35f, 0.05f, 0.9f));
             Cloud::Puff(centre + kUp, Color(0.2f, 0.18f, 0.18f, 0.5f));
             PlaySound(kBoom, centre);
+            Hurt::AtPoint(centre, range);
             Blast::Out(centre, range, Options::jutsuPower.Float());
             for (int i = 0; i < kFlames; ++i) {
                 const Vector3 spot = centre - way * 0.4f + WaterShapes::Ring(static_cast<float>(i) * 2.0f * WaterShapes::kHalfTurn / kFlames, 2.0f, 0.5f);
