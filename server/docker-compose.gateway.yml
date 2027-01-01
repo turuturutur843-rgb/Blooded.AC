@@ -1,0 +1,11 @@
+services:
+  tailscale:
+    networks:
+      - default
+      - gateway
+
+networks:
+  default:
+  gateway:
+    external: true
+    name: ${AI_GATEWAY_NETWORK:-gateway_default}
