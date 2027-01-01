@@ -1195,6 +1195,7 @@ namespace BloodedVR::BotBrain {
         const bool chat = level == Level::Chat;
         const auto acts = [&](const std::string& word) { return (kSpawnWords.contains(word) || kGoWords.contains(word)) && (!chat || kChatVerbs.contains(word)); };
         auto found = std::find_if(said.begin(), said.end(), acts);
+        if (Any(said, {"clean"}) && Any(said, {"up"}) && said.size() == 2) return {Wish::Recovery};
         if (AnyOf(said, kCleanWords)) return {Wish::Clean, Any(said, {"everything", "all", "up"}) ? "all" : "last"};
         const Request follow = FollowUp(said, memory.last);
         if (follow.wish != Wish::None) return follow;
