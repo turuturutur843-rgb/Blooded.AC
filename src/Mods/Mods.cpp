@@ -478,6 +478,39 @@ namespace BloodedVR::Mods {
         LinePool playerTracers;
         LinePool playerBoxes;
 
+        std::vector<Vector3> PlayerTargets() {
+            std::vector<Vector3> result;
+            const Vector3 origin = player->Head()->GetPosition();
+            for (NetPlayer* other : Others()) {
+                ::Transform* head = other->Part("head");
+                if (!head || !head->Alive()) continue;
+                const Vector3 position = head->GetPosition();
+                if (Vector3::Distance(origin, position) <= Options::espRange.Float()) result.push_back(position);
+            }
+            return result;
+        }
+
+        void Tracers(LinePool& pool) {
+            pool.Begin();
+            const Vector3 start = player->RightHand()->GetPosition();
+            for (const Vector3& target : PlayerTargets()) pool.Draw({start, target}, EspColour(false));
+            pool.End();
+        }
+
+        void Boxes(LinePool& pool) {
+            pool.Begin();
+            for (const Vector3& target : PlayerTargets()) {
+                constexpr float low = -0.7f;
+                constexpr float high = 0.25f;
+                const auto corner = [&](float x, float y, float z) { return target + Vector3(x * 0.3f, y, z * 0.3f); };
+                pool.Draw({corner(-1, low, -1), corner(1, low, -1), corner(1, low, 1), corner(-1, low, 1), corner(-1, low, -1),
+                           corner(-1, high, -1), corner(1, high, -1), corner(1, low, -1), corner(1, high, -1), corner(1, high, 1),
+                           corner(1, low, 1), corner(1, high, 1), corner(-1, high, 1), corner(-1, low, 1), corner(-1, high, 1),
+                           corner(-1, high, -1)}, EspColour(false));
+            }
+            pool.End();
+        }
+
         bool CanTeleportAllToMe() {
             NetPlayer* local = NetPlayer::Local();
             return local && NetPlayer::Runner() && !Room::Code().empty()
