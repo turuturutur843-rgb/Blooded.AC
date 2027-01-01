@@ -140,7 +140,15 @@ For Fish Audio, enter an API key with text-to-speech permission, a voice Model I
 
 For AI fallback, choose Responses API for OpenAI (default) or Chat Completions for local OpenAI-compatible servers. Enter the API base URL (for example `https://api.openai.com/v1`), API key and model name, then enable AI and save. OpenAI defaults to `gpt-6-luna`. The normal Blood Bot parser still handles commands it understands. Only a named command it cannot interpret or confidently match is sent to the configured model.
 
-When the gateway runs in a separate Docker container on the same Linux host, set the AI API base URL to `http://host.docker.internal:8000/v1`. The Docker Compose file maps `host.docker.internal` to the host gateway for the `blooded-ac` container. The gateway must publish port `8000` on the host, and the API key entered here must match the gateway's configured API token (not the provider's upstream key).
+When the gateway runs in another Docker Compose project on the same Linux host, connect Blooded to the gateway's Docker network. Start the gateway stack first so its network exists. The default network name for a Compose project in `/DATA/gateway` is usually `gateway_default`; check with `docker network ls`. If it has a different name, set `AI_GATEWAY_NETWORK=your_network_name` in `server/.env`.
+
+Start Blooded with the optional gateway overlay:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gateway.yml up -d --build
+```
+
+The overlay attaches the Tailscale sidecar (whose network namespace Blooded shares) to the gateway network. Set the AI API base URL to `http://catgpt:8000/v1`, using the gateway container/service name `catgpt`. The API key entered here must match the gateway's configured API token (not the provider's upstream key). The regular `docker compose up -d --build` command remains unchanged for deployments that do not use the gateway.
 
 The client sends the full item catalog for its current build, including item IDs and display names. The model must return one JSON object. The supported actions are normal spawns using exact item IDs, or small multi-part inventions built from catalog items:
 
