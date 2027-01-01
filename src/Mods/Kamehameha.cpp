@@ -3,6 +3,7 @@
 #include "Categories.hpp"
 #include "Cloud.hpp"
 #include "Ki.hpp"
+#include "Hurt.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
 
@@ -34,6 +35,7 @@ namespace BloodedVR::Kamehameha {
         std::array<Cast::Summon, kBeads> beads;
         Line core;
         Pace build;
+        Pace hit;
         Pace spark;
         Pace push;
         Pace buzz;
@@ -113,6 +115,7 @@ namespace BloodedVR::Kamehameha {
         void Finish(Vector3 tip) {
             Cloud::Burst(tip, Ki::Tint(0.9f));
             PlaySound(kImpulse, tip);
+            Hurt::AtPoint(tip, Ki::Range(0.7f));
             Blast::Out(tip, Ki::Range(1.0f), Options::kiPower.Float());
             for (const bool left : {true, false}) Scene::Vibrate(left, 1.0f, 0.25f);
             Vanish();
@@ -143,6 +146,7 @@ namespace BloodedVR::Kamehameha {
             core.Draw({from, tip}, thick * 0.55f, Ki::Tint(0.85f), false);
             if (buzz.Due(0.05)) for (const bool left : {true, false}) Scene::Vibrate(left, 0.8f, 0.05f);
             if (hum.Due(0.8)) PlaySound(kFire, tip);
+            if (hit.Due(0.15)) Hurt::AlongBeam(from, tip, 1.0f + thick);
             if (spark.Due(0.3) && EffectsFree()) PlayEffect(Ki::kSpark, tip, Quaternion());
             if (length >= room && push.Due(0.7)) Blast::Out(tip, Ki::Range(0.5f), Options::kiPower.Float() * 0.7f);
         }
