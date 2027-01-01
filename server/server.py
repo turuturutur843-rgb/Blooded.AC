@@ -748,7 +748,12 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
         words = re.findall(r"[a-z0-9]+", heard.lower())
         while words and words[0] in {"hey", "okay", "yo", "burger", "blood", "bot", "boat"}:
             words.pop(0)
-        if not words or any(word in {"joke", "jokes", "fact", "facts", "song", "songs", "advice", "help", "laugh", "hello", "hi", "thanks", "thank", "sorry"} for word in words):
+        if not words or any(word in {
+            "joke", "jokes", "fact", "facts", "song", "songs", "advice", "help", "laugh", "hello", "hi",
+            "thanks", "thank", "sorry", "example", "examples", "company", "coin", "coins", "research",
+            "point", "points", "hug", "kiss", "peace", "truce", "story", "stories", "riddle", "riddles",
+            "idea", "ideas", "fun", "funny", "advice", "opinion", "opinions",
+        } for word in words):
             return False
         object_verbs = {"spawn", "summon", "make", "build", "create", "construct", "craft", "assemble", "give", "get", "have", "want", "need", "bring", "fetch", "drop", "hand"}
         if any(word in object_verbs for word in words):
@@ -758,8 +763,8 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
             "hello", "hi", "hey", "yo", "thanks", "thank", "good", "goodbye", "bye", "morning", "night", "my",
             "turn", "enable", "disable", "activate", "deactivate", "switch", "press", "clean", "delete", "remove",
             "undo", "recover", "restore", "repeat", "stop", "quiet", "cancel", "teleport", "tp", "go", "come",
-            "menu", "back", "nearest", "random", "recovery", "save", "mod", "toggle", "on", "off", "status",
-            "time", "today", "capture", "help", "players", "here", "online",
+            "menu", "show", "list", "describe", "back", "nearest", "random", "recovery", "save", "mod", "mods",
+            "toggle", "on", "off", "status", "all", "time", "today", "capture", "help", "players", "here", "online",
         }
         mod_words = {word for name in allowed_mods for word in re.findall(r"[a-z0-9]+", name.lower())}
         return len(words) <= 3 and words[0] not in non_object_starts and not any(word in mod_words for word in words)
