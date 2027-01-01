@@ -4,7 +4,6 @@
 #include "Ki.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
-#include "Strike.hpp"
 #include "WingShape.hpp"
 
 namespace BloodedVR::DestructoDisc {
@@ -26,7 +25,6 @@ namespace BloodedVR::DestructoDisc {
 
         Phase phase = Phase::Idle;
         Cast::Summon disc;
-        Pace hit;
         Pace buzz;
         Vector3 centre;
         Vector3 way;
@@ -105,10 +103,6 @@ namespace BloodedVR::DestructoDisc {
             }
             centre = centre + way * step;
             Show(1.0f);
-            if (hit.Due(0.1) && Strike::Around(centre, 1.3f) > 0) {
-                PlaySound(kSlice, centre);
-                Scene::Vibrate(false, 0.8f, 0.08f);
-            }
         }
 
         void Run() {
