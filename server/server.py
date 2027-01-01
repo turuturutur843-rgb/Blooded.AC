@@ -716,6 +716,8 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
         allowed_items.append({"id": item_id, "name": " ".join(display_name.split())[:100]})
     if not allowed_items:
         raise RuntimeError("The in-game item catalog was empty")
+    if any(item["id"] == "item_dildo" or "dildo" in item["name"].casefold() for item in allowed_items):
+        heard = re.sub(r"\\bbill\\s+dough\\b", "dildo", heard, count=1, flags=re.IGNORECASE)
 
     allowed_players = []
     seen_players = set()
