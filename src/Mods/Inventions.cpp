@@ -1,4 +1,5 @@
 #include "Inventions.hpp"
+#include "BotBrain.hpp"
 #include "Logger.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
@@ -333,7 +334,7 @@ namespace BloodedVR::Inventions {
                                int depth, std::size_t& total) {
             if (!source.is_object() || depth > 4 || ++total > 80) return false;
             const std::string id = StringValue(source, "itemID");
-            if (id.empty() || !allowed.contains(id) || SpawnGuard::Blocked(id)) return false;
+            if (id.empty() || !allowed.contains(id) || SpawnGuard::Blocked(id) || BotBrain::Harmful(id)) return false;
 
             output = EmptyItem(id.c_str());
             output["jsonData"] = GeneratedText(source, "jsonData", "", 4096);
