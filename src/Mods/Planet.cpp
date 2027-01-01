@@ -4,6 +4,7 @@
 #include "Cloud.hpp"
 #include "Core.hpp"
 #include "FigureMoves.hpp"
+#include "Hurt.hpp"
 #include "Loot.hpp"
 #include "Motion.hpp"
 #include "Others.hpp"
@@ -11,7 +12,6 @@
 #include "PlanetPlan.hpp"
 #include "Prefabs.hpp"
 #include "Scene.hpp"
-#include "Strike.hpp"
 #include "Swarm.hpp"
 
 #include <algorithm>
@@ -207,7 +207,7 @@ namespace BloodedVR::Planet {
             Cloud::Puff(centre + kUp * radius, Color(0.5f, 0.44f, 0.38f, 0.7f));
             PlaySound(kCollapse, centre);
             PlaySound(kSlam, centre);
-            Strike::Around(ground, Options::jutsuRange.Float() * 1.5f);
+            Hurt::AtPoint(ground, Options::jutsuRange.Float() * 1.5f);
             for (const bool left : {true, false}) Scene::Vibrate(left, 1.0f, 0.4f);
         }
 
@@ -230,7 +230,7 @@ namespace BloodedVR::Planet {
                 if (collect.Due(0.5)) loot.Collect(ground, kAway, kMostLoot, [](::Component* item) { return std::any_of(cores.begin(), cores.end(), [item](const Cast::Summon& core) { return core.prop.Is(item); }); });
                 loot.Move(Pull);
             }
-            if (strike.Due(0.5)) Strike::Around(ground, Options::jutsuRange.Float());
+            if (strike.Due(0.5)) Hurt::AtPoint(ground, Options::jutsuRange.Float());
             if (Since() > kRockLife || Others::Nearest(centre) < radius + kTouch) Break();
         }
 

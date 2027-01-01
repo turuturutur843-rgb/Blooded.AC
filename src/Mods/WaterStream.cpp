@@ -3,10 +3,10 @@
 #include "Categories.hpp"
 #include "Core.hpp"
 #include "Fire.hpp"
+#include "Hurt.hpp"
 #include "Motion.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
-#include "Strike.hpp"
 #include "Swarm.hpp"
 #include "WaterPump.hpp"
 
@@ -117,7 +117,7 @@ namespace BloodedVR::WaterStream {
                 return;
             }
             Carry();
-            if (hit.Due(0.15)) Strike::Hit([](Vector3 position) { return Closest(position).away < kWide; });
+            if (hit.Due(0.15)) Hurt::Scan([](NetPlayer*, Vector3 position) { return Closest(position).away < kWide; });
             if (!cool.Due(0.5)) return;
             for (const Jet& jet : jets) if (jet.on && jet.end.hit) Fire::PutOut(jet.end.point, jet.end.point + jet.end.normal, 1.5f);
         }
@@ -130,7 +130,7 @@ namespace BloodedVR::WaterStream {
     }
 
     void Register() {
-        Registry::AddToggle(Category::kAbilities, "Water Stream", "Hold a trigger to spray water. It carries items, hits monsters, and aiming down lifts you", Run,
+        Registry::AddToggle(Category::kAbilities, "Water Stream", "Hold a trigger to spray water. It carries items, pushes you when you aim down, and puts out fires", Run,
                             [] { WaterPump::Ready(); }, Stop, Cast::kTriggerMods).supported = WaterPump::Supported;
     }
 }

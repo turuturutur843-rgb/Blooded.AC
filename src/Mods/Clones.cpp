@@ -2,11 +2,11 @@
 #include "Cast.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
+#include "Hurt.hpp"
 #include "FigureMoves.hpp"
 #include "Motion.hpp"
 #include "Others.hpp"
 #include "Pace.hpp"
-#include "Strike.hpp"
 
 #include <algorithm>
 #include <array>
@@ -113,7 +113,7 @@ namespace BloodedVR::Clones {
                 Pop(clone);
                 return;
             }
-            if (clone.guard.Due(0.15) && Strike::Around(clone.feet + kUp * 0.8f, 1.8f) > 0) {
+            if (clone.guard.Due(0.15) && Hurt::AtPoint(clone.feet + kUp * 0.8f, 1.8f) > 0) {
                 Pop(clone);
                 return;
             }
@@ -137,7 +137,7 @@ namespace BloodedVR::Clones {
     }
 
     void Register() {
-        Registry::AddToggle(Category::kJutsus, "Shadow Clones", "Clones stand next to you and copy your moves. They hit monsters and poof away when touched", Run, {}, Stop)
+        Registry::AddToggle(Category::kJutsus, "Shadow Clones", "Clones stand next to you and copy your moves. They poof away when touched by a player", Run, {}, Stop)
                 .supported = Prop::Supported;
     }
 }

@@ -14,7 +14,7 @@ namespace BloodedVR::HurtPlayers {
     void Register() {
         using namespace Registry;
         mod = &AddToggle(Category::kWeapons, "Powers Hurt Players",
-                         "Makes every ability (jutsus, Dragon Ball, Air Strike, missiles, water, black hole, blasts) also hurt other players",
+                         "Makes every ability (jutsus, Dragon Ball, Air Strike, water, black hole, blasts) also hurt other players",
                          [] {}, [] { Hurt::Clear(); }, [] { Hurt::Clear(); });
         mod->supported = Hurt::Supported;
     }

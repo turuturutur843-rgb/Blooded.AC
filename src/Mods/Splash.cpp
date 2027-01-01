@@ -3,8 +3,8 @@
 #include "Cloud.hpp"
 #include "Core.hpp"
 #include "Fire.hpp"
+#include "Hurt.hpp"
 #include "Motion.hpp"
-#include "Strike.hpp"
 #include "WaterPump.hpp"
 
 namespace BloodedVR::Splash {
@@ -37,7 +37,7 @@ namespace BloodedVR::Splash {
         Cloud::Puff(at + kUp * width, Color(0.5f, 0.8f, 1.0f, 0.45f));
         PlaySound(kLakeSound, at);
         PlaySound(kWaterSound, at);
-        Strike::Around(at, range);
+        Hurt::AtPoint(at, range);
         Fire::PutOut(at, at + kUp, range);
         Blast::Out(at, range, blast);
     }

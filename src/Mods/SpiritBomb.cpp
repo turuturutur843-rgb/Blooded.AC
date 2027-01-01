@@ -3,9 +3,9 @@
 #include "Categories.hpp"
 #include "Cloud.hpp"
 #include "Ki.hpp"
+#include "Hurt.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
-#include "Strike.hpp"
 #include "WaterPlan.hpp"
 
 #include <array>
@@ -123,7 +123,7 @@ namespace BloodedVR::SpiritBomb {
             PlayEffect(Ki::kFlash, centre, Quaternion());
             PlaySound(kBoom, centre);
             const float share = 0.5f + 0.75f * width / kLarge;
-            Strike::Around(centre, Ki::Range(share * 1.2f));
+            Hurt::AtPoint(centre, Ki::Range(share * 1.2f));
             Blast::Out(centre, Ki::Range(share * 1.4f), Options::kiPower.Float());
             for (const bool left : {true, false}) Scene::Vibrate(left, 1.0f, 0.4f);
             Vanish();
@@ -133,7 +133,7 @@ namespace BloodedVR::SpiritBomb {
             const float step = kSpeed * DeltaTime();
             const float radius = width * 0.5f;
             RaycastHit wall;
-            if (FindWall(centre, way, wall, step + radius * 0.7f) || Others::Ahead(centre + way * step, way, radius + Ki::kPersonal) || Strike::Nearest(centre, radius + 0.6f) ||
+            if (FindWall(centre, way, wall, step + radius * 0.7f) || Others::Ahead(centre + way * step, way, radius + Ki::kPersonal) ||
                 Runtime::Now() - since > kLongest) {
                 Burst();
                 return;

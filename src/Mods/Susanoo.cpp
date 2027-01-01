@@ -3,10 +3,10 @@
 #include "Categories.hpp"
 #include "Core.hpp"
 #include "FigureMoves.hpp"
+#include "Hurt.hpp"
 #include "Motion.hpp"
 #include "Others.hpp"
 #include "Pace.hpp"
-#include "Strike.hpp"
 
 #include <algorithm>
 #include <array>
@@ -120,7 +120,8 @@ namespace BloodedVR::Susanoo {
                 sword.prop.Move(pivot, Wings::Turn(kUp, blade));
             }
             if (!hit.Due(0.1)) return;
-            Strike::Hit([&](Vector3 position) { return Strike::Away(position, fist, tip) < kReach || Vector3::Distance(position, here) < kGuard; });
+            Hurt::AlongBeam(fist, tip, kReach);
+            Hurt::AtPoint(here, kGuard);
         }
 
         void Wake() {
@@ -134,7 +135,7 @@ namespace BloodedVR::Susanoo {
     }
 
     void Register() {
-        Registry::AddToggle(Category::kJutsus, "Susanoo", "A giant with a sword stands over you and copies your arms. It strikes monsters that come close", Run, Wake, Remove)
+        Registry::AddToggle(Category::kJutsus, "Susanoo", "A giant with a sword stands over you and mirrors your arm movements", Run, Wake, Remove)
                 .supported = Prop::Supported;
     }
 }

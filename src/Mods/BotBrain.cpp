@@ -246,15 +246,6 @@ namespace BloodedVR::BotBrain {
             return found;
         }
 
-        const std::vector<Named>& Monsters() {
-            static const std::vector<Named> list = [] {
-                std::vector<Named> all;
-                for (const std::string& id : Data::mobs) all.push_back({id, Singles(Split(SpokenMonster(id))), {}});
-                return all;
-            }();
-            return list;
-        }
-
         bool Contains(const List& list, const std::string& word) { return std::find(list.begin(), list.end(), word) != list.end(); }
 
         bool Modifies(const std::string& word) { return kColours.contains(word) || kSizes.contains(word); }
@@ -361,7 +352,7 @@ namespace BloodedVR::BotBrain {
         bool Useful(const std::string& word) {
             static const std::set<std::string> known = [] {
                 std::set<std::string> all;
-                for (const auto* list : {&Items(), &Monsters()}) for (const Named& entry : *list) all.insert(entry.words.begin(), entry.words.end());
+                for (const Named& entry : Items()) all.insert(entry.words.begin(), entry.words.end());
                 for (const auto& [name, id] : kNicknames) for (const std::string& part : Split(name)) all.insert(Single(part));
                 return all;
             }();
@@ -466,8 +457,6 @@ namespace BloodedVR::BotBrain {
             const Named* item = Best(Items(), asked, itemScore);
             const Named* exactItem = Exact(Items(), asked);
             if (!exactItem && plain != asked) exactItem = Exact(Items(), plain);
-            float monsterScore = 0.0f;
-            const Named* monster = Best(Monsters(), asked, monsterScore);
             auto nickname = kNicknames.find(Join(asked));
             if (nickname == kNicknames.end()) nickname = kNicknames.find(Join(plain));
             const bool exact = item && itemScore > 0.99f && std::any_of(asked.begin(), asked.end(), [&](const std::string& word) { return Modifies(word) && Contains(item->words, word); });
@@ -479,10 +468,6 @@ namespace BloodedVR::BotBrain {
                 request.wish = Wish::Item;
                 request.target = exactItem->id;
                 used = exactItem->words;
-            } else if (monster && monsterScore > itemScore && monsterScore >= 0.6f) {
-                request.wish = Wish::Monster;
-                request.target = monster->id;
-                used = monster->words;
             } else if (item && (sure ? itemScore >= 0.66f || (whole && itemScore >= 0.5f) : itemScore > 0.99f)) {
                 request.wish = Wish::Item;
                 request.target = item->id;
@@ -504,7 +489,7 @@ namespace BloodedVR::BotBrain {
         }
 
         Request FollowUp(const List& said, const Request& last) {
-            if (last.wish != Wish::Item && last.wish != Wish::RandomItem && last.wish != Wish::Monster) return {};
+            if (last.wish != Wish::Item && last.wish != Wish::RandomItem) return {};
             Request request = last;
             bool again = false;
             bool points = false;
@@ -634,18 +619,6 @@ namespace BloodedVR::BotBrain {
         if (spoken != SpokenItems().end()) return std::string(spoken->second);
         const auto found = Data::itemNames.find(id);
         return found == Data::itemNames.end() ? SpokenId(id) : found->second;
-    }
-
-    std::string SpokenMonster(const std::string& controller) {
-        std::string text;
-        for (const char c : controller.substr(0, controller.find("Controller"))) {
-            if (std::isupper(static_cast<unsigned char>(c)) && !text.empty()) text += ' ';
-            text += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        }
-        if (controller.ends_with("GraveyardBoss")) text = "graveyard boss";
-        const std::size_t joined = text.find("flashbang");
-        if (joined != std::string::npos) text.replace(joined, 9, "flash bang");
-        return text;
     }
 
     void Words::Set(List list) {
@@ -975,7 +948,7 @@ namespace BloodedVR::BotBrain {
         };
         for (const char* phrase : {"tp to me", "teleport to me", "tp to", "teleport to", "come here", "go to", "go back", "tp back", "go away", "spawn a", "spawn me a", "give me a", "can you spawn", "can i get a", "can i have a",
                                    "i want a", "spawn an", "what can you do", "who are you", "tell me a joke", "thank you", "thanks", "be quiet", "shut up", "stop talking", "hello", "hi", "help", "something random",
-                                   "random item", "anything", "surprise me", "some", "few", "please", "the", "and", "with", "item", "monster", "what", "how", "why", "yes", "no", "t p", "stuff",
+                                   "random item", "anything", "surprise me", "some", "few", "please", "the", "and", "with", "item", "what", "how", "why", "yes", "no", "t p", "stuff",
                                    "another one", "one more", "two more", "do it again", "same thing", "same for me", "make it bigger", "make it smaller", "a bigger one", "a red one", "the usual", "but", "then", "also",
                                    "delete it", "delete that", "delete everything", "clean up", "get rid of", "undo", "remove", "never mind", "nevermind", "cancel", "don't", "yeah", "yep", "sure", "nope",
                                    "where is", "where's", "where are you", "who is here", "who's here", "how many players", "how many people", "what time is it", "flip a coin", "company coins", "company coin", "give me company coins", "research points", "research point", "give me research points", "roll a dice", "pick a number",
@@ -1010,7 +983,6 @@ namespace BloodedVR::BotBrain {
                 for (const std::string& word : alias) if (word.size() > 2 && words.Has(word + "s")) add(word + "s");
             }
         }
-        for (const std::string& id : Data::mobs) add(wake + " spawn a " + SpokenMonster(id));
         for (const auto& [name, parts] : players) for (const List& choices : parts) for (const std::string& word : choices) add(word);
         for (const auto& [name, parts] : players) {
             List spoken;
@@ -1071,7 +1043,7 @@ namespace BloodedVR::BotBrain {
             if (said[i] != "you" || (said[i + 1] != "have" && said[i + 1] != "got")) continue;
             if (has({"what"})) return {Wish::Menu};
             Request request = Order(List(said.begin() + static_cast<std::ptrdiff_t>(i) + 2, said.end()), true);
-            if (request.wish == Wish::Item || request.wish == Wish::Monster) request.wish = Wish::Have;
+            if (request.wish == Wish::Item) request.wish = Wish::Have;
             return request;
         }
         if (has({"menu"})) return {Wish::Menu};
@@ -1242,7 +1214,7 @@ namespace BloodedVR::BotBrain {
                 break;
             }
             if (request.wish == Wish::None) continue;
-            if (request.wish == Wish::Item || request.wish == Wish::RandomItem || request.wish == Wish::Monster) running.last = request;
+            if (request.wish == Wish::Item || request.wish == Wish::RandomItem) running.last = request;
             requests.push_back(std::move(request));
         }
         const bool any = std::any_of(requests.begin(), requests.end(), [](const Request& request) { return !Failed(request); });
@@ -1279,14 +1251,13 @@ namespace BloodedVR::BotBrain {
         memory.chatUntil = now + kChat;
         for (const Request& request : chosen) {
             switch (request.wish) {
-                case Wish::Item: case Wish::RandomItem: case Wish::Monster:
+                case Wish::Item: case Wish::RandomItem:
                     memory.last = request;
                     break;
                 case Wish::Maybe: case Wish::Have: case Wish::Burger:
                     memory.guess = request;
                     memory.guess.wish = Wish::Item;
                     if (request.wish == Wish::Burger) memory.guess.target = "item_pizza";
-                    if (request.wish == Wish::Have && std::find(Data::mobs.begin(), Data::mobs.end(), request.target) != Data::mobs.end()) memory.guess.wish = Wish::Monster;
                     memory.guessUntil = memory.awakeUntil = now + kAwake;
                     break;
                 case Wish::AskItem: case Wish::AskPlayer:

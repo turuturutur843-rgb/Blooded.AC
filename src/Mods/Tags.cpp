@@ -7,7 +7,6 @@
 #include "Mods.hpp"
 #include "Motion.hpp"
 #include "Online.hpp"
-#include "Survival.hpp"
 #include "Travel.hpp"
 
 #include <algorithm>
@@ -79,13 +78,6 @@ namespace BloodedVR::Tags {
             }
         }
 
-        void MonsterNames() {
-            Forget();
-            for (::Component* mob : Mods::Creatures()) {
-                Tag(mob, mob->GetTransform()->GetPosition() + kUp * 1.5f, Options::espRange.Float(), {1.0f, 0.35f, 0.3f}, [mob] { return Survival::MobName(mob); });
-            }
-        }
-
         struct NearLoot {
             std::deque<Ref<::Component>> items;
             double next = 0.0;
@@ -151,8 +143,6 @@ namespace BloodedVR::Tags {
             const int others = static_cast<int>(Runtime::Players().size());
             text += "\n" + std::to_string(others) + (others == 1 ? " other player" : " other players");
             if (const int online = Online::Count()) text += "\n" + std::to_string(online) + " on this menu";
-            const std::string monster = Survival::Closest();
-            text += "\n" + (monster.empty() ? "No monsters near" : monster);
             const auto spots = Travel::Waypoints();
             const auto nearest = std::min_element(spots.begin(), spots.end(), [](const auto& a, const auto& b) { return a.distance < b.distance; });
             if (nearest != spots.end()) {
@@ -203,8 +193,7 @@ namespace BloodedVR::Tags {
                 if (head && head->Alive()) blip("O", head->GetPosition(), Colour(ThemeColour()));
             }
             first(2);
-            for (::Component* mob : Mods::Creatures()) blip("X", mob->GetTransform()->GetPosition(), {1.0f, 0.35f, 0.3f});
-            first(3);
+            first(2);
             if (!Readable()) return;
             scanned.Refresh(range, kMostScanned);
             for (const auto& entry : scanned.items) if (::Component* item = entry.Get()) blip("*", item->GetTransform()->GetPosition(), {1.0f, 0.85f, 0.3f});
@@ -219,12 +208,10 @@ namespace BloodedVR::Tags {
     void Register() {
         using namespace Registry;
         AddToggle(Category::kEsp, "Player Names", "Names and distance over every player, seen through walls", PlayerNames);
-        AddToggle(Category::kEsp, "Monster Names", "Shows what each monster is and how far away", MonsterNames)
-                .supported = [] { return Find("MobController").IsValid(); };
         AddToggle(Category::kEsp, "Loot Names", "Names the loose items around you, seen through walls", LootNames, {}, [] { named.Forget(); }).supported = Readable;
-        AddToggle(Category::kVisual, "Wrist Info", "Look at your free hand to see the time, FPS, players, menu users online, closest monster and waypoint", WristInfo)
+        AddToggle(Category::kVisual, "Wrist Info", "Look at your free hand to see the time, FPS, players, menu users online and waypoint", WristInfo)
                 .supported = [] { return HasMethod("GorillaLocomotion", "get_playerScale", 0); };
-        AddToggle(Category::kEsp, "Radar", "Look at your free hand for a small map: O players, X monsters, * loose items", Radar, {}, StopRadar)
+        AddToggle(Category::kEsp, "Radar", "Look at your free hand for a small map: O players, * loose items", Radar, {}, StopRadar)
                 .supported = [] { return HasMethod("GorillaLocomotion", "get_playerScale", 0); };
     }
 }

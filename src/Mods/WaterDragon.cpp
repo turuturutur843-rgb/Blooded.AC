@@ -3,12 +3,12 @@
 #include "Categories.hpp"
 #include "Core.hpp"
 #include "FigureMoves.hpp"
+#include "Hurt.hpp"
 #include "Motion.hpp"
 #include "Others.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
 #include "Splash.hpp"
-#include "Strike.hpp"
 #include "WaterPump.hpp"
 
 #include <algorithm>
@@ -219,7 +219,7 @@ namespace BloodedVR::WaterDragon {
             }
             Draw();
             Drip();
-            if (phase != Phase::Ending && hit.Due(0.15)) Strike::Around(tip, 2.2f);
+            if (phase != Phase::Ending && hit.Due(0.15)) Hurt::AtPoint(tip, 2.2f);
             if (noise.Due(0.7)) PlaySound(kWaterSound, tip);
         }
     }

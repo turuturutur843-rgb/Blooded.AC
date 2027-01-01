@@ -1,10 +1,10 @@
 #include "DestructoDisc.hpp"
 #include "Blast.hpp"
 #include "Categories.hpp"
+#include "Hurt.hpp"
 #include "Ki.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
-#include "Strike.hpp"
 #include "WingShape.hpp"
 
 namespace BloodedVR::DestructoDisc {
@@ -105,7 +105,7 @@ namespace BloodedVR::DestructoDisc {
             }
             centre = centre + way * step;
             Show(1.0f);
-            if (hit.Due(0.1) && Strike::Around(centre, 1.3f) > 0) {
+            if (hit.Due(0.1) && Hurt::AtPoint(centre, 1.3f) > 0) {
                 PlaySound(kSlice, centre);
                 Scene::Vibrate(false, 0.8f, 0.08f);
             }

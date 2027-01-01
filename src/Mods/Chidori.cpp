@@ -3,10 +3,10 @@
 #include "Cast.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
+#include "Hurt.hpp"
 #include "Motion.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
-#include "Strike.hpp"
 #include "WaterPlan.hpp"
 
 #include <array>
@@ -61,7 +61,7 @@ namespace BloodedVR::Chidori {
             }
             Sparks(hand);
             SetVelocity(way * Options::chidoriSpeed.Float());
-            if (!hit.Due(0.05) || Strike::Around(hand, 2.0f) == 0 || struck) return;
+            if (!hit.Due(0.05) || Hurt::AtPoint(hand, 2.0f) == 0 || struck) return;
             struck = true;
             PlaySound(kThunder, hand);
             Scene::Vibrate(false, 1.0f, 0.2f);
@@ -96,6 +96,6 @@ namespace BloodedVR::Chidori {
     }
 
     void Register() {
-        Registry::AddToggle(Category::kJutsus, "Chidori", "Hold the right trigger to charge lightning in your hand, let go to dash and strike monsters", Run, {}, Stop, Cast::kTriggerMods);
+        Registry::AddToggle(Category::kJutsus, "Chidori", "Hold the right trigger to charge lightning in your hand, then let go to dash forward in a burst of lightning", Run, {}, Stop, Cast::kTriggerMods);
     }
 }

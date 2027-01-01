@@ -4,10 +4,10 @@
 #include "Cloud.hpp"
 #include "Core.hpp"
 #include "Fire.hpp"
+#include "Hurt.hpp"
 #include "Motion.hpp"
 #include "Others.hpp"
 #include "Pace.hpp"
-#include "Strike.hpp"
 #include "Swarm.hpp"
 #include "WaterPump.hpp"
 
@@ -220,7 +220,7 @@ namespace BloodedVR::Flood {
             Float(centre);
             Swim(head, level);
             if (hit.Due(0.3)) {
-                Strike::Hit([centre, radius](Vector3 position) {
+                Hurt::Scan([centre, radius](NetPlayer*, Vector3 position) {
                     return position.y < centre.y && position.y > ground - 1.0f && Vector3::Distance(Vector3(position.x, centre.y, position.z), centre) < radius;
                 });
             }
@@ -237,7 +237,7 @@ namespace BloodedVR::Flood {
     }
 
     void Register() {
-        Registry::AddToggle(Category::kAbilities, "Flood", "Water rises around you. Loose items float on it, monsters drown and you can swim", Run,
+        Registry::AddToggle(Category::kAbilities, "Flood", "Water rises around you. Loose items float on it, fires are put out and you can swim", Run,
                             [] {
                                 running = false;
                                 WaterPump::Ready();

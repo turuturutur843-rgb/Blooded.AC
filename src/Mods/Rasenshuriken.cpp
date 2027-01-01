@@ -4,11 +4,11 @@
 #include "Categories.hpp"
 #include "Cloud.hpp"
 #include "Core.hpp"
+#include "Hurt.hpp"
 #include "Motion.hpp"
 #include "Others.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
-#include "Strike.hpp"
 #include "Swarm.hpp"
 #include "WaterPlan.hpp"
 
@@ -116,7 +116,7 @@ namespace BloodedVR::Rasenshuriken {
             if (!blocked) centre = centre + way * step;
             travelled += step;
             Show(0.4f, 1.6f, Spin(side.sqrMagnitude() > 0.01f ? Vector3::Normalize(side) : kUp, 0.25f));
-            const bool met = blocked || travelled > kFarthest || Others::Ahead(centre + way * step, way, kPersonal) || (hit.Due(0.05) && Strike::Nearest(centre, 1.8f));
+            const bool met = blocked || travelled > kFarthest || Others::Ahead(centre + way * step, way, kPersonal);
             if (!met) return;
             PlaySound(kImpulse, centre);
             Become(Phase::Storm);
@@ -139,8 +139,8 @@ namespace BloodedVR::Rasenshuriken {
             const float free = std::max(Others::Nearest(centre) - 0.8f, 0.2f) * 2.0f;
             Show(std::min(0.5f + 0.9f * grown, free), std::min(1.8f, free), Quaternion(0.0f, 0.0f, 0.0f, 1.0f));
             if (collect.Due(0.4)) caught.Collect(centre, range, 20);
+            if (hit.Due(0.2)) Hurt::AtPoint(centre, range);
             caught.Move([](Vector3 position) { return Swarm::MissPlayers(position, Around(position)); });
-            if (hit.Due(0.2)) Strike::Around(centre, range);
             if (gust.Due(0.2)) PlayEffect(kWind, centre, Scene::Look(WaterShapes::Ring(static_cast<float>(gusts++) * 2.4f, 1.0f, 0.2f)));
             if (noise.Due(0.5)) PlaySound(kSlash, centre);
             if (since < kStormTime) return;

@@ -235,10 +235,6 @@ namespace BloodedVR::Prefabs {
         static BNM::Method<Il2CppObject*> getInstance = type.GetMethod("get_instance", 0);
         static BNM::Method<Il2CppObject*> getByName = type.GetMethod("GetByName", 1);
         static BNM::Method<Il2CppObject*> spawn = Find("PrefabGenerator").GetMethod("SpawnNetworkObject", 3);
-        if (std::find(Data::mobs.begin(), Data::mobs.end(), name) != Data::mobs.end()) {
-            Runtime::Notify("Blocked", "Monsters crash the game as prefabs, use Spawn Monster");
-            return nullptr;
-        }
         Il2CppObject* sheet = getInstance();
         Il2CppObject* prefab = sheet ? getByName[sheet](BNM::CreateMonoString(name)) : nullptr;
         if (!prefab) {
@@ -268,7 +264,7 @@ namespace BloodedVR::Prefabs {
                 ItemMods::SpawnMany(1.5f, [place = hit.point + Vector3(0.0f, 0.1f, 0.0f), name = Picked(), facing = Facing()](Vector3 offset) { return Spawn(name, place + offset, facing); });
             });
         }, {}, [] { spawnGun.Hide(); }, kGunNames).supported = CanSpawn;
-        AddToggle(category, "Prefab Delete Gun", "Deletes prefabs, items and monsters you spawned", [] {
+        AddToggle(category, "Prefab Delete Gun", "Deletes prefabs and items you spawned", [] {
             deleteGun.Tick(0.2f, DeleteAimed);
         }, {}, [] { deleteGun.Hide(); }, kGunNames).supported = CanDelete;
         AddButton(category, "Spawn Prefab", "Spawns the picked prefab in front of you", [] {

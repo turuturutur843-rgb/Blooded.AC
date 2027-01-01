@@ -7,9 +7,7 @@
 #include "Loot.hpp"
 #include "Motion.hpp"
 #include "Others.hpp"
-#include "Pace.hpp"
 #include "Prop.hpp"
-#include "Strike.hpp"
 
 #include <optional>
 
@@ -21,14 +19,10 @@ namespace BloodedVR::Substitution {
         constexpr const char* kLog = "item_wood_log";
         constexpr int kPuff = 68;
         constexpr int kPoof = 628;
-        constexpr float kDanger = 2.8f;
         constexpr double kLogStays = 8.0;
-        constexpr double kRest = 6.0;
 
         Ref<::Component> log;
-        Pace watch;
         double logEnds = 0.0;
-        double rested = 0.0;
 
         std::optional<Vector3> Spot(Vector3 here) {
             const Vector3 back = Figure::Ahead() * -1.0f;
@@ -60,7 +54,6 @@ namespace BloodedVR::Substitution {
                 Runtime::Notify(kTitle, "There is no free spot near you");
                 return;
             }
-            rested = Runtime::Now() + kRest;
             DropLog();
             log.Set(ItemMods::Spawn(kLog, here + kDown * 0.4f, Spin(Figure::Ahead(), 1.5708f)));
             logEnds = Runtime::Now() + kLogStays;
@@ -74,12 +67,10 @@ namespace BloodedVR::Substitution {
     void Tick() {
         const double now = Runtime::Now();
         if (log.Get() && now >= logEnds) DropLog();
-        if (!Options::swapAuto.On() || now < rested || !watch.Due(0.1) || !NetPlayer::Local()) return;
-        if (Strike::Nearest(player->Head()->GetPosition(), kDanger)) Swap();
     }
 
     void Register() {
-        Registry::AddButton(Category::kJutsus, kTitle, "Poof, only a wood log is left and you stand somewhere else. It can also do this when a monster gets close", Swap)
+        Registry::AddButton(Category::kJutsus, kTitle, "Poof, only a wood log is left and you stand somewhere else", Swap)
                 .supported = [] { return ItemMods::CanSpawn() && Loot::Supported(); };
     }
 }
