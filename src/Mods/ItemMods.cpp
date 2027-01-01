@@ -619,7 +619,7 @@ namespace BloodedVR::ItemMods {
             nextFind = 0.0;
         }
 
-        enum class RoomItemAction { Bring, Randomize, Tiny, Giant };
+        enum class RoomItemAction { Bring, Randomize, Tiny, Giant, Color };
         struct RoomItemTask {
             Ref<::Component> item;
             Look look;
@@ -638,6 +638,7 @@ namespace BloodedVR::ItemMods {
                 RoomItemTask& task = roomItemTasks.emplace_back();
                 task.item.Set(item);
                 if (action == RoomItemAction::Randomize) task.look = RandomLook();
+                else if (action == RoomItemAction::Color) task.look.paint = PickedPaint();
                 else if (action == RoomItemAction::Tiny) task.look.size = -1.0f;
                 else if (action == RoomItemAction::Giant) task.look.size = 1.0f;
                 task.destination = centre + Spread(index++);
@@ -645,7 +646,8 @@ namespace BloodedVR::ItemMods {
             }
             const char* title = action == RoomItemAction::Bring ? "Bring All Items"
                     : action == RoomItemAction::Randomize ? "Randomize All Items"
-                    : action == RoomItemAction::Tiny ? "Tiny All Items" : "Giant All Items";
+                    : action == RoomItemAction::Tiny ? "Tiny All Items"
+                    : action == RoomItemAction::Giant ? "Giant All Items" : "Color All Items";
             if (roomItemTasks.empty()) {
                 Runtime::Notify(title, "No room items found");
                 return;
@@ -656,6 +658,7 @@ namespace BloodedVR::ItemMods {
 
         void BringAllItems() { StartRoomItemAction(RoomItemAction::Bring); }
         void RandomizeAllItems() { StartRoomItemAction(RoomItemAction::Randomize); }
+        void ColorAllItems() { StartRoomItemAction(RoomItemAction::Color); }
         void TinyAllItems() { StartRoomItemAction(RoomItemAction::Tiny); }
         void GiantAllItems() { StartRoomItemAction(RoomItemAction::Giant); }
 
@@ -959,9 +962,11 @@ namespace BloodedVR::ItemMods {
         randomSpawned = &random;
         for (Mod* mod : {colourSpawned, resizeSpawned, randomSpawned}) mod->supported = CanEdit;
 
-        AddButton(Category::kEditItems, "Color Held Item", "Gives the item in your hand the color from Item Settings", [] {
+        AddButton(Category::kItemColor, "Color Held Item", "Applies the color selected in the wheel to the item in your hand", [] {
             ForHeld("Color Held Item", [](::Component* item) { Apply(item, {PickedPaint(), {}}); });
         }).supported = CanEditHeld;
+        AddButton(Category::kItemColor, "Color All Items", "Applies the selected color to every loose or held item in the room", ColorAllItems)
+                .supported = CanEdit;
         AddToggle(Category::kEditItems, "Color Held Item (Loop)", "While holding an item, right grip increases its current hue by 1 and left grip decreases it by 1", ColorHeldItemLoop,
                   {}, [] { nextHeldColour = 0.0; }).supported = [] {
             return CanEditHeld() && HasMethod("GrabbableObject", "get_colorHue", 0) && HasMethod("GrabbableObject", "get_colorSaturation", 0);
