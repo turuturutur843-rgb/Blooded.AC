@@ -28,6 +28,7 @@
 #include <optional>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 namespace BloodedVR::BurgerBot {
     using namespace Game;
@@ -63,6 +64,7 @@ namespace BloodedVR::BurgerBot {
             int batch = 0;
             bool gift = false;
             bool again = false;
+            std::vector<ItemMods::Style> contents;
         };
 
         struct Job {
@@ -310,13 +312,22 @@ namespace BloodedVR::BurgerBot {
             return contents;
         }
 
+        std::vector<ItemMods::Style> VHSTapeContents() {
+            std::vector<ItemMods::Style> contents;
+            for (const std::string& id : Data::items) {
+                if (id == "item_quest_vhs" || id.starts_with("item_quest_vhs_")) contents.push_back({id});
+            }
+            return contents;
+        }
+
         std::string Serve(const Request& request, const Job& job, ::Transform* head, std::string& problem) {
             const bool random = request.wish == Wish::RandomItem;
             const bool canopyCards = request.target == BotBrain::kCanopyCardsBag;
+            const bool vhsTapes = request.target == BotBrain::kVHSTapesBag;
             const bool gift = !request.player.empty() && request.player != job.speaker;
-            if (canopyCards && !Giveaway::CanFill()) return problem = "I cannot fill a golden bag in this game version.", "";
-            if (!random && !canopyCards && SpawnGuard::Blocked(request.target)) return problem = "Sorry, that item is not safe.", "";
-            if (!random && gift && BotBrain::Harmful(request.target)) return problem = "I do not give that to other players.", "";
+            if ((canopyCards || vhsTapes) && !Giveaway::CanFill()) return problem = "I cannot fill a large backpack in this game version.", "";
+            if (!random && !canopyCards && !vhsTapes && SpawnGuard::Blocked(request.target)) return problem = "Sorry, that item is not safe.", "";
+            if (!random && !canopyCards && !vhsTapes && gift && BotBrain::Harmful(request.target)) return problem = "I do not give that to other players.", "";
             std::vector<::Transform*> places;
             if (request.player == BotBrain::kEveryone) {
                 for (const auto& other : others) if (::Transform* found = HeadOf(other.get())) places.push_back(found);
@@ -326,6 +337,28 @@ namespace BloodedVR::BurgerBot {
                 if (!places.back()) return problem = "I can not find that player.", "";
             } else {
                 places.push_back(head);
+            }
+            if (vhsTapes) {
+                const std::vector<ItemMods::Style> contents = VHSTapeContents();
+                if (contents.empty()) return problem = "I could not find any VHS tapes in the item list.", "";
+                const std::size_t bagCount = (contents.size() + Giveaway::kMaxBagItems - 1) / Giveaway::kMaxBagItems;
+                for (::Transform* place : places) {
+                    const Vector3 centre = Before(place);
+                    std::size_t bagIndex = 0;
+                    for (std::size_t first = 0; first < contents.size(); first += Giveaway::kMaxBagItems) {
+                        const std::size_t last = std::min(first + Giveaway::kMaxBagItems, contents.size());
+                        Order order;
+                        order.id = BotBrain::kVHSTapesBag;
+                        order.place = centre + ItemMods::Pile(static_cast<int>(bagIndex++)) * 2.0f + Vector3(0.0f, 0.1f, 0.0f);
+                        order.batch = batch;
+                        order.gift = gift;
+                        order.contents.assign(contents.begin() + static_cast<std::ptrdiff_t>(first), contents.begin() + static_cast<std::ptrdiff_t>(last));
+                        orders.push_back(std::move(order));
+                    }
+                }
+                const std::string bags = bagCount == 1 ? "one large backpack" : BotBrain::Number(static_cast<int>(bagCount)) + " large backpacks";
+                const std::string set = bags + " with all " + BotBrain::Number(static_cast<int>(contents.size())) + " VHS tapes, 30 per bag";
+                return places.size() > 1 ? "A full set for everyone: " + set + " each." : set + ".";
             }
             const std::vector<std::string> choices = random ? (request.target.empty() ? Data::items : BotBrain::Choices(request.target)) : std::vector<std::string>{};
             const bool bag = BotBrain::IsBag(request.target);
@@ -561,11 +594,13 @@ namespace BloodedVR::BurgerBot {
             const Order order = std::move(orders.front());
             orders.pop_front();
             const bool canopyCards = order.id == BotBrain::kCanopyCardsBag;
+            const bool vhsTapes = order.id == BotBrain::kVHSTapesBag;
             const bool bag = BotBrain::IsBag(order.id);
             const Giveaway::Kind kind = order.id == BotBrain::kMoneyBag ? Giveaway::Kind::Money : Giveaway::Kind::Giveaway;
             nextSpawn = now + (now < slowUntil ? kSlowGap : bag ? kBagGap : kSpawnGap);
             const bool styled = order.hue >= 0 || order.size != 0.0f;
             ::Component* item = canopyCards ? Giveaway::SpawnFilled(order.place, CanopyCardContents(), 35)
+                              : vhsTapes ? Giveaway::SpawnFilled(order.place, order.contents)
                               : bag ? Giveaway::Spawn(order.place, order.gift, kind)
                               : styled ? ItemMods::SpawnStyled(order.id, order.place, Quaternion(), std::max(order.hue, 0), order.hue >= 0 ? 127 : 0, order.size)
                                        : ItemMods::Spawn(order.id, order.place, Quaternion());
