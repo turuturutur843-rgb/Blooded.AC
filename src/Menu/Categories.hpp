@@ -39,7 +39,6 @@ namespace BloodedVR::Category {
     inline constexpr const char* kPrefabs = "Prefabs";
     inline constexpr const char* kPrefabList = "Prefab List";
 
-    inline constexpr const char* kMonsterList = "Monster List";
     inline constexpr const char* kMomBoss = "Mom Boss";
 
     inline constexpr const char* kWeapons = "Weapons";
@@ -94,7 +93,6 @@ namespace BloodedVR::Category {
             {kInventions, kItems},
             {kPrefabs, kItems},
             {kPrefabList, kPrefabs},
-            {kMonsterList, kSpawnItems},
             {kMomBoss, kItems},
             {kWeapons, kTop},
             {kHeldWeapons, kWeapons},
@@ -127,11 +125,10 @@ namespace BloodedVR::Category {
             "Punch Mod", "Give Self Money", "Ghost Monkey", "Invisible", "Rig Gun", "Grab Rig",
             "Fake Lag", "Spin Bot", "Head Trick", "Night Vision", "Head Lamp", "Wrist Info",
             "Performance Mode", "Radar", "Player Names", "Player Boxes", "Player Tracers", "Show Whitelist Target", "Whitelist Spawn Picked Item At Hand", "Whitelist Spawn Picked Prefab At Hand", "Whitelist Play Picked Effect At Hand", "Whitelist Light Fire At Hand", "Whitelist Blast At Hand", "Whitelist Splash At Hand", "Whitelist Smoke Puff At Hand", "Whitelist Smoke Burst At Hand", "Whitelist Fire Projectile From Hand", "Loot Names",
-            "Monster Names", "Monster Boxes", "Monster Tracers",
             "Spawn Mom Boss", "Spawn Mom At Me", "Mom Reset Game", "Mom Easy Mode", "Mom Always Win",
             "Mom Toy Block", "Mom Simon Says", "Mom Floor Slap", "Mom Blade Ball", "Mom Summon Zombies",
             "Mom Supply Burst", "Horde On", "Horde Off", "Mom Kill Zombies", "Mom Success", "Mom Death",
-            "Mom Boss to Me", "Teleport All To Me", "Teleport All To Mom Boss", "Breadcrumb Trail", "No Monster Grab", "Recall Item",
+            "Mom Boss to Me", "Teleport All To Me", "Teleport All To Mom Boss", "Breadcrumb Trail", "Recall Item",
             "Bring My Items", "Item Finder", "Item Lock", "Grab Anywhere", "Spawn Item", "Item Gun",
             "Item Launcher", "Picked Item Batch", "Item Rain", "Random Item", "Random Item Gun", "Random Item Launcher",
             "Random Item Batch", "Giveaway Bags", "Money Bags", "Bags In Bags", "Water Shapes", "Get Super Soaker",
@@ -140,8 +137,8 @@ namespace BloodedVR::Category {
             "Rainbow Held Item", "Resize Spawned Items", "Color Spawned Items", "Randomize Spawned Items", "Randomize My Items", "Loot Gun",
             "Gather Loot", "Send Nearby Loot", "Auto Send Loot", "Builder Mode", "Undo Block", "Clear Build",
             "Save Build", "Load Build", "Spawn Goop Build", "Spawn Prefab", "Prefab Gun", "Prefab Delete Gun",
-            "Delete Last Prefab", "Delete All Prefabs", "Unblock Crashed Spawns", "Spawn Monster", "Monster Gun", "Monster Shield",
-            "Monster Alarm", "Freeze Monsters", "Kill All Monsters", "Rainbow Monsters", "Projectile Gun", "Spawn Projectiles",
+            "Delete Last Prefab", "Delete All Prefabs", "Unblock Crashed Spawns",
+            "Projectile Gun", "Spawn Projectiles",
             "Infinite Ammo", "Rapid Fire", "No Gun Cooldown", "No Shotgun Cooldown", "No Recoil", "No Laser Overheat",
             "Infinite Laser Range", "Get Arena Guns", "Arena Guns", "Endless Flare Gun", "Endless Revolver", "Air Strike",
             "Hollow Purple", "Item Domain", "Item Black Hole", "Rasengan", "Rasenshuriken", "Chidori",
@@ -180,7 +177,6 @@ namespace BloodedVR::Category {
             {"Red And Blue", "Abilities"},
             {"Jutsus", ""},
             {"Dragon Ball", ""},
-            {"Monster", ""},
             {"Gun", ""},
             {"Power", ""},
             {"Air Strike", "Power"},
