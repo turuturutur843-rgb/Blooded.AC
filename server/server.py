@@ -807,7 +807,7 @@ async def ask_bot_ai(text: str, items: list[str], force_invention: bool = False)
                 {"role": "user", "content": user},
             ],
         }
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", "X-MimicGate-Thread-Mode": "fresh"}
     if SERVICES["ai_api_key"]:
         headers["Authorization"] = "Bearer " + SERVICES["ai_api_key"]
     timeout = ClientTimeout(total=40, connect=8)
