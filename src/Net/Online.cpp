@@ -100,7 +100,7 @@ namespace BloodedVR::Online {
         std::deque<std::string> outbox;
         std::deque<std::string> micOutbox;
         std::vector<std::int16_t> micPending;
-        std::atomic<bool> micSharing{true};
+        std::atomic<bool> micSharing{false};
         std::atomic<bool> roomTeleportsEnabled{true};
         double nextRoomTeleport = 0.0;
         bool micStreaming = false;
