@@ -8,7 +8,7 @@
 
 namespace BloodedVR::BotBrain {
     enum class Wish {
-        None, Listen, Item, RandomItem, ToPlayer, ToSpeaker, NearestPlayer, RandomPlayer, GoBack, Clean, Cancel, AskItem, AskPlayer, Maybe, Have,
+        None, Listen, Item, RandomItem, Invention, ToPlayer, ToSpeaker, NearestPlayer, RandomPlayer, GoBack, Clean, Cancel, AskItem, AskPlayer, Maybe, Have,
         UnknownItem, UnknownPlayer, CantBring, Greet, WhereIs, WhoIsHere, Time, Coin, Dice, Sum, MyName, Repeat, Menu, Hello, Help, Who, Maker, GitHub, Discord, Beef, Truce, Age, HowAreYou,
         Robot, Love, Praise, Insult, Bye, Joke, Fact, Sing, EightBall, Burger, Thanks, Okay, Quiet, Impossible, Confused,
         Switch, UnknownMod
@@ -21,6 +21,7 @@ namespace BloodedVR::BotBrain {
         float size = 0.0f;
         int hue = -1;
         std::string player;
+        std::string layout;
     };
 
     struct Memory {

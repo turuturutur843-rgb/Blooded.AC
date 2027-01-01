@@ -6,6 +6,7 @@
 #include "Game.hpp"
 #include "Giveaway.hpp"
 #include "ItemMods.hpp"
+#include "Inventions.hpp"
 #include "Prefabs.hpp"
 #include "RobotVoice.hpp"
 #include "Sound.hpp"
@@ -391,6 +392,13 @@ namespace BloodedVR::BurgerBot {
                 case Wish::RandomPlayer: return others.empty() ? "Nobody else is here." : GoTo(others[static_cast<std::size_t>(std::rand()) % others.size()].get());
                 case Wish::GoBack: return GoBack();
                 case Wish::Clean: return Clean(request.target == "all");
+                case Wish::Invention: {
+                    if (request.count > 250) return "I can only fit 250 items in one invention.";
+                    const std::string name = Inventions::SpawnCustom(request.target, request.count, request.layout);
+                    if (name.empty()) return "I could not build that invention.";
+                    served.push_back(name);
+                    return {};
+                }
                 case Wish::Item: case Wish::RandomItem: {
                     std::string problem;
                     std::string text = Serve(request, job, head, problem);
@@ -445,7 +453,7 @@ namespace BloodedVR::BurgerBot {
 
         bool Works(const Request& request) {
             switch (request.wish) {
-                case Wish::Item: case Wish::RandomItem: case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: case Wish::GoBack: case Wish::Clean: return true;
+                case Wish::Item: case Wish::RandomItem: case Wish::Invention: case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: case Wish::GoBack: case Wish::Clean: return true;
                 default: return false;
             }
         }
@@ -453,6 +461,7 @@ namespace BloodedVR::BurgerBot {
         std::string ActionCue(const Job& job) {
             for (const Request& request : job.requests) {
                 switch (request.wish) {
+                    case Wish::Invention: return "Putting that invention together.";
                     case Wish::Item: case Wish::RandomItem: return "Coming right up.";
                     case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: return "Teleporting now.";
                     case Wish::GoBack: return "Going back.";

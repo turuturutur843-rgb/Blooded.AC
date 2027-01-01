@@ -2,6 +2,7 @@
 #include "Logger.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
+#include "Data.hpp"
 #include "Game.hpp"
 #include "Prefabs.hpp"
 #include "ItemMods.hpp"
@@ -13,6 +14,7 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <list>
@@ -72,6 +74,130 @@ namespace BloodedVR::Inventions {
         std::list<std::unique_ptr<LiveState>> liveStates;
 
         std::filesystem::path Folder() { return Config::Folder() / "unityitems"; }
+
+        enum class BuiltInShape { Cluster, Row, Grid, Tower, Wall, Spiral, Ring, Stairs };
+
+        struct BuiltIn {
+            const char* key;
+            const char* filename;
+            const char* label;
+            const char* itemID;
+            BuiltInShape shape;
+        };
+
+        const std::vector<BuiltIn>& BuiltIns() {
+            static const std::vector<BuiltIn> list = {
+                {"brooms_in_one", "Blood Bot - 100 Brooms In One.json", "100 Brooms In One", "item_broom", BuiltInShape::Cluster},
+                {"brooms_side_by_side", "Blood Bot - 100 Brooms Side By Side.json", "100 Brooms Next To Each Other", "item_broom", BuiltInShape::Row},
+                {"broom_tower", "Blood Bot - Tower Of 100 Brooms.json", "Tower Of 100 Brooms", "item_broom", BuiltInShape::Tower},
+                {"broom_wall", "Blood Bot - 100 Broom Wall.json", "100 Broom Wall", "item_broom", BuiltInShape::Wall},
+                {"broom_spiral", "Blood Bot - 100 Broom Spiral.json", "100 Broom Spiral", "item_broom", BuiltInShape::Spiral},
+                {"wicked_brooms", "Blood Bot - 100 Wicked Brooms.json", "100 Wicked Brooms In One", "item_broom_halloween", BuiltInShape::Cluster},
+                {"rubber_ducks", "Blood Bot - 100 Rubber Ducks.json", "100 Rubber Ducks In One", "item_rubberducky", BuiltInShape::Cluster},
+                {"bananas", "Blood Bot - 100 Bananas.json", "100 Bananas In One", "item_banana", BuiltInShape::Cluster},
+                {"gold_bars", "Blood Bot - 100 Gold Bars.json", "100 Gold Bars In One", "item_goldbar", BuiltInShape::Cluster}
+            };
+            return list;
+        }
+
+        Json EmptyItem(const char* itemID) {
+            return {
+                {"itemID", itemID},
+                {"jsonData", ""},
+                {"stashPos", 0},
+                {"children", Json::array()},
+                {"stuckChildren", Json::array()},
+                {"grabPos", Json::array()},
+                {"grabRot", Json::array()},
+                {"state", 0},
+                {"ammo", 0},
+                {"isBlueprint", false},
+                {"scaleModifier", 0},
+                {"colorHue", 0},
+                {"colorSaturation", 0},
+                {"jellyStrength", 0},
+                {"customState", ""}
+            };
+        }
+
+        Json BuiltInDocument(const char* itemID, int count, BuiltInShape shape) {
+            Json root = EmptyItem(itemID);
+            const int attached = count - 1;
+            const int columns = std::min(10, std::max(1, attached));
+            const int rows = (attached + columns - 1) / columns;
+            for (int index = 0; index < attached; ++index) {
+                double x = 0.0;
+                double y = 0.0;
+                double z = 0.0;
+                switch (shape) {
+                    case BuiltInShape::Cluster: {
+                        const int layers = (attached + 24) / 25;
+                        x = (index % 5 - 2) * 0.18;
+                        y = (index / 25 - (layers - 1) / 2.0) * 0.18;
+                        z = (index / 5 % 5 - 2) * 0.18;
+                        break;
+                    }
+                    case BuiltInShape::Row: {
+                        const int side = index / 2 + 1;
+                        x = (index % 2 == 0 ? -side : side) * 1.1;
+                        break;
+                    }
+                    case BuiltInShape::Grid:
+                        x = (index % columns - (columns - 1) / 2.0) * 1.4;
+                        z = (index / columns - (rows - 1) / 2.0) * 1.4;
+                        break;
+                    case BuiltInShape::Tower:
+                        y = (index + 1) * 0.85;
+                        break;
+                    case BuiltInShape::Wall:
+                        x = (index % columns - (columns - 1) / 2.0) * 1.4;
+                        y = (index / columns) * 0.85;
+                        break;
+                    case BuiltInShape::Spiral: {
+                        const double angle = index * 0.52;
+                        const double radius = 0.25 + std::sqrt(static_cast<double>(index)) * 0.18;
+                        x = std::cos(angle) * radius;
+                        y = index * 0.035;
+                        z = std::sin(angle) * radius;
+                        break;
+                    }
+                    case BuiltInShape::Ring: {
+                        const double angle = 6.283185307179586 * index / std::max(1, attached);
+                        const double radius = std::max(1.5, attached * 0.055);
+                        x = std::cos(angle) * radius;
+                        z = std::sin(angle) * radius;
+                        break;
+                    }
+                    case BuiltInShape::Stairs:
+                        x = index * 0.85;
+                        y = (index + 1) * 0.45;
+                        break;
+                }
+                root["stuckChildren"].push_back({
+                    {"item", EmptyItem(itemID)},
+                    {"subParentID", 0},
+                    {"pos", {x, y, z}},
+                    {"rot", {0.0, 0.0, 0.0, 1.0}},
+                    {"posePos", {0.0, 0.0, 0.0}},
+                    {"poseRot", {0.0, 0.0, 0.0, 1.0}},
+                    {"wasDynamicStuck", false}
+                });
+            }
+            return {{"version", 1}, {"rootItem", std::move(root)}};
+        }
+
+        void InstallBuiltIns() {
+            std::error_code error;
+            std::filesystem::create_directories(Folder(), error);
+            for (const BuiltIn& builtIn : BuiltIns()) {
+                error.clear();
+                const std::filesystem::path path = Folder() / builtIn.filename;
+                if (std::filesystem::exists(path, error) && !error) continue;
+                error.clear();
+                std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+                if (stream) stream << BuiltInDocument(builtIn.itemID, 100, builtIn.shape).dump();
+            }
+        }
 
         BNM::Class StateType() {
             static BNM::Class type = Find("GrabbableItemState");
@@ -207,6 +333,7 @@ namespace BloodedVR::Inventions {
         std::vector<std::string> found;
         std::error_code error;
         std::filesystem::create_directories(Folder(), error);
+        InstallBuiltIns();
         error.clear();
         for (std::filesystem::directory_iterator it(Folder(), error), end; !error && it != end; it.increment(error)) {
             if (!it->is_regular_file(error)) continue;
@@ -443,4 +570,46 @@ namespace BloodedVR::Inventions {
             fail("Failed while " + stage);
         }
     }
+    
+    std::string SpawnBuiltIn(const std::string& key) {
+        const auto found = std::find_if(BuiltIns().begin(), BuiltIns().end(), [&](const BuiltIn& entry) { return key == entry.key; });
+        if (found == BuiltIns().end()) return {};
+        InstallBuiltIns();
+        Spawn(found->filename);
+        return found->label;
+    }
+
+    std::string SpawnCustom(const std::string& itemID, int count, const std::string& layout) {
+        if (count < 1 || count > 250) return {};
+        if (std::find(Data::items.begin(), Data::items.end(), itemID) == Data::items.end()) return {};
+
+        BuiltInShape shape;
+        if (layout == "cluster") shape = BuiltInShape::Cluster;
+        else if (layout == "row") shape = BuiltInShape::Row;
+        else if (layout == "grid") shape = BuiltInShape::Grid;
+        else if (layout == "tower") shape = BuiltInShape::Tower;
+        else if (layout == "wall") shape = BuiltInShape::Wall;
+        else if (layout == "spiral") shape = BuiltInShape::Spiral;
+        else if (layout == "ring") shape = BuiltInShape::Ring;
+        else if (layout == "stairs") shape = BuiltInShape::Stairs;
+        else return {};
+
+        std::error_code error;
+        std::filesystem::create_directories(Folder(), error);
+        if (error) return {};
+
+        std::string filename = "Blood Bot - Generated " + std::to_string(count) + " " + itemID + " " + layout + ".json";
+        const std::filesystem::path path = Folder() / filename;
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        if (!stream) return {};
+        stream << BuiltInDocument(itemID.c_str(), count, shape).dump();
+        stream.close();
+        if (!stream) return {};
+
+        Spawn(filename);
+        std::string label = itemID.starts_with("item_") ? itemID.substr(5) : itemID;
+        std::replace(label.begin(), label.end(), '_', ' ');
+        return std::to_string(count) + " " + label + " " + layout;
+    }
+
 }
