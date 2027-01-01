@@ -620,23 +620,36 @@ namespace BloodedVR::BurgerBot {
                 }
                 const std::string reply = result.value("reply", std::string());
                 std::vector<Request> requests;
+                std::string inventionResult;
                 const auto actions = result.find("actions");
                 if (actions != result.end() && actions->is_array()) {
                     for (const auto& action : *actions) {
-                        if (!action.is_object() || action.value("type", std::string()) != "spawn") continue;
-                        const std::string id = action.value("item_id", std::string());
-                        if (id.empty() || std::find(Data::items.begin(), Data::items.end(), id) == Data::items.end() ||
-                            SpawnGuard::Blocked(id) || BotBrain::Harmful(id)) continue;
-                        Request request;
-                        request.wish = Wish::Item;
-                        request.target = id;
-                        request.count = std::clamp(action.value("count", 1), 1, 250);
-                        requests.push_back(std::move(request));
-                        if (requests.size() >= 3) break;
+                        if (!action.is_object()) continue;
+                        const std::string type = action.value("type", std::string());
+                        if (type == "spawn") {
+                            const std::string id = action.value("item_id", std::string());
+                            if (id.empty() || std::find(Data::items.begin(), Data::items.end(), id) == Data::items.end() ||
+                                SpawnGuard::Blocked(id) || BotBrain::Harmful(id)) continue;
+                            Request request;
+                            request.wish = Wish::Item;
+                            request.target = id;
+                            request.count = std::clamp(action.value("count", 1), 1, 250);
+                            requests.push_back(std::move(request));
+                            if (requests.size() >= 3) break;
+                        } else if (type == "invention" && inventionResult.empty()) {
+                            const auto root = action.find("rootItem");
+                            if (root == action.end() || !root->is_object()) continue;
+                            const std::string name = action.value("name", std::string("AI Invention"));
+                            inventionResult = Inventions::SpawnGenerated(name, root->dump());
+                        }
                     }
                 }
                 if (requests.empty()) {
-                    Speak(reply.empty() ? "I could not turn that into an item action. Try naming an item from my list." : reply);
+                    if (inventionResult.empty()) {
+                        Speak(reply.empty() ? "I could not make that from the available items. Try another request." : reply);
+                    } else {
+                        Speak(reply.empty() ? "I built " + inventionResult + "." : reply);
+                    }
                     return;
                 }
                 Job job{std::move(requests), speakerName, heard.mine, reply};
