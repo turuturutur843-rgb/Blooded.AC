@@ -918,7 +918,7 @@ namespace BloodedVR::Inventions {
     }
 
 
-    void Spawn(const std::string& name) {
+    bool Spawn(const std::string& name) {
         std::string stage = "checking invention file";
         Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
         const auto fail = [&](const std::string& message) {
@@ -932,7 +932,7 @@ namespace BloodedVR::Inventions {
             std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
             if (filename.filename() != filename || extension != ".json") {
                 fail("Choose a .json file from the list");
-                return;
+                return false;
             }
             stage = "opening invention file";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
@@ -941,12 +941,12 @@ namespace BloodedVR::Inventions {
             const std::uintmax_t size = std::filesystem::file_size(path, error);
             if (error || size == 0 || size > kMaxFileBytes) {
                 fail("File is missing, empty or too large");
-                return;
+                return false;
             }
             std::ifstream stream(path, std::ios::binary);
             if (!stream) {
                 fail("Could not read " + name);
-                return;
+                return false;
             }
             stage = "parsing invention JSON";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
@@ -956,13 +956,13 @@ namespace BloodedVR::Inventions {
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
             if (!ExtractRoot(document, rootJson)) {
                 fail("No root item was found in " + name);
-                return;
+                return false;
             }
             stage = "checking game API layout";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
             if (!LayoutSupported()) {
                 fail("This game's API item layout is not supported");
-                return;
+                return false;
             }
             stage = "looking up the game's invention JSON parser";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
@@ -970,7 +970,7 @@ namespace BloodedVR::Inventions {
             BNM::Method<ApiUserLoadoutItem> parseLoadoutItem = parserType.GetMethod("ParseLoadoutItemJson", 1);
             if (!parserType.IsValid() || !parseLoadoutItem.IsValid()) {
                 fail("The game's invention JSON parser was not found");
-                return;
+                return false;
             }
             Il2CppObject* parserInstance = nullptr;
             if (!parseLoadoutItem._isStatic) {
@@ -979,11 +979,11 @@ namespace BloodedVR::Inventions {
                 const BNM::Exception parserException = BNM::TryInvoke([&] { parserInstance = parserType.CreateNewObjectParameters(); });
                 if (parserException.IsValid()) {
                     fail("JSON parser initialization failed: " + parserException.ClassName() + ": " + parserException.Message());
-                    return;
+                    return false;
                 }
                 if (!parserInstance) {
                     fail("Could not create the game's invention JSON parser");
-                    return;
+                    return false;
                 }
             }
             stage = "parsing invention with the game's own parser";
@@ -996,11 +996,11 @@ namespace BloodedVR::Inventions {
             });
             if (parseException.IsValid()) {
                 fail("Game JSON parser failed: " + parseException.ClassName() + ": " + parseException.Message());
-                return;
+                return false;
             }
             if (!apiItem.itemID) {
                 fail("The game's parser returned an empty root item");
-                return;
+                return false;
             }
             stage = "looking up original TempStateRoot methods";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
@@ -1011,14 +1011,14 @@ namespace BloodedVR::Inventions {
             BNM::Method<void> fromAPI = stateType.GetMethod("FromAPI", 5);
             if (!stateType.IsValid() || !rootType.IsValid() || !rootCtor.IsValid() || !getState.IsValid() || !fromAPI.IsValid()) {
                 fail("Game invention state methods are unavailable");
-                return;
+                return false;
             }
             stage = "creating TempStateRoot<GrabbableItemState>";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
             Il2CppObject* stateRoot = rootType.CreateNewInstance();
             if (!stateRoot) {
                 fail("Could not create the invention state root");
-                return;
+                return false;
             }
             auto stateHold = std::make_unique<LiveState>();
             stateHold->root.Set(stateRoot);
@@ -1027,7 +1027,7 @@ namespace BloodedVR::Inventions {
             const BNM::Exception rootException = BNM::TryInvoke([&] { rootCtor[stateRoot](static_cast<Il2CppObject*>(nullptr)); });
             if (rootException.IsValid()) {
                 fail("State root failed: " + rootException.ClassName() + ": " + rootException.Message());
-                return;
+                return false;
             }
             stage = "reading GrabbableItemState from TempStateRoot";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
@@ -1035,18 +1035,18 @@ namespace BloodedVR::Inventions {
             const BNM::Exception getStateException = BNM::TryInvoke([&] { state = getState[stateRoot](); });
             if (getStateException.IsValid()) {
                 fail("State root failed: " + getStateException.ClassName() + ": " + getStateException.Message());
-                return;
+                return false;
             }
             if (!state) {
                 fail("The initialized state root returned no item state");
-                return;
+                return false;
             }
             stage = "converting invention data with FromAPI";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
             const BNM::Exception fromAPIException = BNM::TryInvoke([&] { fromAPI[state](apiItem, ItemVersion(document), false, false, true); });
             if (fromAPIException.IsValid()) {
                 fail("FromAPI failed: " + fromAPIException.ClassName() + ": " + fromAPIException.Message());
-                return;
+                return false;
             }
             stage = "applying stashable setting";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
@@ -1054,7 +1054,7 @@ namespace BloodedVR::Inventions {
                 BNM::Method<void> setBlueprint = stateType.GetMethod("SetIsBlueprintRecursive", 1);
                 if (!setBlueprint.IsValid()) {
                     fail("Stashable mode is unavailable in this game version");
-                    return;
+                    return false;
                 }
                 setBlueprint[state](false);
             }
@@ -1063,7 +1063,7 @@ namespace BloodedVR::Inventions {
             const std::string id = StringValue(rootJson, "itemID");
             if (!player || !player->Head()) {
                 fail("Join a room before spawning an invention");
-                return;
+                return false;
             }
             const Vector3 head = player->Head()->GetPosition();
             Vector3 forward = player->Head()->GetForward();
@@ -1075,30 +1075,33 @@ namespace BloodedVR::Inventions {
             static BNM::Method<Il2CppObject*> oldSpawn = Find("PrefabGenerator").GetMethod("SpawnItem", {"itemID", "position", "rotation", "onBeforeSpawned"});
             if (!spawn.IsValid() && !oldSpawn.IsValid()) {
                 fail("PrefabGenerator.SpawnItem was not found");
-                return;
+                return false;
             }
             stage = "resolving PrefabGenerator instance";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
             static BNM::Field<Il2CppObject*> generatorField = Find("PrefabGenerator").GetField("_instance");
             if (!generatorField.IsValid()) {
                 fail("PrefabGenerator instance field was not found");
-                return;
+                return false;
             }
             Il2CppObject* generator = generatorField.Get();
             if (!generator) {
                 fail("PrefabGenerator is not initialized");
-                return;
+                return false;
             }
             stage = "calling PrefabGenerator.SpawnItem";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
-            if (!SpawnGuard::Begin(id)) return;
+            if (!SpawnGuard::Begin(id)) {
+                fail("The root item is blocked because it crashed the game previously");
+                return false;
+            }
             InventionSpawnScope preserveItems;
             Il2CppObject* networkObject = spawn.IsValid()
                 ? spawn[generator](BNM::CreateMonoString(id), position, Quaternion::LookRotation(forward), nullptr, 1)
                 : oldSpawn[generator](BNM::CreateMonoString(id), position, Quaternion::LookRotation(forward), nullptr);
             if (!networkObject) {
                 fail("The game could not spawn the root item");
-                return;
+                return false;
             }
             stage = "locating spawned GrabbableItem";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
@@ -1108,12 +1111,12 @@ namespace BloodedVR::Inventions {
             if (!item || !item->Alive()) item = spawned->GetComponentInChildren(ItemType().GetMonoType(), true);
             if (!item || !item->Alive()) {
                 fail("The spawned object has no GrabbableItem component");
-                return;
+                return false;
             }
             static BNM::Method<void> deserialize = ItemType().GetMethod("Deserialize", 5);
             if (!deserialize.IsValid()) {
                 fail("GrabbableItem.Deserialize was not found");
-                return;
+                return false;
             }
             stage = "deserializing invention into spawned item";
             Logger::SetCheckpoint(("Invention " + name + ": " + stage).c_str());
@@ -1126,10 +1129,13 @@ namespace BloodedVR::Inventions {
             Prune();
             Logger::Write(Logger::Level::Info, "Inventions", "Spawned " + name);
             Runtime::Notify("Invention Spawned", name);
+            return true;
         } catch (const std::exception& error) {
             fail("Failed while " + stage + ": " + error.what());
+            return false;
         } catch (...) {
             fail("Failed while " + stage);
+            return false;
         }
     }
     
@@ -1137,7 +1143,7 @@ namespace BloodedVR::Inventions {
         const auto found = std::find_if(BuiltIns().begin(), BuiltIns().end(), [&](const BuiltIn& entry) { return key == entry.key; });
         if (found == BuiltIns().end()) return {};
         InstallBuiltIns();
-        Spawn(found->filename);
+        if (!Spawn(found->filename)) return {};
         return found->label;
     }
 
@@ -1188,7 +1194,10 @@ namespace BloodedVR::Inventions {
                 std::filesystem::remove(path, error);
                 return {};
             }
-            Spawn(filename);
+            if (!Spawn(filename)) {
+                std::filesystem::remove(path, error);
+                return {};
+            }
             return label;
         } catch (const std::exception& error) {
             Runtime::Notify("Blood Bot AI", "Could not save the generated invention: " + std::string(error.what()));
@@ -1227,7 +1236,10 @@ namespace BloodedVR::Inventions {
         stream.close();
         if (!stream) return {};
 
-        Spawn(filename);
+        if (!Spawn(filename)) {
+            std::filesystem::remove(path, error);
+            return {};
+        }
         std::string label = itemID.starts_with("item_") ? itemID.substr(5) : itemID;
         std::replace(label.begin(), label.end(), '_', ' ');
         return std::to_string(count) + " " + label + " " + layout;
