@@ -150,10 +150,10 @@ The client sends the full item catalog for its current build, including item IDs
       "type": "invention",
       "name": "Boat",
       "rootItem": {
-        "itemID": "EXACT_CATALOG_ITEM_ID",
+        "itemID": "item_wood_pallet",
         "stuckChildren": [
           {
-            "item": { "itemID": "ANOTHER_EXACT_CATALOG_ITEM_ID" },
+            "item": { "itemID": "item_plank" },
             "subParentID": 0,
             "pos": [0, 0, 1],
             "rot": [0, 0, 0, 1],
