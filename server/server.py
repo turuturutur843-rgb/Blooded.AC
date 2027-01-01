@@ -594,10 +594,22 @@ async def ask_bot_ai(text: str, items: list[str]) -> dict:
     heard = str(text or "").strip()[:600]
     if not heard:
         raise ValueError("There is no command to interpret")
-    allowed_items = list(dict.fromkeys(
-        item for item in items[:2500]
-        if isinstance(item, str) and re.fullmatch(r"[a-z0-9_]{1,80}", item)
-    ))
+    allowed_items = []
+    seen_items = set()
+    for entry in items[:2500]:
+        if isinstance(entry, str):
+            item_id, display_name = entry, entry
+        elif isinstance(entry, dict):
+            item_id = entry.get("id", "")
+            display_name = entry.get("name", item_id)
+        else:
+            continue
+        if not isinstance(item_id, str) or not re.fullmatch(r"[a-z0-9_]{1,80}", item_id) or item_id in seen_items:
+            continue
+        if not isinstance(display_name, str):
+            display_name = item_id
+        seen_items.add(item_id)
+        allowed_items.append({"id": item_id, "name": " ".join(display_name.split())[:100]})
     if not allowed_items:
         raise RuntimeError("The in-game item catalog was empty")
     system = (
@@ -613,7 +625,7 @@ async def ask_bot_ai(text: str, items: list[str]) -> dict:
     )
     user = json.dumps({
         "spoken_command": heard,
-        "available_item_ids": allowed_items,
+        "available_items": allowed_items,
     }, ensure_ascii=False, separators=(",", ":"))
     payload = {
         "model": SERVICES["ai_model"],
@@ -655,7 +667,7 @@ async def ask_bot_ai(text: str, items: list[str]) -> dict:
     actions = []
     raw_actions = generated.get("actions", [])
     if isinstance(raw_actions, list):
-        allowed = set(allowed_items)
+        allowed = {item["id"] for item in allowed_items}
         for action in raw_actions[:3]:
             if not isinstance(action, dict) or action.get("type") != "spawn":
                 continue
@@ -703,7 +715,7 @@ async def save_staff_services(request: web.Request) -> web.Response:
     elif body.get("clear_ai_key") is True:
         SERVICES["ai_api_key"] = ""
 
-    if SERVICES["fish_model"] not in {"s3-pro", "s3-pro-free", "s2.1-pro", "s2.1-pro-free", "s2-pro"}:
+    if SERVICES["fish_model"] not in {"s3-pro", "s3-pro-free", "s2.1-pro", "s2.1-pro-free"}:
         return json_response(ok=False, status=400, error="Choose a supported Fish Audio model")
     if SERVICES["ai_api_url"]:
         try:
@@ -923,6 +935,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     await ws.send_str(json.dumps({"t": "ban_status", **current_ban(account_id)}, separators=(",", ":")))
                     build = int(db_value("build", "1") or "1")
                     await ws.send_str(json.dumps({"t": "build", "n": build}, separators=(",", ":")))
+                    await ws.send_str(json.dumps({"t": "bot_services", "ai": ai_ready(), "fish_voice": fish_ready()}, separators=(",", ":")))
                     await broadcast_online()
                     await send_show(ws)
                     if state["room"]:
@@ -934,7 +947,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     break
                 ban = current_ban(account_id)
                 if ban["banned"] and kind != "ban_check":
-                    if kind in {"build_save", "build_get", "build_delete", "join_random", "owner_poke", "owner_grant"}:
+                    if kind in {"build_save", "build_get", "build_delete", "join_random", "owner_poke", "owner_grant", "bot_ai", "bot_tts"}:
                         await result(ws, int(message.get("seq") or 0), error="This account is banned")
                     continue
 
