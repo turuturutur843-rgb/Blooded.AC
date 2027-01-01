@@ -377,7 +377,8 @@ namespace BloodedVR::BotBrain {
             const bool canopy = Any(said, {"canopy", "canopycard", "canopycards"});
             const bool cards = Any(said, {"cards", "canopycards"});
             const bool all = Any(said, {"all", "every", "each"});
-            const bool vhs = Any(said, {"vhs", "v h s"});
+            const List vhsLetters = {"v", "h", "s"};
+            const bool vhs = Any(said, {"vhs"}) || std::search(said.begin(), said.end(), vhsLetters.begin(), vhsLetters.end()) != said.end();
             if (canopy && (cards || (all && Any(said, {"card", "canopycard"})))) return kCanopyCardsBag;
             if (vhs && all) return kVHSTapesBag;
             if (Any(said, {"moneybags"})) return kMoneyBag;
