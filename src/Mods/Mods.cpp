@@ -1,5 +1,6 @@
 #include "Mods.hpp"
 #include "Online.hpp"
+#include "Game.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
 #include "Data.hpp"
@@ -555,6 +556,18 @@ namespace BloodedVR::Mods {
                     : failed > 0 ? "Teleport failed for every player" : "No other players are in this room");
         }
 
+        void JoinDiscord() {
+            static BNM::Method<void> openUrl = BNM::Class("UnityEngine", "Application").GetMethod("OpenURL", 1);
+            if (!openUrl.IsValid()) {
+                Runtime::Notify("Discord", "Could not open the browser on this game version.");
+                return;
+            }
+            const auto result = BNM::TryInvoke([&] {
+                openUrl(BNM::CreateMonoString("https://discord.gg/bxaTZasx2r"));
+            });
+            if (!result.IsValid()) Runtime::Notify("Discord", "Could not open the invite link.");
+        }
+
         double nextList = 0.0;
     }
 
@@ -564,6 +577,8 @@ namespace BloodedVR::Mods {
 
     void Register() {
         using namespace Registry;
+        AddButton(Category::kSelf, "Join Blooded.AC Discord",
+                  "Opens the Blooded.AC Discord invite in your browser", JoinDiscord);
         Mod& acceptRoomTeleports = AddToggle(Category::kOnline, "Accept Room Teleports",
             "Lets Blooded.AC users in your current room ask you to teleport to Mom Boss",
             [] {}, [] { Online::SetRoomTeleportsEnabled(true); },
