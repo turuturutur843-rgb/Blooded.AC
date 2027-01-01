@@ -513,7 +513,7 @@ namespace BloodedVR::BurgerBot {
             }
         }
 
-        void Run(const Job& job, bool cueSpoken = false) {
+        void Run(const Job& job) {
             Other* speaker = Find(job.speaker);
             ::Transform* head = HeadOf(speaker);
             if (!head) head = player->Head();
@@ -532,11 +532,7 @@ namespace BloodedVR::BurgerBot {
                 text += (text.empty() ? "" : " ") + delivered;
             }
             const std::string response = text + (text.empty() || rest.empty() ? "" : " ") + rest;
-            if (cueSpoken) {
-                if (!response.empty()) Runtime::Notify(Config::BotName(), response);
-            } else {
-                Speak(response);
-            }
+            Speak(response);
         }
 
         std::string Reply(const Request& request, const Speech::Heard& heard, Other* speaker, ::Transform* head) {
@@ -556,30 +552,30 @@ namespace BloodedVR::BurgerBot {
             }
         }
 
-        std::string ActionCue(const Job& job) {
-            for (const Request& request : job.requests) {
-                switch (request.wish) {
-                    case Wish::Invention: return "Putting that invention together.";
-                    case Wish::Item: case Wish::RandomItem: return "Coming right up.";
-                    case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: return "Teleporting now.";
-                    case Wish::GoBack: return "Going back.";
-                    case Wish::Clean: return "Cleaning up.";
-                    case Wish::Recovery: return "Saving this lobby for recovery.";
-                    case Wish::Switch: return "Changing " + request.target + ".";
-                    default: break;
-                }
+        bool Automatic(const Request& request) {
+            switch (request.wish) {
+                case Wish::ToPlayer:
+                case Wish::ToSpeaker:
+                case Wish::NearestPlayer:
+                case Wish::RandomPlayer:
+                case Wish::GoBack:
+                case Wish::Clean:
+                case Wish::Recovery:
+                case Wish::Cancel:
+                case Wish::Repeat:
+                case Wish::Menu:
+                case Wish::WhereIs:
+                case Wish::WhoIsHere:
+                case Wish::MyName:
+                case Wish::Quiet:
+                    return true;
+                default:
+                    return false;
             }
-            return "Okay, doing that now.";
         }
 
         void QueueRun(const Job& job) {
-            if (std::any_of(job.requests.begin(), job.requests.end(), [](const Request& request) { return request.wish == Wish::Quiet || request.wish == Wish::Cancel; })) return Run(job);
-            if (!Options::botVoice.On() || !SoundBoard::FreeFor(kVoice) || actionPreparing) return Run(job);
-            actionPreparing = true;
-            SpeakAction(ActionCue(job), [job] {
-                actionPreparing = false;
-                Run(job, true);
-            });
+            Run(job);
         }
 
         bool Rival(const Other* other) {
