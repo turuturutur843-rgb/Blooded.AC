@@ -304,6 +304,90 @@ namespace BloodedVR::Inventions {
             return entry && entry->is_string() ? entry->get<std::string>() : fallback;
         }
 
+        bool SafeGeneratedVector(const Json* source, std::size_t count, double limit, Json& output) {
+            if (!source || !source->is_array() || source->size() != count) return false;
+            output = Json::array();
+            for (const Json& value : *source) {
+                if (!value.is_number()) return false;
+                const double number = value.get<double>();
+                if (!std::isfinite(number) || std::abs(number) > limit) return false;
+                output.push_back(number);
+            }
+            return true;
+        }
+
+        int GeneratedInteger(const Json& source, const char* key, int fallback, int minimum, int maximum) {
+            const Json* value = Member(source, key);
+            if (!value || !value->is_number_integer()) return fallback;
+            long long number = fallback;
+            try { number = value->get<long long>(); } catch (...) { return fallback; }
+            return static_cast<int>(std::clamp(number, static_cast<long long>(minimum), static_cast<long long>(maximum)));
+        }
+
+        std::string GeneratedText(const Json& source, const char* key, const std::string& fallback, std::size_t limit) {
+            const std::string value = StringValue(source, key, fallback);
+            return value.substr(0, limit);
+        }
+
+        bool SafeGeneratedItem(const Json& source, Json& output, const std::unordered_set<std::string>& allowed,
+                               int depth, std::size_t& total) {
+            if (!source.is_object() || depth > 4 || ++total > 80) return false;
+            const std::string id = StringValue(source, "itemID");
+            if (id.empty() || !allowed.contains(id) || SpawnGuard::Blocked(id)) return false;
+
+            output = EmptyItem(id.c_str());
+            output["jsonData"] = GeneratedText(source, "jsonData", "", 4096);
+            output["customState"] = GeneratedText(source, "customState", "", 2048);
+            output["stashPos"] = GeneratedInteger(source, "stashPos", 0, 0, 1000);
+            output["state"] = GeneratedInteger(source, "state", 0, 0, 100000);
+            output["ammo"] = GeneratedInteger(source, "ammo", 0, 0, 100000);
+            output["scaleModifier"] = GeneratedInteger(source, "scaleModifier", 0, -100, 100);
+            output["colorHue"] = GeneratedInteger(source, "colorHue", 0, 0, 255);
+            output["colorSaturation"] = GeneratedInteger(source, "colorSaturation", 0, -100, 100);
+            output["jellyStrength"] = GeneratedInteger(source, "jellyStrength", 0, 0, 255);
+            const Json* blueprint = Member(source, "isBlueprint");
+            output["isBlueprint"] = blueprint && blueprint->is_boolean() ? blueprint->get<bool>() : false;
+
+            const Json* children = Member(source, "children");
+            if (children) {
+                if (!children->is_array() || children->size() > 40) return false;
+                for (const Json& child : *children) {
+                    Json safe;
+                    if (!SafeGeneratedItem(child, safe, allowed, depth + 1, total)) return false;
+                    output["children"].push_back(std::move(safe));
+                }
+            }
+
+            const Json* stuck = Member(source, "stuckChildren");
+            if (stuck) {
+                if (!stuck->is_array() || stuck->size() > 60) return false;
+                for (const Json& child : *stuck) {
+                    if (!child.is_object()) return false;
+                    const Json* item = Member(child, "item");
+                    Json safeItem;
+                    if (!item || !SafeGeneratedItem(*item, safeItem, allowed, depth + 1, total)) return false;
+                    Json pos, rot, posePos, poseRot;
+                    if (!SafeGeneratedVector(Member(child, "pos"), 3, 8.0, pos) ||
+                        !SafeGeneratedVector(Member(child, "rot"), 4, 1.5, rot) ||
+                        !SafeGeneratedVector(Member(child, "posePos"), 3, 8.0, posePos) ||
+                        !SafeGeneratedVector(Member(child, "poseRot"), 4, 1.5, poseRot)) return false;
+                    const int parent = GeneratedInteger(child, "subParentID", 0, 0, 64);
+                    const Json* dynamic = Member(child, "wasDynamicStuck");
+                    const bool wasDynamic = dynamic && dynamic->is_boolean() ? dynamic->get<bool>() : false;
+                    output["stuckChildren"].push_back({
+                        {"item", std::move(safeItem)},
+                        {"subParentID", parent},
+                        {"pos", std::move(pos)},
+                        {"rot", std::move(rot)},
+                        {"posePos", std::move(posePos)},
+                        {"poseRot", std::move(poseRot)},
+                        {"wasDynamicStuck", wasDynamic}
+                    });
+                }
+            }
+            return true;
+        }
+
         void Prune() {
             std::erase_if(liveStates, [](const std::unique_ptr<LiveState>& state) { return !state->item.Get(); });
         }
@@ -1080,6 +1164,64 @@ namespace BloodedVR::Inventions {
         InstallBuiltIns();
         Spawn(found->filename);
         return found->label;
+    }
+
+    std::string SpawnGenerated(const std::string& name, const std::string& rootJson) {
+        try {
+            if (!LayoutSupported()) return {};
+            const Json parsed = Json::parse(rootJson, nullptr, false);
+            if (!parsed.is_object()) return {};
+            const Json* root = Member(parsed, "rootItem");
+            if (!root || !root->is_object()) return {};
+
+            const std::unordered_set<std::string> allowed(Data::items.begin(), Data::items.end());
+            Json safeRoot;
+            std::size_t total = 0;
+            if (!SafeGeneratedItem(*root, safeRoot, allowed, 0, total) || total < 2) return {};
+            if (safeRoot["stuckChildren"].empty() && safeRoot["children"].empty()) return {};
+
+            std::string label;
+            for (unsigned char ch : name) {
+                if (std::isalnum(ch) || ch == ' ' || ch == '-' || ch == '_') label.push_back(static_cast<char>(ch));
+                if (label.size() >= 48) break;
+            }
+            while (!label.empty() && std::isspace(static_cast<unsigned char>(label.back()))) label.pop_back();
+            if (label.empty()) label = "AI Invention";
+
+            std::error_code error;
+            std::filesystem::create_directories(Folder(), error);
+            if (error) return {};
+            static unsigned long long serial = 0;
+            std::string filename;
+            std::filesystem::path path;
+            do {
+                filename = "Blood Bot AI - " + label + " - " +
+                           std::to_string(static_cast<unsigned long long>(Runtime::Now() * 1000.0)) + "-" +
+                           std::to_string(serial++) + ".json";
+                path = Folder() / filename;
+            } while (std::filesystem::exists(path, error) && !error);
+            if (error) return {};
+
+            const Json document = {{"version", ItemVersion(parsed)}, {"rootItem", std::move(safeRoot)}};
+            const std::string bytes = document.dump();
+            if (bytes.empty() || bytes.size() > kMaxFileBytes) return {};
+            std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+            if (!stream) return {};
+            stream.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+            stream.close();
+            if (!stream) {
+                std::filesystem::remove(path, error);
+                return {};
+            }
+            Spawn(filename);
+            return label;
+        } catch (const std::exception& error) {
+            Runtime::Notify("Blood Bot AI", "Could not save the generated invention: " + std::string(error.what()));
+            return {};
+        } catch (...) {
+            Runtime::Notify("Blood Bot AI", "Could not save the generated invention");
+            return {};
+        }
     }
 
     std::string SpawnCustom(const std::string& itemID, int count, const std::string& layout) {
