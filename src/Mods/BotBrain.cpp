@@ -1254,8 +1254,9 @@ namespace BloodedVR::BotBrain {
         }
         for (std::size_t i = 0; i + 1 < said.size(); ++i) {
             if (said[i] != "and" || said[i + 1] != "one") continue;
-            const bool endsBundle = i + 2 == said.size() ||
-                (i + 2 < said.size() && (said[i + 2] == "spot" || said[i + 2] == "position" || said[i + 2] == "place"));
+            const bool endsBundle = std::all_of(said.begin() + static_cast<std::ptrdiff_t>(i + 2), said.end(), [](const std::string& word) {
+                return word == "spot" || word == "position" || word == "place" || word == "please" || word == "now" || word == "thanks" || word == "thank";
+            });
             if (endsBundle) said[i] = "in";
         }
         for (std::size_t i = 0; i < said.size(); ++i) {
