@@ -383,6 +383,10 @@ namespace BloodedVR::BotBrain {
 
         const char* AskedBag(const List& said) {
             const auto bag = [](const std::string& word) { return word == "bag" || word == "bags" || word == "sack" || word == "sacks"; };
+            const bool canopy = Any(said, {"canopy", "canopycard", "canopycards"});
+            const bool cards = Any(said, {"cards", "canopycards"});
+            const bool all = Any(said, {"all", "every", "each"});
+            if (canopy && (cards || (all && Any(said, {"card", "canopycard"})))) return kCanopyCardsBag;
             if (Any(said, {"moneybags"})) return kMoneyBag;
             for (std::size_t i = 0; i < said.size(); ++i) {
                 if (!bag(said[i])) continue;
@@ -981,6 +985,7 @@ namespace BloodedVR::BotBrain {
                                    "tell me a fact", "sing a song", "should i", "will i", "am i", "is it", "does", "did", "give everyone a", "everybody", "someone", "nearest player", "closest player", "random player",
                                    "something to eat", "something to drink", "i'm hungry", "i'm thirsty", "i'm bored", "for", "on", "couple of", "a dozen", "pair of", "hundred", "any", "whatever", "hand me a", "in", "instead",
                                    "giveaway", "giveaways", "giveaway bag", "giveaway bags", "a giveaway bag", "do a giveaway", "start a giveaway", "host a giveaway", "give away", "bag", "bags", "money bag", "money bags", "a money bag", "bag of money", "bags of money", "a bag of money", "bag of cash", "cash bag", "bag of gold", "bags of gold", "sack of money", "moneybags", "hundred and fifty", "two hundred and fifty",
+                                   "canopy card", "canopy cards", "all canopy card", "all canopy cards", "all the canopy cards", "every canopy card", "every canopy cards", "spawn all canopy cards", "golden bag of canopy cards",
             }) {
             add(phrase);
             add(wake + " " + phrase);
