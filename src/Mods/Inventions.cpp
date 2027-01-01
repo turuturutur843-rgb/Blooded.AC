@@ -317,74 +317,48 @@ namespace BloodedVR::Inventions {
             return true;
         }
 
-        int GeneratedInteger(const Json& source, const char* key, int fallback, int minimum, int maximum) {
-            const Json* value = Member(source, key);
-            if (!value || !value->is_number_integer()) return fallback;
-            long long number = fallback;
-            try { number = value->get<long long>(); } catch (...) { return fallback; }
-            return static_cast<int>(std::clamp(number, static_cast<long long>(minimum), static_cast<long long>(maximum)));
-        }
-
-        std::string GeneratedText(const Json& source, const char* key, const std::string& fallback, std::size_t limit) {
-            const std::string value = StringValue(source, key, fallback);
-            return value.substr(0, limit);
+        bool SafeGeneratedRotation(const Json* source, Json& output) {
+            Json rotation;
+            if (!SafeGeneratedVector(source, 4, 1.5, rotation)) return false;
+            double magnitude = 0.0;
+            for (const Json& value : rotation) magnitude += value.get<double>() * value.get<double>();
+            if (magnitude < 0.64 || magnitude > 1.44) return false;
+            const double scale = 1.0 / std::sqrt(magnitude);
+            output = Json::array();
+            for (const Json& value : rotation) output.push_back(value.get<double>() * scale);
+            return true;
         }
 
         bool SafeGeneratedItem(const Json& source, Json& output, const std::unordered_set<std::string>& allowed,
                                int depth, std::size_t& total) {
-            if (!source.is_object() || depth > 4 || ++total > 80) return false;
+            if (!source.is_object() || depth > 1 || ++total > 40) return false;
             const std::string id = StringValue(source, "itemID");
             if (id.empty() || !allowed.contains(id) || SpawnGuard::Blocked(id) || BotBrain::Harmful(id)) return false;
 
-            output = EmptyItem(id.c_str());
-            output["jsonData"] = GeneratedText(source, "jsonData", "", 4096);
-            output["customState"] = GeneratedText(source, "customState", "", 2048);
-            output["stashPos"] = GeneratedInteger(source, "stashPos", 0, 0, 1000);
-            output["state"] = GeneratedInteger(source, "state", 0, 0, 100000);
-            output["ammo"] = GeneratedInteger(source, "ammo", 0, 0, 100000);
-            output["scaleModifier"] = GeneratedInteger(source, "scaleModifier", 0, -100, 100);
-            output["colorHue"] = GeneratedInteger(source, "colorHue", 0, 0, 255);
-            output["colorSaturation"] = GeneratedInteger(source, "colorSaturation", 0, -100, 100);
-            output["jellyStrength"] = GeneratedInteger(source, "jellyStrength", 0, 0, 255);
-            const Json* blueprint = Member(source, "isBlueprint");
-            output["isBlueprint"] = blueprint && blueprint->is_boolean() ? blueprint->get<bool>() : false;
-
             const Json* children = Member(source, "children");
-            if (children) {
-                if (!children->is_array() || children->size() > 40) return false;
-                for (const Json& child : *children) {
-                    Json safe;
-                    if (!SafeGeneratedItem(child, safe, allowed, depth + 1, total)) return false;
-                    output["children"].push_back(std::move(safe));
-                }
-            }
-
+            if (children && (!children->is_array() || !children->empty())) return false;
             const Json* stuck = Member(source, "stuckChildren");
-            if (stuck) {
-                if (!stuck->is_array() || stuck->size() > 60) return false;
-                for (const Json& child : *stuck) {
-                    if (!child.is_object()) return false;
-                    const Json* item = Member(child, "item");
-                    Json safeItem;
-                    if (!item || !SafeGeneratedItem(*item, safeItem, allowed, depth + 1, total)) return false;
-                    Json pos, rot, posePos, poseRot;
-                    if (!SafeGeneratedVector(Member(child, "pos"), 3, 8.0, pos) ||
-                        !SafeGeneratedVector(Member(child, "rot"), 4, 1.5, rot) ||
-                        !SafeGeneratedVector(Member(child, "posePos"), 3, 8.0, posePos) ||
-                        !SafeGeneratedVector(Member(child, "poseRot"), 4, 1.5, poseRot)) return false;
-                    const int parent = GeneratedInteger(child, "subParentID", 0, 0, 64);
-                    const Json* dynamic = Member(child, "wasDynamicStuck");
-                    const bool wasDynamic = dynamic && dynamic->is_boolean() ? dynamic->get<bool>() : false;
-                    output["stuckChildren"].push_back({
-                        {"item", std::move(safeItem)},
-                        {"subParentID", parent},
-                        {"pos", std::move(pos)},
-                        {"rot", std::move(rot)},
-                        {"posePos", std::move(posePos)},
-                        {"poseRot", std::move(poseRot)},
-                        {"wasDynamicStuck", wasDynamic}
-                    });
-                }
+            if (depth == 1 && stuck && (!stuck->is_array() || !stuck->empty())) return false;
+            if (depth == 0 && stuck && (!stuck->is_array() || stuck->size() > 39)) return false;
+
+            output = EmptyItem(id.c_str());
+            if (depth == 1 || !stuck) return true;
+            for (const Json& child : *stuck) {
+                if (!child.is_object()) return false;
+                const Json* item = Member(child, "item");
+                Json safeItem, pos, rot;
+                if (!item || !SafeGeneratedItem(*item, safeItem, allowed, depth + 1, total) ||
+                    !SafeGeneratedVector(Member(child, "pos"), 3, 5.0, pos) ||
+                    !SafeGeneratedRotation(Member(child, "rot"), rot)) return false;
+                output["stuckChildren"].push_back({
+                    {"item", std::move(safeItem)},
+                    {"subParentID", 0},
+                    {"pos", std::move(pos)},
+                    {"rot", std::move(rot)},
+                    {"posePos", {0.0, 0.0, 0.0}},
+                    {"poseRot", {0.0, 0.0, 0.0, 1.0}},
+                    {"wasDynamicStuck", false}
+                });
             }
             return true;
         }
