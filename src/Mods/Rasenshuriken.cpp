@@ -4,6 +4,7 @@
 #include "Categories.hpp"
 #include "Cloud.hpp"
 #include "Core.hpp"
+#include "Hurt.hpp"
 #include "Motion.hpp"
 #include "Others.hpp"
 #include "Pace.hpp"
@@ -47,6 +48,7 @@ namespace BloodedVR::Rasenshuriken {
         Cast::Summon blade;
         Swarm caught;
         Pace collect;
+        Pace hit;
         Pace gust;
         Pace noise;
         Pace buzz;
@@ -137,6 +139,7 @@ namespace BloodedVR::Rasenshuriken {
             const float free = std::max(Others::Nearest(centre) - 0.8f, 0.2f) * 2.0f;
             Show(std::min(0.5f + 0.9f * grown, free), std::min(1.8f, free), Quaternion(0.0f, 0.0f, 0.0f, 1.0f));
             if (collect.Due(0.4)) caught.Collect(centre, range, 20);
+            if (hit.Due(0.2)) Hurt::AtPoint(centre, range);
             caught.Move([](Vector3 position) { return Swarm::MissPlayers(position, Around(position)); });
             if (gust.Due(0.2)) PlayEffect(kWind, centre, Scene::Look(WaterShapes::Ring(static_cast<float>(gusts++) * 2.4f, 1.0f, 0.2f)));
             if (noise.Due(0.5)) PlaySound(kSlash, centre);
