@@ -186,8 +186,9 @@ def load_services() -> dict:
         "fish_model": "s3-pro",
         "ai_enabled": False,
         "ai_api_url": "https://api.openai.com/v1",
+        "ai_api_mode": "responses",
         "ai_api_key": "",
-        "ai_model": "gpt-4o-mini",
+        "ai_model": "gpt-6-luna",
     }
     try:
         stored = json.loads(SERVICE_CONFIG_PATH.read_text(encoding="utf-8"))
@@ -227,6 +228,7 @@ def service_snapshot() -> dict:
         "ai_configured": bool(SERVICES["ai_api_url"] and SERVICES["ai_model"] and SERVICES["ai_api_key"]),
         "ai_ready": ai_ready,
         "ai_api_url": SERVICES["ai_api_url"],
+        "ai_api_mode": SERVICES["ai_api_mode"],
         "ai_model": SERVICES["ai_model"],
     }
 
@@ -588,6 +590,18 @@ def chat_completions_url(value: str) -> str:
     return value + "/v1/chat/completions"
 
 
+def responses_url(value: str) -> str:
+    value = str(value or "").strip().rstrip("/")
+    parts = urlsplit(value)
+    if parts.scheme not in {"https", "http"} or not parts.netloc or parts.username or parts.password:
+        raise ValueError("AI API URL must be a valid HTTP or HTTPS endpoint")
+    if value.endswith("/responses"):
+        return value
+    if parts.path.endswith("/v1"):
+        return value + "/responses"
+    return value + "/v1/responses"
+
+
 def safe_invention_vector(value: object, count: int, limit: float) -> list[float] | None:
     if not isinstance(value, list) or len(value) != count:
         return None
@@ -727,34 +741,60 @@ async def ask_bot_ai(text: str, items: list[str]) -> dict:
         "spoken_command": heard,
         "available_items": allowed_items,
     }, ensure_ascii=False, separators=(",", ":"))
-    payload = {
-        "model": SERVICES["ai_model"],
-        "temperature": 0.2,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
-    }
+    api_mode = SERVICES["ai_api_mode"]
+    if api_mode == "responses":
+        endpoint = responses_url(SERVICES["ai_api_url"])
+        payload = {
+            "model": SERVICES["ai_model"],
+            "instructions": system,
+            "input": user,
+        }
+    else:
+        endpoint = chat_completions_url(SERVICES["ai_api_url"])
+        payload = {
+            "model": SERVICES["ai_model"],
+            "temperature": 0.2,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        }
     headers = {"Content-Type": "application/json"}
     if SERVICES["ai_api_key"]:
         headers["Authorization"] = "Bearer " + SERVICES["ai_api_key"]
     timeout = ClientTimeout(total=40, connect=8)
     async with ClientSession(timeout=timeout) as client:
-        async with client.post(chat_completions_url(SERVICES["ai_api_url"]), headers=headers, json=payload) as response:
+        async with client.post(endpoint, headers=headers, json=payload) as response:
             raw = await response.text()
             if response.status < 200 or response.status >= 300:
                 detail = "AI endpoint returned HTTP " + str(response.status)
                 try:
                     parsed_error = json.loads(raw)
-                    detail = str(parsed_error.get("error", {}).get("message") or parsed_error.get("message") or detail)
+                    error_value = parsed_error.get("error", {})
+                    if isinstance(error_value, dict):
+                        detail = str(error_value.get("message") or parsed_error.get("message") or detail)
+                    elif isinstance(error_value, str):
+                        detail = error_value
                 except (ValueError, AttributeError, TypeError):
                     pass
                 raise RuntimeError(detail[:240])
     try:
         envelope = json.loads(raw)
-        content = envelope["choices"][0]["message"]["content"]
-        if isinstance(content, list):
-            content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+        if api_mode == "responses":
+            content = envelope.get("output_text", "")
+            if not content:
+                fragments = []
+                for output in envelope.get("output", []):
+                    if not isinstance(output, dict) or output.get("type") != "message":
+                        continue
+                    for part in output.get("content", []):
+                        if isinstance(part, dict) and part.get("type") == "output_text":
+                            fragments.append(str(part.get("text") or ""))
+                content = "".join(fragments)
+        else:
+            content = envelope["choices"][0]["message"]["content"]
+            if isinstance(content, list):
+                content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
         generated = json.loads(content)
     except (ValueError, KeyError, IndexError, TypeError):
         raise RuntimeError("AI returned invalid JSON") from None
@@ -816,6 +856,7 @@ async def save_staff_services(request: web.Request) -> web.Response:
     next_services["fish_voice_id"] = str(body.get("fish_voice_id") or "").strip()[:128]
     next_services["fish_model"] = str(body.get("fish_model") or "s3-pro").strip()[:64]
     next_services["ai_api_url"] = str(body.get("ai_api_url") or "").strip()[:512].rstrip("/")
+    next_services["ai_api_mode"] = str(body.get("ai_api_mode") or "responses").strip()[:32]
     next_services["ai_model"] = str(body.get("ai_model") or "").strip()[:128]
     fish_key = str(body.get("fish_api_key") or "").strip()
     ai_key = str(body.get("ai_api_key") or "").strip()
@@ -830,9 +871,14 @@ async def save_staff_services(request: web.Request) -> web.Response:
 
     if next_services["fish_model"] not in {"s3-pro", "s3-pro-free", "s2.1-pro", "s2.1-pro-free", "s2-pro", "drama-3"}:
         return json_response(ok=False, status=400, error="Choose a supported Fish Audio model")
+    if next_services["ai_api_mode"] not in {"responses", "chat_completions"}:
+        return json_response(ok=False, status=400, error="Choose an AI API format")
     if next_services["ai_api_url"]:
         try:
-            chat_completions_url(next_services["ai_api_url"])
+            if next_services["ai_api_mode"] == "responses":
+                responses_url(next_services["ai_api_url"])
+            else:
+                chat_completions_url(next_services["ai_api_url"])
         except ValueError as error:
             return json_response(ok=False, status=400, error=str(error))
     if next_services["fish_enabled"] and not (next_services["fish_api_key"] and next_services["fish_voice_id"]):
