@@ -747,30 +747,7 @@ namespace BloodedVR::BurgerBot {
                     for (const auto& action : *actions) {
                         if (!action.is_object()) continue;
                         const std::string type = action.value("type", std::string());
-                        if (type == "spawn" || type == "random") continue;
-                        if (type == "spawn" || type == "random") {
-                            Request request;
-                            request.wish = type == "random" ? Wish::RandomItem : Wish::Item;
-                            const std::string id = type == "random" ? "random" : action.value("item_id", std::string());
-                            const bool special = BotBrain::IsBag(id);
-                            if (type == "random") {
-                                request.target = action.value("category", std::string());
-                            } else {
-                                if (id.empty() || (!special && std::find(Data::items.begin(), Data::items.end(), id) == Data::items.end()) ||
-                                    (!special && SpawnGuard::Blocked(id))) continue;
-                                request.target = id;
-                            }
-                            request.count = std::clamp(action.value("count", 1), 1, 250);
-                            request.hue = std::clamp(action.value("hue", -1), -1, 255);
-                            request.size = std::clamp(action.value("size", 0.0f), -0.8f, 1.0f);
-                            std::string recipient = action.value("player", std::string());
-                            if (recipient == "*" || recipient == "everyone") request.player = BotBrain::kEveryone;
-                            else if (!recipient.empty()) {
-                                if (!Find(recipient)) continue;
-                                request.player = recipient;
-                            }
-                            requests.push_back(std::move(request));
-                        } else if (type == "invention" && inventionResult.empty()) {
+                        if (type == "invention" && inventionResult.empty()) {
                             const auto root = action.find("rootItem");
                             if (root == action.end() || !root->is_object()) continue;
                             const std::string name = action.value("name", std::string("AI Invention"));
