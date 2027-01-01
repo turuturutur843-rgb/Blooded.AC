@@ -122,10 +122,44 @@ namespace BloodedVR::BurgerBot {
             return std::clamp(static_cast<double>(text.size()) * 0.065, 1.0, 8.0) + 0.5;
         }
 
+        std::string DecodeBase64(const std::string& encoded) {
+            static const auto table = [] {
+                std::array<std::int16_t, 256> values{};
+                values.fill(-1);
+                const std::string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+                for (std::size_t i = 0; i < alphabet.size(); ++i) values[static_cast<unsigned char>(alphabet[i])] = static_cast<std::int16_t>(i);
+                return values;
+            }();
+
+            std::string decoded;
+            decoded.reserve(encoded.size() * 3 / 4);
+            std::uint32_t buffer = 0;
+            int bits = 0;
+            for (const unsigned char character : encoded) {
+                if (character == '=') break;
+                if (std::isspace(character)) continue;
+                const std::int16_t value = table[character];
+                if (value < 0) return {};
+                buffer = (buffer << 6) | static_cast<std::uint32_t>(value);
+                bits += 6;
+                if (bits >= 8) {
+                    bits -= 8;
+                    decoded.push_back(static_cast<char>((buffer >> bits) & 0xFF));
+                    buffer &= bits ? (1u << bits) - 1u : 0u;
+                }
+            }
+            return decoded;
+        }
+
         void PlayGenerated(const std::string& text, std::string audio, std::vector<std::int16_t> local) {
             if (!audio.empty()) {
                 Speech::Deafen(SpokenTime(text));
-                SoundBoard::PlayAudio(kVoice, audio);
+                const std::string decoded = DecodeBase64(audio);
+                if (decoded.empty()) {
+                    Runtime::Notify(Config::BotName(), "Fish Audio returned invalid MP3 data.");
+                    return;
+                }
+                SoundBoard::PlayAudio(kVoice, decoded);
             } else if (!local.empty()) {
                 Speech::Deafen(static_cast<double>(local.size()) / RobotVoice::kRate + 0.5);
                 SoundBoard::PlaySamples(kVoice, local, RobotVoice::kRate);
