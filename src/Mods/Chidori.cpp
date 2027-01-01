@@ -3,6 +3,7 @@
 #include "Cast.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
+#include "Hurt.hpp"
 #include "Motion.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
@@ -17,6 +18,7 @@ namespace BloodedVR::Chidori {
         constexpr int kSpark = 44;
         constexpr int kCrackle = 718;
         constexpr int kSwoosh = 584;
+        constexpr int kThunder = 299;
         constexpr float kReady = 0.35f;
         constexpr double kDashTime = 0.55;
 
@@ -24,10 +26,12 @@ namespace BloodedVR::Chidori {
         std::array<Line, 4> bolts;
         Pace spark;
         Pace crackle;
+        Pace hit;
         Pace buzz;
         Vector3 way;
         double dashEnds = 0.0;
         bool dashing = false;
+        bool struck = false;
         int index = 0;
 
         void Hide() {
@@ -57,6 +61,10 @@ namespace BloodedVR::Chidori {
             }
             Sparks(hand);
             SetVelocity(way * Options::chidoriSpeed.Float());
+            if (!hit.Due(0.05) || Hurt::AtPoint(hand, 2.0f) == 0 || struck) return;
+            struck = true;
+            PlaySound(kThunder, hand);
+            Scene::Vibrate(false, 1.0f, 0.2f);
         }
 
         void Run() {
@@ -76,6 +84,7 @@ namespace BloodedVR::Chidori {
             way = Vector3::Normalize(player->Head()->GetForward());
             dashEnds = Runtime::Now() + kDashTime;
             dashing = true;
+            struck = false;
             PlaySound(kSwoosh, position);
         }
 
