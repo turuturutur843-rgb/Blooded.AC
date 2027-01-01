@@ -753,11 +753,14 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
             return True
         non_object_starts = {
             "what", "why", "how", "when", "where", "who", "tell", "explain", "describe", "joke", "sing", "fact",
-            "hello", "hi", "hey", "yo", "thanks", "thank", "good", "goodbye", "bye", "morning", "night",
+            "hello", "hi", "hey", "yo", "thanks", "thank", "good", "goodbye", "bye", "morning", "night", "my",
             "turn", "enable", "disable", "activate", "deactivate", "switch", "press", "clean", "delete", "remove",
             "undo", "recover", "restore", "repeat", "stop", "quiet", "cancel", "teleport", "tp", "go", "come",
+            "menu", "back", "nearest", "random", "recovery", "save", "mod", "toggle", "on", "off", "status",
+            "time", "today", "capture", "help", "players", "here", "online",
         }
-        return len(words) <= 3 and words[0] not in non_object_starts
+        mod_words = {word for name in allowed_mods for word in re.findall(r"[a-z0-9]+", name.lower())}
+        return len(words) <= 3 and words[0] not in non_object_starts and not any(word in mod_words for word in words)
 
     def has_exact_catalog_name() -> bool:
         spoken = " " + " ".join(re.findall(r"[a-z0-9]+", heard.lower())) + " "
@@ -1046,7 +1049,8 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
 
         actions = [
             action for action in actions
-            if action["type"] != "spawn" or requested_special(action["item_id"])
+            if action["type"] in {"random", "invention"} or
+            (action["type"] == "spawn" and requested_special(action["item_id"]))
         ]
         if not any(action["type"] in {"spawn", "random", "invention"} for action in actions):
             return await ask_bot_ai(heard, items, players, mods, speaker, force_invention=True)
