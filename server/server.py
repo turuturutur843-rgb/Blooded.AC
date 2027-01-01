@@ -691,7 +691,7 @@ def safe_generated_invention_item(source: object, allowed: set[str], depth: int,
     return result
 
 
-async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = None, mods: list[str] | None = None, force_invention: bool = False) -> dict:
+async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = None, mods: list[str] | None = None, speaker: str = "", force_invention: bool = False) -> dict:
     if not ai_ready():
         raise RuntimeError("Blood Bot AI is not enabled or configured by the server admin")
     heard = str(text or "").strip()[:600]
@@ -739,6 +739,9 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
             seen_mods.add(key)
             allowed_mods.append(name)
 
+    speaker = " ".join(str(speaker or "").split())[:64]
+    speaker = next((name for name in allowed_players if name.casefold() == speaker.casefold()), "")
+
     def is_object_order() -> bool:
         words = re.findall(r"[a-z0-9]+", heard.lower())
         while words and words[0] in {"hey", "okay", "yo", "burger", "blood", "bot"}:
@@ -769,6 +772,19 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
                     return True
         return False
 
+    def is_game_action() -> bool:
+        words = re.findall(r"[a-z0-9]+", heard.lower())
+        commands = {
+            "turn", "enable", "disable", "activate", "deactivate", "switch", "press",
+            "teleport", "tp", "go", "come", "clean", "delete", "remove", "undo",
+            "recover", "restore", "save", "repeat", "quiet", "cancel", "stop",
+        }
+        if any(word in commands for word in words):
+            return True
+        if "where" in words or ("who" in words and any(word in words for word in {"here", "online", "playing"})):
+            return True
+        return "my" in words and "name" in words
+
     system = (
         "You are Blood Bot's command interpreter for Animal Company. Every request is yours to interpret. "
         "Do not use a built-in keyword list or assume the native command parser already understood the sentence. "
@@ -777,6 +793,8 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
         "{\"reply\":\"short player-facing sentence\",\"action_required\":true,\"actions\":[]}. "
         "Use action_required=true whenever the request asks you to do something in the game or look up live game state. "
         "Use action_required=false for ordinary conversation, questions you can answer directly, or requests needing clarification. "
+        "speaking_player identifies who spoke. If it is 'local player', 'give me' means spawn for the local player and omit the player field. "
+        "If speaking_player is a name, 'give me' means set player to that exact name. "
         "Never claim an item was spawned, an invention was built, a mod was changed, or a teleport/cleanup/recovery happened "
         "unless you return the matching executable action. Never say 'done', 'built', 'spawned', or 'turned on' when actions is empty. "
         "AVAILABLE GAME CONTEXT: available_items contains every valid item ID and its display name. "
@@ -834,6 +852,7 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
         "available_items": allowed_items,
         "available_players": allowed_players,
         "available_mods": allowed_mods,
+        "speaking_player": speaker or "local player",
     }, ensure_ascii=False, separators=(",", ":"))
     api_mode = SERVICES["ai_api_mode"]
     if api_mode == "responses":
@@ -937,7 +956,9 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
             if not isinstance(player, str):
                 continue
             player = " ".join(player.split())[:64]
-            if player and player not in {"*", "everyone"}:
+            if player.casefold() in {"speaker", "me"}:
+                player = speaker
+            elif player and player not in {"*", "everyone"}:
                 player = player_lookup.get(player.casefold(), "")
                 if not player:
                     continue
@@ -985,19 +1006,19 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
                 if exact:
                     actions.append({"type": "teleport", "target": exact})
         elif action_type == "mod":
-            name = action.get("name", "")
+            raw_name = action.get("name", "")
             operation = action.get("operation", "")
-            if not isinstance(name, str) or not isinstance(operation, str):
+            if not isinstance(raw_name, str) or not isinstance(operation, str):
                 continue
-            name = mod_lookup.get(" ".join(name.split()).casefold(), "")
+            name = mod_lookup.get(" ".join(raw_name.split()).casefold(), "")
             operation = operation.lower().strip()
             if name and operation in {"on", "off", "toggle", "press"}:
                 actions.append({"type": "mod", "name": name, "operation": operation})
-            elif operation == "off" and action.get("name", "").casefold() == "all":
+            elif operation == "off" and raw_name.strip().casefold() == "all":
                 actions.append({"type": "mod", "name": "all", "operation": "off"})
         elif action_type == "clean":
             scope = action.get("scope", "last")
-            if scope in {"last", "all"}:
+            if isinstance(scope, str) and scope in {"last", "all"}:
                 actions.append({"type": "clean", "scope": scope})
         elif action_type in {"recovery", "quiet", "cancel", "repeat", "who_here", "my_name", "menu"}:
             actions.append({"type": action_type})
@@ -1009,12 +1030,13 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
                     actions.append({"type": "where", "target": exact})
 
     if not force_invention and is_object_order() and not has_exact_catalog_name() and not any(action["type"] in {"spawn", "random", "invention"} for action in actions):
-        return await ask_bot_ai(heard, items, players, mods, force_invention=True)
+        return await ask_bot_ai(heard, items, players, mods, speaker, force_invention=True)
     if force_invention:
         actions = [action for action in actions if action["type"] == "invention"]
         if not actions:
             reply = "I couldn't build that from the available items."
         action_required = True
+    action_required = action_required or is_object_order() or is_game_action()
     if action_required and not actions and not force_invention:
         reply = "I couldn't carry that out."
     return {"reply": reply, "action_required": action_required, "actions": actions}
@@ -1321,7 +1343,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                                 raise ValueError("The available player list was invalid")
                             if not isinstance(supplied_mods, list) or len(supplied_mods) > 500:
                                 raise ValueError("The available mod list was invalid")
-                            generated = await ask_bot_ai(message.get("text", ""), supplied_items, supplied_players, supplied_mods)
+                            supplied_speaker = message.get("speaker", "")
+                            if not isinstance(supplied_speaker, str):
+                                raise ValueError("The speaker name was invalid")
+                            generated = await ask_bot_ai(message.get("text", ""), supplied_items, supplied_players, supplied_mods, supplied_speaker)
                             await result(ws, seq, data={"json": json.dumps(generated, ensure_ascii=False, separators=(",", ":"))})
                         except Exception as error:
                             await result(ws, seq, error=str(error)[:240])
