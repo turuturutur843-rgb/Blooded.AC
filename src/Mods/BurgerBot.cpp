@@ -6,6 +6,7 @@
 #include "Game.hpp"
 #include "Giveaway.hpp"
 #include "ItemMods.hpp"
+#include "Online.hpp"
 #include "Inventions.hpp"
 #include "Prefabs.hpp"
 #include "RobotVoice.hpp"
@@ -15,6 +16,7 @@
 #include "Speech.hpp"
 
 #include <android/log.h>
+#include <json.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -72,6 +74,7 @@ namespace BloodedVR::BurgerBot {
             std::vector<Request> requests;
             std::string speaker;
             bool mine = false;
+            std::string reply;
         };
 
         struct Made {
@@ -110,6 +113,7 @@ namespace BloodedVR::BurgerBot {
         std::string lastHeard;
         bool actionPreparing = false;
         int actionTicket = 0;
+        bool fishUnavailableNotified = false;
 
         bool BotOn() { return mod && mod->enabled.load(); }
         bool Listening() { return BotOn() || (control && control->enabled.load()); }
@@ -140,6 +144,27 @@ namespace BloodedVR::BurgerBot {
                 Runtime::Notify(Config::BotName(), text);
                 return;
             }
+            if (Options::botVoiceProvider.Int() == 1) {
+                if (!Online::FishVoiceEnabled()) {
+                    if (!fishUnavailableNotified) {
+                        Runtime::Notify("Fish Audio", "Fish Audio is not configured or enabled on the webserver. Using Original voice.");
+                        fishUnavailableNotified = true;
+                    }
+                } else {
+                    Online::BotVoice(text, [text](bool worked, const std::string& problem, const std::string& audio) {
+                        if (worked && !audio.empty()) {
+                            PlayGenerated(text, audio, {});
+                            return;
+                        }
+                        Runtime::Notify("Fish Audio", problem.empty() ? "Voice generation failed. Using Original voice." : problem);
+                        std::thread([text] {
+                            std::vector<std::int16_t> local = RobotVoice::Say(text);
+                            PlayGenerated(text, {}, std::move(local));
+                        }).detach();
+                    });
+                    return;
+                }
+            }
             std::thread([text] {
                 std::vector<std::int16_t> local = RobotVoice::Say(text);
                 PlayGenerated(text, {}, std::move(local));
@@ -149,6 +174,25 @@ namespace BloodedVR::BurgerBot {
         void SpeakAction(std::string text, std::function<void()> action) {
             lastSaid = text;
             const int ticket = ++actionTicket;
+            if (Options::botVoiceProvider.Int() == 1 && Online::FishVoiceEnabled()) {
+                Online::BotVoice(text, [ticket, text = std::move(text), action = std::move(action)](bool worked, const std::string&, const std::string& audio) mutable {
+                    if (ticket != actionTicket) return;
+                    if (worked && !audio.empty()) {
+                        action();
+                        PlayGenerated(text, audio, {});
+                        return;
+                    }
+                    std::thread([ticket, text = std::move(text), action = std::move(action)]() mutable {
+                        std::vector<std::int16_t> local = RobotVoice::Say(text);
+                        Runtime::Post([ticket, text = std::move(text), local = std::move(local), action = std::move(action)]() mutable {
+                            if (ticket != actionTicket) return;
+                            action();
+                            PlayGenerated(text, {}, std::move(local));
+                        });
+                    }).detach();
+                });
+                return;
+            }
             std::thread([ticket, text = std::move(text), action = std::move(action)]() mutable {
                 std::vector<std::int16_t> local = RobotVoice::Say(text);
                 Runtime::Post([ticket, text = std::move(text), local = std::move(local), action = std::move(action)]() mutable {
@@ -423,7 +467,8 @@ namespace BloodedVR::BurgerBot {
                 if (!text.empty()) rest += (rest.empty() ? "" : " ") + text;
             }
             std::string text;
-            if (!served.empty()) {
+            if (!job.reply.empty()) text = job.reply;
+            else if (!served.empty()) {
                 const bool friendly = speaker && std::rand() % 3 == 0;
                 text = BotTalk::List(served) + (friendly ? ", for my friend " + speaker->name + "." : BotTalk::Pick({", coming right up.", ", enjoy.", ", hot and fresh.", ", order up."}));
             }
@@ -552,6 +597,49 @@ namespace BloodedVR::BurgerBot {
             TurnMods(heard);
         }
 
+        void AskAI(const Speech::Heard& heard, const std::string& speakerName) {
+            if (!Online::BotAIEnabled()) {
+                Speak("I do not know that one yet. Try asking for an item by its name.");
+                return;
+            }
+            Online::BotAI(heard.text, Data::items, [heard, speakerName](bool worked, const std::string& problem, const std::string& response) {
+                if (!worked) {
+                    Speak("My AI could not help right now. " + (problem.empty() ? std::string("Try again in a moment.") : problem));
+                    return;
+                }
+                const nlohmann::json result = nlohmann::json::parse(response, nullptr, false);
+                if (!result.is_object()) {
+                    Speak("My AI sent back an invalid response. Try saying that another way.");
+                    return;
+                }
+                const std::string reply = result.value("reply", std::string());
+                std::vector<Request> requests;
+                const auto actions = result.find("actions");
+                if (actions != result.end() && actions->is_array()) {
+                    for (const auto& action : *actions) {
+                        if (!action.is_object() || action.value("type", std::string()) != "spawn") continue;
+                        const std::string id = action.value("item_id", std::string());
+                        if (id.empty() || std::find(Data::items.begin(), Data::items.end(), id) == Data::items.end() ||
+                            SpawnGuard::Blocked(id) || BotBrain::Harmful(id)) continue;
+                        Request request;
+                        request.wish = Wish::Item;
+                        request.target = id;
+                        request.count = std::clamp(action.value("count", 1), 1, 250);
+                        requests.push_back(std::move(request));
+                        if (requests.size() >= 3) break;
+                    }
+                }
+                if (requests.empty()) {
+                    Speak(reply.empty() ? "I could not turn that into an item action. Try naming an item from my list." : reply);
+                    return;
+                }
+                Job job{std::move(requests), speakerName, heard.mine, reply};
+                if (line.empty() && orders.empty() && Runtime::Now() >= nextRequest && !actionPreparing) QueueRun(job);
+                else if (line.size() < kMostWaiting) line.push_back(std::move(job));
+                else Speak("Please wait, the grill is full.");
+            });
+        }
+
         void Handle(const Speech::Heard& heard) {
             if (heard.requests.empty()) return;
             const Wish first = heard.requests.front().wish;
@@ -574,6 +662,10 @@ namespace BloodedVR::BurgerBot {
             }
             Other* speaker = heard.mine ? nullptr : Speaker(heard);
             Runtime::Notify(Config::BotName(), (heard.mine ? "You" : speaker ? speaker->name : "Someone") + ": " + heard.text);
+            if (first == Wish::Confused || first == Wish::UnknownItem) {
+                AskAI(heard, speaker ? speaker->name : "");
+                return;
+            }
             ::Transform* head = HeadOf(speaker);
             if (!head) head = player->Head();
 
