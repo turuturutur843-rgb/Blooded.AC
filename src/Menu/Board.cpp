@@ -1166,7 +1166,7 @@ namespace BloodedVR::HandMenu {
             paint.Disc(markerX, markerY, 2.8f, Canvas::Fade(selected, base));
             paint.Text({20.0f, 105.0f, 114.0f, 11.0f}, "RGB COLOR WHEEL", 7.4f, look.dim, Align::Centre);
             ListenDrag(0, kColorWheel, {kCx - kRadius - 4.0f, kCy - kRadius - 4.0f, (kRadius + 4.0f) * 2.0f, (kRadius + 4.0f) * 2.0f},
-                       [](float x, float y) {
+                       [=](float x, float y) {
                            float dx = (x - kCx) / kRadius;
                            float dy = (kCy - y) / kRadius;
                            const float distance = std::hypot(dx, dy);
