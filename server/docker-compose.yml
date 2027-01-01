@@ -16,9 +16,6 @@ services:
       - NET_ADMIN
       - NET_RAW
     restart: unless-stopped
-    networks:
-      - default
-      - ai-gateway
     healthcheck:
       test: ["CMD-SHELL", "tailscale ip -4 >/dev/null 2>&1"]
       interval: 10s
@@ -62,12 +59,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
-
-networks:
-  default:
-  ai-gateway:
-    external: true
-    name: ${AI_GATEWAY_NETWORK:-gateway_default}
 
 volumes:
   blooded-data:
