@@ -3,6 +3,7 @@
 #include "Cast.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
+#include "Hurt.hpp"
 #include "Motion.hpp"
 #include "Others.hpp"
 #include "Pace.hpp"
@@ -55,6 +56,7 @@ namespace BloodedVR::Rasengan {
             PlayEffect(kSpark, at, Quaternion());
             PlaySound(kImpulse, at);
             PlaySound(kSwoosh, at);
+            Hurt::AtPoint(at, 2.5f);
             Blast::Out(at, Options::jutsuRange.Float(), Options::jutsuPower.Float(), 0.9f);
             Scene::Vibrate(false, 1.0f, 0.25f);
             rested = Runtime::Now() + kRest;
