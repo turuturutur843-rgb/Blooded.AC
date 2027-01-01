@@ -1087,6 +1087,11 @@ namespace BloodedVR::BotBrain {
             for (const List& alias : item.names) {
                 const std::string name = Join(alias);
                 for (const char* before : {" spawn a ", " spawn "}) add(wake + before + name);
+                if (name == "dildo") {
+                    add("bill dough");
+                    add(wake + " spawn a bill dough");
+                    add(wake + " spawn bill dough");
+                }
                 add(name + " and a");
                 for (const std::string& word : alias) if (word.size() > 2 && words.Has(word + "s")) add(word + "s");
             }
@@ -1240,6 +1245,18 @@ namespace BloodedVR::BotBrain {
     std::vector<Request> Brain::Parse(const std::string& heard, const Memory& memory, double now) const {
         List said = Split(heard);
         std::erase(said, "[unk]");
+        const bool asksForItem = AnyOf(said, kSpawnWords);
+        const bool hasDildo = std::any_of(Items().begin(), Items().end(), [](const Named& item) {
+            return std::any_of(item.names.begin(), item.names.end(), [](const List& alias) { return Join(alias) == "dildo"; });
+        });
+        if (asksForItem && hasDildo) {
+            for (std::size_t i = 0; i + 1 < said.size(); ++i) {
+                if (said[i] != "bill" || said[i + 1] != "dough") continue;
+                said[i] = "dildo";
+                said.erase(said.begin() + static_cast<std::ptrdiff_t>(i + 1));
+                break;
+            }
+        }
         for (std::size_t i = 0; i + 1 < said.size(); ++i) {
             if (said[i] != "t" || said[i + 1] != "p") continue;
             said[i] = "tp";
@@ -1351,8 +1368,8 @@ namespace BloodedVR::BotBrain {
         std::vector<Request> chosen;
         for (std::size_t i = 0; i < versions.size(); ++i) {
             std::vector<Request> requests = Parse(versions[i], memory, now);
-            if (requests.empty() && chosen.empty()) return {};
-            const bool clear = !requests.empty() && std::none_of(requests.begin(), requests.end(), Failed);
+            if (requests.empty()) continue;
+            const bool clear = std::none_of(requests.begin(), requests.end(), Failed);
             if (clear || chosen.empty()) {
                 chosen = std::move(requests);
                 if (used) *used = i;
