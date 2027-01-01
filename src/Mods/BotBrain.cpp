@@ -377,7 +377,10 @@ namespace BloodedVR::BotBrain {
             const bool canopy = Any(said, {"canopy", "canopycard", "canopycards"});
             const bool cards = Any(said, {"cards", "canopycards"});
             const bool all = Any(said, {"all", "every", "each"});
+            const List vhsLetters = {"v", "h", "s"};
+            const bool vhs = Any(said, {"vhs"}) || std::search(said.begin(), said.end(), vhsLetters.begin(), vhsLetters.end()) != said.end();
             if (canopy && (cards || (all && Any(said, {"card", "canopycard"})))) return kCanopyCardsBag;
+            if (vhs && all) return kVHSTapesBag;
             if (Any(said, {"moneybags"})) return kMoneyBag;
             for (std::size_t i = 0; i < said.size(); ++i) {
                 if (!bag(said[i])) continue;
@@ -959,6 +962,8 @@ namespace BloodedVR::BotBrain {
                                    "something to eat", "something to drink", "i'm hungry", "i'm thirsty", "i'm bored", "for", "on", "couple of", "a dozen", "pair of", "hundred", "any", "whatever", "hand me a", "in", "instead",
                                    "giveaway", "giveaways", "giveaway bag", "giveaway bags", "a giveaway bag", "do a giveaway", "start a giveaway", "host a giveaway", "give away", "bag", "bags", "money bag", "money bags", "a money bag", "bag of money", "bags of money", "a bag of money", "bag of cash", "cash bag", "bag of gold", "bags of gold", "sack of money", "moneybags", "hundred and fifty", "two hundred and fifty",
                                    "canopy card", "canopy cards", "all canopy card", "all canopy cards", "all the canopy cards", "every canopy card", "every canopy cards", "spawn all canopy cards", "golden bag of canopy cards",
+                                   "vhs tape", "vhs tapes", "all vhs tape", "all vhs tapes", "all the vhs tapes", "every vhs tape", "spawn all vhs tapes",
+                                   "v h s tape", "v h s tapes", "all v h s tapes", "spawn all v h s tapes",
             }) {
             add(phrase);
             add(wake + " " + phrase);

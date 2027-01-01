@@ -40,7 +40,8 @@ namespace BloodedVR::BotBrain {
     inline constexpr const char* kGiveawayBag = "giveaway_bag";
     inline constexpr const char* kMoneyBag = "money_bag";
     inline constexpr const char* kCanopyCardsBag = "canopy_cards_bag";
-    inline bool IsBag(std::string_view id) { return id == kGiveawayBag || id == kMoneyBag || id == kCanopyCardsBag; }
+    inline constexpr const char* kVHSTapesBag = "vhs_tapes_bag";
+    inline bool IsBag(std::string_view id) { return id == kGiveawayBag || id == kMoneyBag || id == kCanopyCardsBag || id == kVHSTapesBag; }
 
     class Words {
     public:
