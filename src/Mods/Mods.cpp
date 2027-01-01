@@ -563,7 +563,7 @@ namespace BloodedVR::Mods {
                 return;
             }
             const auto result = BNM::TryInvoke([&] {
-                openUrl(BNM::CreateMonoString("https://discord.gg/bxaTZasx2r"));
+                openUrl(BNM::CreateMonoString("https://discord.gg/C9ZRasVwzT"));
             });
             if (!result.IsValid()) Runtime::Notify("Discord", "Could not open the invite link.");
         }
