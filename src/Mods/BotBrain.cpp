@@ -1061,6 +1061,33 @@ namespace BloodedVR::BotBrain {
             add(phrase);
             add(wake + " " + phrase);
         }
+        for (const char* noun : {
+                 "robot", "boat", "ship", "raft", "car", "truck", "plane", "airplane", "helicopter", "submarine", "tank", "house",
+                 "castle", "bridge", "train", "bicycle", "bike", "motorcycle", "drone", "spaceship", "rocket", "sword", "shield",
+                 "armor", "dinosaur", "dog", "cat", "horse", "bird", "bee", "monster", "dragon", "statue", "person", "human",
+                 "gorilla", "chair", "table", "bed", "door", "roof", "tree", "flower", "pillow", "computer", "phone",
+                 "dildo", "bill", "dough", "money", "bag", "cash", "robot", "giant", "monster"
+             }) {
+            add(wake + " " + noun);
+            add(wake + " " + noun + "s");
+            for (const char* before : {"build a", "make a", "create a", "construct a", "craft a", "assemble a", "spawn a", "spawn", "summon a",
+                                       "give me a", "give me", "get me a", "bring me a", "i want a", "i need a", "can you build a", "can you make a",
+                                       "can you spawn a", "can you spawn"}) {
+                add(wake + " " + before + " " + noun);
+                add(wake + " " + before + " " + noun + "s");
+            }
+        }
+        add(wake + " bill dough");
+        add(wake + " spawn bill dough");
+        add(wake + " spawn a bill dough");
+        for (int value = 1; value <= 250; ++value) {
+            const std::string number = Number(value);
+            for (const char* item : {"money bag", "money bags", "bag of money", "bags of money", "cash bag", "cash bags"}) {
+                for (const char* action : {"spawn", "give me", "get me", "bring me"}) {
+                    add(wake + " " + action + " " + number + " " + item);
+                }
+            }
+        }
         for (const char* number : kNumbers) add(wake + " spawn " + number);
         for (const auto& [name, value] : kTens) add(wake + " spawn " + name);
         for (int value = 1; value <= 250; ++value) {
@@ -1087,6 +1114,11 @@ namespace BloodedVR::BotBrain {
             for (const List& alias : item.names) {
                 const std::string name = Join(alias);
                 for (const char* before : {" spawn a ", " spawn "}) add(wake + before + name);
+                if (name == "dildo") {
+                    add("bill dough");
+                    add(wake + " spawn a bill dough");
+                    add(wake + " spawn bill dough");
+                }
                 add(name + " and a");
                 for (const std::string& word : alias) if (word.size() > 2 && words.Has(word + "s")) add(word + "s");
             }
@@ -1240,6 +1272,18 @@ namespace BloodedVR::BotBrain {
     std::vector<Request> Brain::Parse(const std::string& heard, const Memory& memory, double now) const {
         List said = Split(heard);
         std::erase(said, "[unk]");
+        const bool asksForItem = AnyOf(said, kSpawnWords);
+        const bool hasDildo = std::any_of(Items().begin(), Items().end(), [](const Named& item) {
+            return std::any_of(item.names.begin(), item.names.end(), [](const List& alias) { return Join(alias) == "dildo"; });
+        });
+        if (asksForItem && hasDildo) {
+            for (std::size_t i = 0; i + 1 < said.size(); ++i) {
+                if (said[i] != "bill" || said[i + 1] != "dough") continue;
+                said[i] = "dildo";
+                said.erase(said.begin() + static_cast<std::ptrdiff_t>(i + 1));
+                break;
+            }
+        }
         for (std::size_t i = 0; i + 1 < said.size(); ++i) {
             if (said[i] != "t" || said[i + 1] != "p") continue;
             said[i] = "tp";
@@ -1351,8 +1395,8 @@ namespace BloodedVR::BotBrain {
         std::vector<Request> chosen;
         for (std::size_t i = 0; i < versions.size(); ++i) {
             std::vector<Request> requests = Parse(versions[i], memory, now);
-            if (requests.empty() && chosen.empty()) return {};
-            const bool clear = !requests.empty() && std::none_of(requests.begin(), requests.end(), Failed);
+            if (requests.empty()) continue;
+            const bool clear = std::none_of(requests.begin(), requests.end(), Failed);
             if (clear || chosen.empty()) {
                 chosen = std::move(requests);
                 if (used) *used = i;

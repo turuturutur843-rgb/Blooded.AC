@@ -1023,13 +1023,24 @@ namespace BloodedVR::Online {
         return connected && fishVoiceEnabled;
     }
 
-    void BotAI(const std::string& text, const std::vector<BotItem>& items, Found done) {
+    void BotAI(const std::string& text, const std::string& speaker, const std::vector<BotItem>& items, const std::vector<std::string>& players, const std::vector<std::string>& mods, Found done) {
         json catalog = json::array();
         for (const BotItem& item : items) {
             if (catalog.size() >= 2500) break;
             catalog.push_back({{"id", item.first}, {"name", item.second}});
         }
-        Ask({{"t", "bot_ai"}, {"text", text.substr(0, 600)}, {"items", std::move(catalog)}},
+        json playerList = json::array();
+        for (const std::string& name : players) {
+            if (playerList.size() >= 64) break;
+            playerList.push_back(name);
+        }
+        json modList = json::array();
+        for (const std::string& name : mods) {
+            if (modList.size() >= 500) break;
+            modList.push_back(name);
+        }
+        Ask({{"t", "bot_ai"}, {"text", text.substr(0, 600)}, {"speaker", speaker.substr(0, 64)}, {"items", std::move(catalog)},
+             {"players", std::move(playerList)}, {"mods", std::move(modList)}},
             [done = std::move(done)](const json& answer) {
                 if (!Worked(answer)) {
                     done(false, Problem(answer), "");

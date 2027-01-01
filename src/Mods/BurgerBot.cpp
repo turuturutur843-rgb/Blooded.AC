@@ -461,8 +461,32 @@ namespace BloodedVR::BurgerBot {
             return BotTalk::Count(count, name) + (gift ? " for " + request.player : "");
         }
 
+        void Turn(const Request& request);
+
         std::string Act(const Request& request, const Job& job, ::Transform* head, Other* speaker, std::vector<std::string>& served) {
             switch (request.wish) {
+                case Wish::Switch:
+                    if (!job.mine) return "Only my boss can change mods.";
+                    Turn(request);
+                    return {};
+                case Wish::Quiet:
+                    SoundBoard::Stop();
+                    return {};
+                case Wish::Cancel:
+                    Drop();
+                    line.clear();
+                    SoundBoard::Stop();
+                    return "Cancelled.";
+                case Wish::Repeat:
+                    return lastSaid.empty() ? "I did not say anything." : lastSaid;
+                case Wish::MyName:
+                    return job.mine ? "You are my boss." : speaker ? "You are " + speaker->name + "." : "I can not tell who you are.";
+                case Wish::WhoIsHere:
+                    return WhoIsHere();
+                case Wish::WhereIs:
+                    return WhereIs(request.target, head);
+                case Wish::Menu:
+                    return MenuToday();
                 case Wish::ToSpeaker:
                     if (job.mine) return "You are already here.";
                     return speaker ? GoTo(speaker) : "I can not tell who you are.";
@@ -501,11 +525,11 @@ namespace BloodedVR::BurgerBot {
                 const std::string text = Act(request, job, head, speaker, served);
                 if (!text.empty()) rest += (rest.empty() ? "" : " ") + text;
             }
-            std::string text;
-            if (!job.reply.empty()) text = job.reply;
-            else if (!served.empty()) {
+            std::string text = job.reply;
+            if (!served.empty()) {
                 const bool friendly = speaker && std::rand() % 3 == 0;
-                text = BotTalk::List(served) + (friendly ? ", for my friend " + speaker->name + "." : BotTalk::Pick({", coming right up.", ", enjoy.", ", hot and fresh.", ", order up."}));
+                const std::string delivered = BotTalk::List(served) + (friendly ? ", for my friend " + speaker->name + "." : BotTalk::Pick({", coming right up.", ", enjoy.", ", hot and fresh.", ", order up."}));
+                text += (text.empty() ? "" : " ") + delivered;
             }
             const std::string response = text + (text.empty() || rest.empty() ? "" : " ") + rest;
             if (cueSpoken) {
@@ -532,13 +556,6 @@ namespace BloodedVR::BurgerBot {
             }
         }
 
-        bool Works(const Request& request) {
-            switch (request.wish) {
-                case Wish::Item: case Wish::RandomItem: case Wish::Invention: case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer: case Wish::RandomPlayer: case Wish::GoBack: case Wish::Clean: case Wish::Recovery: return true;
-                default: return false;
-            }
-        }
-
         std::string ActionCue(const Job& job) {
             for (const Request& request : job.requests) {
                 switch (request.wish) {
@@ -548,6 +565,7 @@ namespace BloodedVR::BurgerBot {
                     case Wish::GoBack: return "Going back.";
                     case Wish::Clean: return "Cleaning up.";
                     case Wish::Recovery: return "Saving this lobby for recovery.";
+                    case Wish::Switch: return "Changing " + request.target + ".";
                     default: break;
                 }
             }
@@ -555,6 +573,7 @@ namespace BloodedVR::BurgerBot {
         }
 
         void QueueRun(const Job& job) {
+            if (std::any_of(job.requests.begin(), job.requests.end(), [](const Request& request) { return request.wish == Wish::Quiet || request.wish == Wish::Cancel; })) return Run(job);
             if (!Options::botVoice.On() || !SoundBoard::FreeFor(kVoice) || actionPreparing) return Run(job);
             actionPreparing = true;
             SpeakAction(ActionCue(job), [job] {
@@ -634,7 +653,7 @@ namespace BloodedVR::BurgerBot {
 
         void AskAI(const Speech::Heard& heard, const std::string& speakerName) {
             if (!Online::BotAIEnabled()) {
-                Speak("I do not know that one yet. Try asking for an item by its name.");
+                Speak("Blood Bot AI is not enabled. Ask a server admin to enable it.");
                 return;
             }
             std::vector<Online::BotItem> catalog;
@@ -643,7 +662,11 @@ namespace BloodedVR::BurgerBot {
                 const auto display = Data::itemNames.find(id);
                 catalog.emplace_back(id, display == Data::itemNames.end() ? id : display->second);
             }
-            Online::BotAI(heard.text, catalog, [heard, speakerName](bool worked, const std::string& problem, const std::string& response) {
+            std::vector<std::string> playerNames;
+            for (const auto& other : others) playerNames.push_back(other->name);
+            std::vector<std::string> modNames;
+            for (const auto& entry : Registry::Mods()) if (entry->available.load()) modNames.push_back(entry->name);
+            Online::BotAI(heard.text, speakerName, catalog, playerNames, modNames, [heard, speakerName](bool worked, const std::string& problem, const std::string& response) {
                 if (!worked) {
                     Speak("My AI could not help right now. " + (problem.empty() ? std::string("Try again in a moment.") : problem));
                     return;
@@ -654,6 +677,7 @@ namespace BloodedVR::BurgerBot {
                     return;
                 }
                 const std::string reply = result.value("reply", std::string());
+                const bool actionRequired = result.value("action_required", false);
                 std::vector<Request> requests;
                 std::string inventionResult;
                 const auto actions = result.find("actions");
@@ -661,33 +685,99 @@ namespace BloodedVR::BurgerBot {
                     for (const auto& action : *actions) {
                         if (!action.is_object()) continue;
                         const std::string type = action.value("type", std::string());
-                        if (type == "spawn") {
-                            const std::string id = action.value("item_id", std::string());
-                            if (id.empty() || std::find(Data::items.begin(), Data::items.end(), id) == Data::items.end() ||
-                                SpawnGuard::Blocked(id) || BotBrain::Harmful(id)) continue;
+                        if (type == "spawn" || type == "random") {
                             Request request;
-                            request.wish = Wish::Item;
-                            request.target = id;
+                            request.wish = type == "random" ? Wish::RandomItem : Wish::Item;
+                            const std::string id = type == "random" ? "random" : action.value("item_id", std::string());
+                            const bool special = BotBrain::IsBag(id);
+                            if (type == "random") {
+                                request.target = action.value("category", std::string());
+                            } else {
+                                if (id.empty() || (!special && std::find(Data::items.begin(), Data::items.end(), id) == Data::items.end()) ||
+                                    (!special && SpawnGuard::Blocked(id))) continue;
+                                request.target = id;
+                            }
                             request.count = std::clamp(action.value("count", 1), 1, 250);
+                            request.hue = std::clamp(action.value("hue", -1), -1, 255);
+                            request.size = std::clamp(action.value("size", 0.0f), -0.8f, 1.0f);
+                            std::string recipient = action.value("player", std::string());
+                            if (recipient == "*" || recipient == "everyone") request.player = BotBrain::kEveryone;
+                            else if (!recipient.empty()) {
+                                if (!Find(recipient)) continue;
+                                request.player = recipient;
+                            }
                             requests.push_back(std::move(request));
-                            if (requests.size() >= 3) break;
                         } else if (type == "invention" && inventionResult.empty()) {
                             const auto root = action.find("rootItem");
                             if (root == action.end() || !root->is_object()) continue;
                             const std::string name = action.value("name", std::string("AI Invention"));
                             inventionResult = Inventions::SpawnGenerated(name, root->dump());
+                        } else if (type == "teleport") {
+                            const std::string target = action.value("target", std::string());
+                            Request request;
+                            if (target == "speaker" || target == "me") request.wish = Wish::ToSpeaker;
+                            else if (target == "nearest") request.wish = Wish::NearestPlayer;
+                            else if (target == "random") request.wish = Wish::RandomPlayer;
+                            else if (target == "back") request.wish = Wish::GoBack;
+                            else if (Find(target)) request.wish = Wish::ToPlayer, request.target = target;
+                            else continue;
+                            requests.push_back(std::move(request));
+                        } else if (type == "mod") {
+                            const std::string name = action.value("name", std::string());
+                            const std::string operation = action.value("operation", std::string());
+                            Request request;
+                            request.wish = Wish::Switch;
+                            request.target = name;
+                            if (name == "all" && operation == "off") {
+                                request.target = BotBrain::kEveryone;
+                                request.count = BotBrain::kTurnOff;
+                            } else {
+                                const auto& mods = Registry::Mods();
+                                const auto found = std::find_if(mods.begin(), mods.end(), [&](const auto& entry) {
+                                    return entry->available.load() && entry->name == name;
+                                });
+                                if (found == mods.end()) continue;
+                                request.count = operation == "on" ? BotBrain::kTurnOn :
+                                                operation == "off" ? BotBrain::kTurnOff :
+                                                operation == "toggle" || operation == "press" ? BotBrain::kFlip : -1;
+                                if (request.count < 0) continue;
+                            }
+                            requests.push_back(std::move(request));
+                        } else if (type == "clean") {
+                            requests.push_back({Wish::Clean, action.value("scope", std::string("last")) == "all" ? "all" : "last"});
+                        } else if (type == "recovery") {
+                            requests.push_back({Wish::Recovery});
+                        } else if (type == "quiet") {
+                            requests.push_back({Wish::Quiet});
+                        } else if (type == "cancel") {
+                            requests.push_back({Wish::Cancel});
+                        } else if (type == "repeat") {
+                            requests.push_back({Wish::Repeat});
+                        } else if (type == "who_here") {
+                            requests.push_back({Wish::WhoIsHere});
+                        } else if (type == "where") {
+                            const std::string target = action.value("target", std::string());
+                            if (Find(target)) requests.push_back({Wish::WhereIs, target});
+                        } else if (type == "my_name") {
+                            requests.push_back({Wish::MyName});
+                        } else if (type == "menu") {
+                            requests.push_back({Wish::Menu});
                         }
+                        if (requests.size() >= 8) break;
                     }
                 }
                 if (requests.empty()) {
-                    if (inventionResult.empty()) {
-                        Speak(reply.empty() ? "I could not make that from the available items. Try another request." : reply);
+                    if (!inventionResult.empty()) {
+                        Speak("Spawned " + inventionResult + ".");
+                    } else if (actionRequired) {
+                        Speak("I couldn't carry that out.");
                     } else {
-                        Speak(reply.empty() ? "I built " + inventionResult + "." : reply);
+                        Speak(reply.empty() ? "I do not know how to answer that yet." : reply);
                     }
                     return;
                 }
-                Job job{std::move(requests), speakerName, heard.mine, reply};
+                const std::string inventionReply = inventionResult.empty() ? std::string() : "Spawned " + inventionResult + ".";
+                Job job{std::move(requests), speakerName, heard.mine, inventionReply};
                 if (line.empty() && orders.empty() && Runtime::Now() >= nextRequest && !actionPreparing) QueueRun(job);
                 else if (line.size() < kMostWaiting) line.push_back(std::move(job));
                 else Speak("Please wait, the grill is full.");
@@ -697,18 +787,17 @@ namespace BloodedVR::BurgerBot {
         void Handle(const Speech::Heard& heard) {
             if (heard.requests.empty()) return;
             const Wish first = heard.requests.front().wish;
-            if (first == Wish::Switch || first == Wish::UnknownMod) return TurnMods(heard);
-            if (!BotOn() || (heard.mine && !Options::botHearMe.On())) {
-                if (heard.mine && (first == Wish::Listen || first == Wish::Confused)) Runtime::Notify(Config::BotName(), "Say \"turn on\" or \"turn off\" and the name of a mod");
-                return;
-            }
+            const bool botEnabled = BotOn();
+            const bool voiceControlEnabled = control && control->enabled.load();
+            if (!botEnabled && !voiceControlEnabled) return;
+            if (botEnabled && heard.mine && !Options::botHearMe.On()) return;
             const bool rival = !heard.mine && Options::botBeef.On() && Rival(Speaker(heard));
             const bool overheard = heard.requests.front().target == BotBrain::kOverheard;
             if (rival || overheard) {
                 const double now = Runtime::Now();
                 if (!Options::botBeef.On() || now < nextBeef) return;
                 nextBeef = now + kBeefGap;
-                return Speak(BotTalk::Chat({rival ? Wish::Beef : heard.requests.front().wish}));
+                return Speak(BotTalk::Chat({rival ? Wish::Beef : first}));
             }
             {
                 std::scoped_lock guard(textLock);
@@ -716,26 +805,12 @@ namespace BloodedVR::BurgerBot {
             }
             Other* speaker = heard.mine ? nullptr : Speaker(heard);
             Runtime::Notify(Config::BotName(), (heard.mine ? "You" : speaker ? speaker->name : "Someone") + ": " + heard.text);
-            if (first == Wish::Confused || first == Wish::UnknownItem || (first == Wish::Maybe && Online::BotAIEnabled())) {
-                AskAI(heard, speaker ? speaker->name : "");
-                return;
+            if (first == Wish::Time && heard.requests.size() == 1) {
+                ::Transform* head = HeadOf(speaker);
+                if (!head) head = player->Head();
+                return Speak(Reply(heard.requests.front(), heard, speaker, head));
             }
-            ::Transform* head = HeadOf(speaker);
-            if (!head) head = player->Head();
-
-            if (std::none_of(heard.requests.begin(), heard.requests.end(), Works)) {
-                const Request& request = heard.requests.front();
-                if (request.wish == Wish::Quiet || request.wish == Wish::Cancel) {
-                    Drop();
-                    line.clear();
-                }
-                if (request.wish == Wish::Quiet) return SoundBoard::Stop();
-                return Speak(Reply(request, heard, speaker, head));
-            }
-            Job job{heard.requests, speaker ? speaker->name : "", heard.mine};
-            if (line.empty() && orders.empty() && Runtime::Now() >= nextRequest && !actionPreparing) return QueueRun(job);
-            if (line.size() >= kMostWaiting) return Speak("Please wait, the grill is full.");
-            line.push_back(std::move(job));
+            AskAI(heard, speaker ? speaker->name : "");
         }
 
         void NextJob() {
