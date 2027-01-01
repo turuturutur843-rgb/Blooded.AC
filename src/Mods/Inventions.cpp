@@ -12,7 +12,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstddef>
+#include <ctime>
 #include <cstdint>
 #include <cmath>
 #include <filesystem>
@@ -21,6 +23,7 @@
 #include <memory>
 #include <string>
 #include <system_error>
+#include <unordered_set>
 #include <vector>
 
 namespace BloodedVR::Inventions {
@@ -333,6 +336,231 @@ namespace BloodedVR::Inventions {
             }
             return false;
         }
+
+        constexpr std::size_t kMaxRecoveryBytes = 64 * 1024 * 1024;
+
+        std::filesystem::path RecoveryFolder() { return Config::Folder() / "recovery"; }
+
+        std::string ManagedText(MonoString* value) { return value ? value->str() : ""; }
+
+        Json Floats(BNM::Structures::Mono::Array<float>* values) {
+            Json result = Json::array();
+            for (std::size_t i = 0; values && i < values->GetCapacity(); ++i) result.push_back(values->GetData()[i]);
+            return result;
+        }
+
+        Json WriteItem(const ApiUserLoadoutItem& item);
+
+        Json WriteStuckChild(const ApiUserLoadoutStuckChild& child) {
+            return {
+                {"item", WriteItem(child.item)},
+                {"subParentID", child.subParentID},
+                {"pos", Floats(child.pos)},
+                {"rot", Floats(child.rot)},
+                {"posePos", Floats(child.posePos)},
+                {"poseRot", Floats(child.poseRot)},
+                {"wasDynamicStuck", static_cast<bool>(child.wasDynamicStuck)}
+            };
+        }
+
+        Json WriteItem(const ApiUserLoadoutItem& item) {
+            Json children = Json::array();
+            Json stuck = Json::array();
+            for (std::size_t i = 0; item.children && i < item.children->GetCapacity(); ++i) {
+                children.push_back(WriteItem(item.children->GetData()[i]));
+            }
+            for (std::size_t i = 0; item.stuckChildren && i < item.stuckChildren->GetCapacity(); ++i) {
+                stuck.push_back(WriteStuckChild(item.stuckChildren->GetData()[i]));
+            }
+            return {
+                {"itemID", ManagedText(item.itemID)},
+                {"jsonData", ManagedText(item.jsonData)},
+                {"stashPos", item.stashPos},
+                {"children", children},
+                {"stuckChildren", stuck},
+                {"grabPos", Floats(item.grabPos)},
+                {"grabRot", Floats(item.grabRot)},
+                {"state", item.state},
+                {"ammo", item.ammo},
+                {"isBlueprint", static_cast<bool>(item.isBlueprint)},
+                {"scaleModifier", item.scaleModifier},
+                {"colorHue", item.colorHue},
+                {"colorSaturation", item.colorSaturation},
+                {"jellyStrength", item.jellyStrength},
+                {"customState", ManagedText(item.customState)}
+            };
+        }
+
+        bool ReadVector(const Json* value, Vector3& result) {
+            if (!value || !value->is_array() || value->size() != 3) return false;
+            for (const Json& part : *value) if (!part.is_number() || !std::isfinite(part.get<double>())) return false;
+            result = Vector3(value->at(0).get<float>(), value->at(1).get<float>(), value->at(2).get<float>());
+            return true;
+        }
+
+        bool ReadRotation(const Json* value, Quaternion& result) {
+            if (!value || !value->is_array() || value->size() != 4) return false;
+            for (const Json& part : *value) if (!part.is_number() || !std::isfinite(part.get<double>())) return false;
+            result.x = value->at(0).get<float>();
+            result.y = value->at(1).get<float>();
+            result.z = value->at(2).get<float>();
+            result.w = value->at(3).get<float>();
+            return true;
+        }
+
+        bool SpawnRecoveryEntry(const Json& entry, int version, std::string& problem) {
+            try {
+                const Json* rootJson = Member(entry, "rootItem");
+                const Json* positionJson = Member(entry, "position");
+                const Json* rotationJson = Member(entry, "rotation");
+                if (!rootJson || !rootJson->is_object() || !Member(*rootJson, "itemID")) {
+                    problem = "A saved item has no valid invention data";
+                    return false;
+                }
+
+                Vector3 position;
+                Quaternion rotation{};
+                if (!ReadVector(positionJson, position) || !ReadRotation(rotationJson, rotation)) {
+                    problem = "A saved item has an invalid position or rotation";
+                    return false;
+                }
+
+                const std::string id = StringValue(*rootJson, "itemID");
+                if (id.empty() || !LayoutSupported()) {
+                    problem = "The saved item format is not supported by this game version";
+                    return false;
+                }
+
+                const BNM::Class parserType = Find("GoopInventionPreviewBuilder");
+                BNM::Method<ApiUserLoadoutItem> parseLoadoutItem = parserType.GetMethod("ParseLoadoutItemJson", 1);
+                if (!parserType.IsValid() || !parseLoadoutItem.IsValid()) {
+                    problem = "The game's invention JSON parser was not found";
+                    return false;
+                }
+
+                Il2CppObject* parserInstance = nullptr;
+                if (!parseLoadoutItem._isStatic) {
+                    const BNM::Exception parserException = BNM::TryInvoke([&] { parserInstance = parserType.CreateNewObjectParameters(); });
+                    if (parserException.IsValid() || !parserInstance) {
+                        problem = "The game's invention parser could not be initialized";
+                        return false;
+                    }
+                }
+
+                ApiUserLoadoutItem apiItem{};
+                const std::string rootText = rootJson->dump();
+                MonoString* rootString = BNM::CreateMonoString(rootText);
+                const BNM::Exception parseException = BNM::TryInvoke([&] {
+                    apiItem = parseLoadoutItem._isStatic ? parseLoadoutItem(rootString) : parseLoadoutItem[parserInstance](rootString);
+                });
+                if (parseException.IsValid() || !apiItem.itemID) {
+                    problem = "The game's parser could not read a saved item";
+                    return false;
+                }
+
+                const BNM::Class stateType = StateType();
+                const BNM::Class rootType = TempRootType();
+                BNM::Method<void> rootCtor = rootType.GetMethod(".ctor", 1);
+                BNM::Method<Il2CppObject*> getState = rootType.GetMethod("get_state", 0);
+                BNM::Method<void> fromAPI = stateType.GetMethod("FromAPI", 5);
+                if (!stateType.IsValid() || !rootType.IsValid() || !rootCtor.IsValid() || !getState.IsValid() || !fromAPI.IsValid()) {
+                    problem = "Game invention state methods are unavailable";
+                    return false;
+                }
+
+                Il2CppObject* stateRoot = rootType.CreateNewInstance();
+                if (!stateRoot) {
+                    problem = "Could not create the saved item state";
+                    return false;
+                }
+                auto stateHold = std::make_unique<LiveState>();
+                stateHold->root.Set(stateRoot);
+
+                const BNM::Exception rootException = BNM::TryInvoke([&] { rootCtor[stateRoot](static_cast<Il2CppObject*>(nullptr)); });
+                if (rootException.IsValid()) {
+                    problem = "The saved item state could not be initialized";
+                    return false;
+                }
+
+                Il2CppObject* state = nullptr;
+                const BNM::Exception getStateException = BNM::TryInvoke([&] { state = getState[stateRoot](); });
+                if (getStateException.IsValid() || !state) {
+                    problem = "The saved item state is unavailable";
+                    return false;
+                }
+
+                const BNM::Exception fromAPIException = BNM::TryInvoke([&] { fromAPI[state](apiItem, version, false, false, true); });
+                if (fromAPIException.IsValid()) {
+                    problem = "The saved item could not be converted into game state";
+                    return false;
+                }
+
+                static BNM::Method<Il2CppObject*> spawn = Find("PrefabGenerator").GetMethod("SpawnItem", {"itemID", "position", "rotation", "onBeforeSpawned", "source"});
+                static BNM::Method<Il2CppObject*> oldSpawn = Find("PrefabGenerator").GetMethod("SpawnItem", {"itemID", "position", "rotation", "onBeforeSpawned"});
+                if (!spawn.IsValid() && !oldSpawn.IsValid()) {
+                    problem = "PrefabGenerator.SpawnItem was not found";
+                    return false;
+                }
+                static BNM::Field<Il2CppObject*> generatorField = Find("PrefabGenerator").GetField("_instance");
+                if (!generatorField.IsValid()) {
+                    problem = "PrefabGenerator instance field was not found";
+                    return false;
+                }
+                Il2CppObject* generator = generatorField.Get();
+                if (!generator) {
+                    problem = "PrefabGenerator is not initialized";
+                    return false;
+                }
+                if (!SpawnGuard::Begin(id)) {
+                    problem = "A saved item was blocked by the spawn safety guard";
+                    return false;
+                }
+
+                InventionSpawnScope preserveItems;
+                Il2CppObject* networkObject = nullptr;
+                const BNM::Exception spawnException = BNM::TryInvoke([&] {
+                    networkObject = spawn.IsValid()
+                        ? spawn[generator](BNM::CreateMonoString(id), position, rotation, nullptr, 1)
+                        : oldSpawn[generator](BNM::CreateMonoString(id), position, rotation, nullptr);
+                });
+                if (spawnException.IsValid() || !networkObject) {
+                    problem = "The game could not spawn a saved item";
+                    return false;
+                }
+
+                Prefabs::Track(networkObject);
+                auto* spawned = reinterpret_cast<::Component*>(networkObject);
+                ::Component* item = spawned->GetComponent(ItemType().GetMonoType());
+                if (!item || !item->Alive()) item = spawned->GetComponentInChildren(ItemType().GetMonoType(), true);
+                if (!item || !item->Alive()) {
+                    problem = "The spawned object has no GrabbableItem component";
+                    return false;
+                }
+
+                static BNM::Method<void> deserialize = ItemType().GetMethod("Deserialize", 5);
+                if (!deserialize.IsValid()) {
+                    problem = "GrabbableItem.Deserialize was not found";
+                    return false;
+                }
+                const BNM::Exception deserializeException = BNM::TryInvoke([&] { deserialize[item](state, false, false, false, false); });
+                if (deserializeException.IsValid()) {
+                    problem = "The game could not restore the item's invention contents";
+                    return false;
+                }
+
+                ItemMods::Hold(spawned, true);
+                stateHold->item.Set(item);
+                liveStates.push_back(std::move(stateHold));
+                Prune();
+                return true;
+            } catch (const std::exception& error) {
+                problem = error.what();
+            } catch (...) {
+                problem = "An unexpected game error occurred";
+            }
+            return false;
+        }
+
     }
 
     void Reload() {
@@ -361,6 +589,191 @@ namespace BloodedVR::Inventions {
         std::filesystem::create_directories(Folder(), error);
         Runtime::Notify("Inventions Folder", "Put your .json files in: " + Folder().string());
     }
+
+    std::string CaptureRecovery() {
+        if (!player || !player->Head()) return "Join a lobby before saving its items for recovery.";
+        if (!LayoutSupported()) return "This game version does not expose the item serializer needed for recovery.";
+
+        static BNM::Method<ApiUserLoadoutItem> serialize = ItemType().GetMethod("Serialize", 8);
+        static BNM::Method<Il2CppObject*> getRoot = Find("GrabbableObject").GetMethod("get_rootGrabbable", 0);
+        static BNM::Method<bool> tryGetItem = Find("GrabbableItemUtils").GetMethod("TryGetGrabbableItem", 2);
+        if (!serialize.IsValid() || !getRoot.IsValid() || !tryGetItem.IsValid()) {
+            return "The game does not expose all of the item recovery methods.";
+        }
+
+        Json items = Json::array();
+        std::unordered_set<Il2CppObject*> seen;
+        try {
+            for (UnityObject* object : Objects(Find("GrabbableObject"))) {
+                auto* current = reinterpret_cast<::Component*>(object);
+                if (!current || !current->Alive()) continue;
+
+                Il2CppObject* rootObject = getRoot[static_cast<void*>(current)]();
+                if (!rootObject || !seen.insert(rootObject).second) continue;
+
+                auto* rootComponent = reinterpret_cast<::Component*>(rootObject);
+                if (!rootComponent || !rootComponent->Alive()) continue;
+                ::Transform* transform = rootComponent->GetTransform();
+                if (!transform || !transform->Alive()) continue;
+
+                Il2CppObject* itemObject = nullptr;
+                if (!tryGetItem(rootObject, &itemObject) || !itemObject) continue;
+
+                const ApiUserLoadoutItem saved = serialize[itemObject](false, false, 0, 0, false, nullptr, true, false);
+                Json rootItem = WriteItem(saved);
+                if (StringValue(rootItem, "itemID").empty()) continue;
+
+                const Vector3 position = transform->GetPosition();
+                const Quaternion rotation = transform->GetRotation();
+                items.push_back({
+                    {"rootItem", std::move(rootItem)},
+                    {"position", {position.x, position.y, position.z}},
+                    {"rotation", {rotation.x, rotation.y, rotation.z, rotation.w}}
+                });
+            }
+        } catch (const std::exception& error) {
+            return "I could not finish saving the lobby: " + std::string(error.what());
+        } catch (...) {
+            return "I could not finish saving the lobby because the game returned an error.";
+        }
+
+        if (items.empty()) return "I couldn't find any recoverable items or inventions in this lobby.";
+
+        const auto now = std::chrono::system_clock::now();
+        const std::time_t stamp = std::chrono::system_clock::to_time_t(now);
+        std::tm local{};
+        localtime_r(&stamp, &local);
+        char timeText[32]{};
+        std::strftime(timeText, sizeof(timeText), "%Y-%m-%d_%H-%M-%S", &local);
+
+        const Json document = {
+            {"version", 1},
+            {"capturedAt", timeText},
+            {"items", std::move(items)}
+        };
+        const std::string content = document.dump(-1, ' ', false, Json::error_handler_t::replace);
+        if (content.size() > kMaxRecoveryBytes) return "The recovery file would be too large to save safely.";
+
+        std::error_code error;
+        std::filesystem::create_directories(RecoveryFolder(), error);
+        if (error) return "I couldn't create the Recovery folder.";
+
+        std::string filename = std::string("Lobby_") + timeText + ".json";
+        std::filesystem::path path = RecoveryFolder() / filename;
+        for (int suffix = 2; std::filesystem::exists(path, error); ++suffix) {
+            filename = std::string("Lobby_") + timeText + "_" + std::to_string(suffix) + ".json";
+            path = RecoveryFolder() / filename;
+            error.clear();
+        }
+
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        if (!stream) return "I couldn't write the lobby recovery file.";
+        stream << content;
+        stream.close();
+        if (!stream) {
+            std::filesystem::remove(path, error);
+            return "The lobby recovery file could not be saved completely.";
+        }
+
+        return "Saved " + std::to_string(document["items"].size()) + " lobby items and inventions. Open Items, then Recovery, to restore them.";
+    }
+
+    std::vector<RecoveryFile> RecoveryFiles() {
+        std::vector<RecoveryFile> result;
+        std::error_code error;
+        std::filesystem::create_directories(RecoveryFolder(), error);
+        error.clear();
+        for (std::filesystem::directory_iterator it(RecoveryFolder(), error), end; !error && it != end; it.increment(error)) {
+            if (!it->is_regular_file(error) || it->path().extension() != ".json") continue;
+            const std::uintmax_t size = std::filesystem::file_size(it->path(), error);
+            if (error || size == 0 || size > kMaxRecoveryBytes) {
+                error.clear();
+                continue;
+            }
+            std::ifstream stream(it->path(), std::ios::binary);
+            if (!stream) continue;
+            const Json document = Json::parse(stream, nullptr, false);
+            if (!document.is_object() || !document.contains("items") || !document["items"].is_array()) continue;
+            result.push_back({it->path().filename().string(), document["items"].size()});
+        }
+        std::sort(result.begin(), result.end(), [](const RecoveryFile& left, const RecoveryFile& right) { return left.name > right.name; });
+        return result;
+    }
+
+    void ShowRecoveryFolder() {
+        std::error_code error;
+        std::filesystem::create_directories(RecoveryFolder(), error);
+        Runtime::Notify("Lobby Recovery Folder", error ? "Could not create " + RecoveryFolder().string() : RecoveryFolder().string());
+    }
+
+    void Recover(const std::string& name) {
+        const std::filesystem::path filename(name);
+        std::string extension = filename.extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        if (filename.filename() != filename || extension != ".json") {
+            Runtime::Notify("Recovery", "Choose a saved .json recovery file from the list");
+            return;
+        }
+        const std::filesystem::path path = RecoveryFolder() / filename;
+        std::error_code error;
+        const std::uintmax_t size = std::filesystem::file_size(path, error);
+        if (error || size == 0 || size > kMaxRecoveryBytes) {
+            Runtime::Notify("Recovery", "The recovery file is missing, empty, or too large");
+            return;
+        }
+
+        try {
+            std::ifstream stream(path, std::ios::binary);
+            if (!stream) {
+                Runtime::Notify("Recovery", "Could not read " + name);
+                return;
+            }
+            const Json document = Json::parse(stream);
+            const Json* list = Member(document, "items");
+            if (!list || !list->is_array() || list->empty()) {
+                Runtime::Notify("Recovery", "This file has no saved items");
+                return;
+            }
+            const int version = ItemVersion(document);
+            auto entries = std::make_shared<std::vector<Json>>();
+            entries->reserve(list->size());
+            for (const Json& entry : *list) {
+                const Json* root = Member(entry, "rootItem");
+                Vector3 position;
+                Quaternion rotation{};
+                if (!root || !root->is_object() || !ReadVector(Member(entry, "position"), position) || !ReadRotation(Member(entry, "rotation"), rotation)) continue;
+                entries->push_back(entry);
+            }
+            if (entries->empty()) {
+                Runtime::Notify("Recovery", "No valid saved items were found in this file");
+                return;
+            }
+            if (!player || !player->Head()) {
+                Runtime::Notify("Recovery", "Join a lobby before starting recovery");
+                return;
+            }
+
+            const int count = static_cast<int>(entries->size());
+            Runtime::Notify("Recovery Started", "Restoring " + std::to_string(count) + " items and inventions at their saved positions");
+            ItemMods::SpawnInTurn(count, [entries, version](int index) {
+                if (index < 0 || static_cast<std::size_t>(index) >= entries->size()) return false;
+                std::string problem;
+                if (!SpawnRecoveryEntry((*entries)[static_cast<std::size_t>(index)], version, problem)) {
+                    Runtime::Notify("Recovery Stopped", "Item " + std::to_string(index + 1) + ": " + problem);
+                    return false;
+                }
+                if (static_cast<std::size_t>(index + 1) == entries->size()) {
+                    Runtime::Notify("Recovery Finished", "Restored all " + std::to_string(entries->size()) + " saved items and inventions");
+                }
+                return true;
+            }, 4.0f, 1);
+        } catch (const std::exception& exception) {
+            Runtime::Notify("Recovery", "Could not load this recovery file: " + std::string(exception.what()));
+        } catch (...) {
+            Runtime::Notify("Recovery", "Could not load this recovery file");
+        }
+    }
+
 
     void Spawn(const std::string& name) {
         std::string stage = "checking invention file";
