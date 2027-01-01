@@ -35,7 +35,7 @@ namespace BloodedVR::Speech {
         constexpr double kSilence = 0.3;
         constexpr double kOneVoice = 0.5;
         constexpr float kAnySound = 0.0005f;
-        constexpr int kVersions = 4;
+        constexpr int kVersions = 8;
         constexpr double kForget = 60.0;
         constexpr int kMostSpeakers = 3;
         constexpr const char* kTag = "Blooded.AC";
