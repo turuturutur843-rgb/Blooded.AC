@@ -42,7 +42,7 @@ namespace BloodedVR::Giveaway {
         constexpr int kFramesBefore = 3;
         constexpr double kPatience = 5.0;
         constexpr std::size_t kLooseItems = 5;
-        constexpr std::size_t kMostInside = 30;
+        constexpr std::size_t kMostInside = kMaxBagItems;
         constexpr int kMoneyHue = 85;
         constexpr int kBagStrength = 110;
         constexpr float kFullSize = 127.0f;
