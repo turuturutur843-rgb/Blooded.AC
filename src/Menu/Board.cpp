@@ -1150,12 +1150,12 @@ namespace BloodedVR::HandMenu {
                 for (int hue = 0; hue < kHueSlices; ++hue) {
                     const float from = static_cast<float>(hue) * slice;
                     paint.Arc(kCx, kCy, inner, outer, from, from + slice,
-                              Hsv((static_cast<float>(hue) + 0.5f) / static_cast<float>(kHueSlices), saturation, 1.0f, base), slice);
+                              Hsv((static_cast<float>(hue) + 0.5f) / static_cast<float>(kHueSlices) + 0.5f, saturation, 1.0f, base), slice);
                 }
             }
             paint.Arc(kCx, kCy, kRadius, kRadius + 1.5f, 0.0f, 2.0f * kPi, Canvas::Fade(kWhite, 0.72f * base), 0.12f);
 
-            const float hue = static_cast<float>(Options::itemHue.Int()) / 255.0f;
+            const float hue = static_cast<float>(Options::itemHue.Int()) / 255.0f + 0.5f;
             const float saturation = std::clamp(static_cast<float>(Options::itemSaturation.Int()) / 100.0f, 0.0f, 1.0f);
             const Colour selected = Hsv(hue, saturation, 1.0f, 1.0f);
             const float markerAngle = hue * 2.0f * kPi;
@@ -1175,7 +1175,8 @@ namespace BloodedVR::HandMenu {
                                dx /= distance;
                                dy /= distance;
                            }
-                           float hue = std::atan2(dy, dx) / (2.0f * kPi);
+                           float hue = std::atan2(dy, dx) / (2.0f * kPi) + 0.5f;
+                           if (hue >= 1.0f) hue -= 1.0f;
                            if (hue < 0.0f) hue += 1.0f;
                            Options::itemHue.Set(std::round(hue * 255.0f));
                            Options::itemSaturation.Set(std::round(saturation * 100.0f));
