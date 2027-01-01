@@ -69,10 +69,7 @@ namespace BloodedVR::BotTalk {
         if (request.wish == Wish::Coin) return std::rand() % 2 ? "It is heads." : "It is tails.";
         if (request.wish == Wish::Greet) return (request.count ? "Hello, " : "Goodbye, ") + request.target + ".";
         if (request.wish == Wish::Maybe) return "Did you mean " + BotBrain::SpokenItem(request.target) + "?";
-        if (request.wish == Wish::Have) {
-            const bool item = request.target.starts_with("item_");
-            return "Yes, I have " + (item ? BotBrain::SpokenItem(request.target) : BotBrain::SpokenMonster(request.target)) + ". Do you want one?";
-        }
+        if (request.wish == Wish::Have) return "Yes, I have " + BotBrain::SpokenItem(request.target) + ". Do you want one?";
         const auto found = Answers().find(request.wish);
         return found == Answers().end() ? std::string() : Pick(found->second);
     }
