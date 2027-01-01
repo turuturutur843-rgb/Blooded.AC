@@ -144,20 +144,36 @@ The client sends the full item catalog for its current build, including item IDs
 
 ```json
 {
-  "reply": "On it! Here comes a banana.",
+  "reply": "I made a little boat from the available parts.",
   "actions": [
-    { "type": "spawn", "item_id": "item_banana", "count": 1 }
+    {
+      "type": "invention",
+      "name": "Boat",
+      "rootItem": {
+        "itemID": "EXACT_CATALOG_ITEM_ID",
+        "stuckChildren": [
+          {
+            "item": { "itemID": "ANOTHER_EXACT_CATALOG_ITEM_ID" },
+            "subParentID": 0,
+            "pos": [0, 0, 1],
+            "rot": [0, 0, 0, 1],
+            "posePos": [0, 0, 0],
+            "poseRot": [0, 0, 0, 1],
+            "wasDynamicStuck": false
+          }
+        ]
+      }
+    }
   ]
 }
 ```
 
 - `reply` is the sentence Blood Bot speaks.
-- `actions` is an array of supported actions.
-- `type` must be `spawn`.
-- `item_id` must exactly match an ID from the current in-game catalog.
-- `count` is clamped to 1–250 and then goes through the normal Blood Bot spawn queue and safety checks.
+- Use `type: "spawn"` for a normal item with `item_id` (an exact catalog ID) and `count` (1–250).
+- Use `type: "invention"` for a multi-part construction. `rootItem` is the game's loadout-item JSON; `stuckChildren` attaches more real catalog items with relative positions and rotations.
+- The two `EXACT_CATALOG_ITEM_ID` values are illustrative placeholders. The model must replace them with IDs from the complete catalog passed by the client.
 
-Unknown IDs, unsafe prefabs and unsupported action types are discarded. The generated JSON is data only; it is never executed as code. Do not copy API keys into the game client or commit `data/bot-services.json`.
+The server checks every generated item ID and build field, and the game validates the whole construction again before saving a Blood Bot AI invention JSON file and loading it through the game's own invention parser. Unknown IDs, unsafe prefabs, invalid coordinates, excessive part counts and unsupported action types are discarded. Generated JSON is data only; it is never executed as code. Do not copy API keys into the game client or commit `data/bot-services.json`.
 
 ## Staff panel features
 
