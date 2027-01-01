@@ -2,6 +2,7 @@
 #include "Blast.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
+#include "Hurt.hpp"
 #include "Loot.hpp"
 #include "Motion.hpp"
 #include "Pace.hpp"
@@ -32,6 +33,7 @@ namespace BloodedVR::AlmightyPush {
             }
             PlaySound(kImpulse, head);
             PlaySound(kSlap, head);
+            Hurt::AtPoint(head, range);
             Blast::Out(head + kDown * 0.5f, range, Options::jutsuPower.Float());
             for (const bool left : {true, false}) Scene::Vibrate(left, 1.0f, 0.3f);
         }
