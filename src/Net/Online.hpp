@@ -69,7 +69,7 @@ namespace BloodedVR::Online {
     std::string Status();
     bool BotAIEnabled();
     bool FishVoiceEnabled();
-    void BotAI(const std::string& text, const std::vector<BotItem>& items, const std::vector<std::string>& players, const std::vector<std::string>& mods, Found done);
+    void BotAI(const std::string& text, const std::string& speaker, const std::vector<BotItem>& items, const std::vector<std::string>& players, const std::vector<std::string>& mods, Found done);
     void BotVoice(const std::string& text, Found done);
     int Build();
     int NewestBuild();
