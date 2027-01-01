@@ -247,10 +247,6 @@ namespace BloodedVR {
         extern Setting& songInstrument;
         extern Setting& songTempo;
         extern Setting& songRepeat;
-        extern Setting& missileKind;
-        extern Setting& missileCount;
-        extern Setting& missileSpeed;
-        extern Setting& missileRange;
         extern Setting& rockReplace;
         extern Setting& rockFill;
         extern Setting& rockSize;
