@@ -61,7 +61,11 @@ jobs:
       - name: Show compiler cache stats
         if: always()
         shell: pwsh
-        run: sccache --show-stats
+        run: |
+          $sccache = $env:SCCACHE_PATH
+          if (-not $sccache) { $sccache = (Get-Command sccache -ErrorAction Stop).Source }
+          & $sccache --show-stats
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read compiler cache statistics.' }
 
       - name: Check native library
         shell: pwsh
