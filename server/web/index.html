@@ -491,12 +491,29 @@ td.empty { text-align: center; }
                     </ol>
                     <p class="muted" style="margin:8u 0 4u">The game sends the complete item catalog from its current build with each fallback request. The AI must choose exact IDs from that catalog; Blooded.AC checks the response again before spawning.</p>
                     <div class="code" style="white-space:pre-wrap;background:rgba(0,0,0,.32);padding:9u;border-radius:6u">{
-  "reply": "On it! Here comes a banana.",
+  "reply": "I made a little boat from the available parts.",
   "actions": [
-    { "type": "spawn", "item_id": "item_banana", "count": 1 }
+    {
+      "type": "invention",
+      "name": "Boat",
+      "rootItem": {
+        "itemID": "EXACT_CATALOG_ITEM_ID",
+        "stuckChildren": [
+          {
+            "item": { "itemID": "ANOTHER_EXACT_CATALOG_ITEM_ID" },
+            "subParentID": 0,
+            "pos": [0, 0, 1],
+            "rot": [0, 0, 0, 1],
+            "posePos": [0, 0, 0],
+            "poseRot": [0, 0, 0, 1],
+            "wasDynamicStuck": false
+          }
+        ]
+      }
+    }
   ]
 }</div>
-                    <p class="muted" style="margin:7u 0 0">JSON tutorial: <span class="code">reply</span> is what Blood Bot says. <span class="code">actions</span> is a list of allowed actions. For each spawn, <span class="code">item_id</span> must exactly match an ID from the in-game list and <span class="code">count</span> is limited to 1–250. Unsupported action types, made-up IDs and unsafe prefabs are ignored. AI output is not treated as executable code.</p>
+                    <p class="muted" style="margin:7u 0 0">JSON tutorial: <span class="code">reply</span> is what Blood Bot says. <span class="code">actions</span> contains safe commands. Use <span class="code">spawn</span> for one catalog item, with an exact <span class="code">item_id</span> and <span class="code">count</span> from 1–250. Use <span class="code">invention</span> for a multi-part build: <span class="code">rootItem</span> is a game loadout item, and <span class="code">stuckChildren</span> attaches real catalog parts using relative <span class="code">pos</span> and quaternion <span class="code">rot</span>. The two <span class="code">EXACT_CATALOG_ITEM_ID</span> values above are placeholders; the AI must replace them with actual IDs. The full item list and display names are sent with every request. The server and game both reject unknown IDs, unsafe parts, invalid positions and oversized builds. AI output is JSON data, never executable code.</p>
                 </div>
             </section>
 
