@@ -35,11 +35,15 @@ $CMake = (Get-Command $CMake).Source
 $Ninja = (Get-Command $Ninja).Source
 
 $compilerLauncherArgs = @()
-$sccache = Get-Command sccache -ErrorAction SilentlyContinue
-if ($sccache) {
+$sccachePath = $env:SCCACHE_PATH
+if (-not $sccachePath) {
+    $sccacheCommand = Get-Command sccache -ErrorAction SilentlyContinue
+    if ($sccacheCommand) { $sccachePath = $sccacheCommand.Source }
+}
+if ($sccachePath) {
     $compilerLauncherArgs = @(
-        "-DCMAKE_C_COMPILER_LAUNCHER=$($sccache.Source)",
-        "-DCMAKE_CXX_COMPILER_LAUNCHER=$($sccache.Source)"
+        "-DCMAKE_C_COMPILER_LAUNCHER=$sccachePath",
+        "-DCMAKE_CXX_COMPILER_LAUNCHER=$sccachePath"
     )
 }
 
