@@ -1319,7 +1319,7 @@ namespace BloodedVR::HandMenu {
 
         void OpenColorInput(int kind) {
             if (kind == 0) {
-                asking = {"HEX Color", PickerHex(), [](const std::string& text) {
+                asking = {"HEX Color", PickerHex().substr(1), [](const std::string& text) {
                     std::array<float, 3> rgb{};
                     if (!ParseHexColor(text, rgb)) {
                         Runtime::Notify("Color Picker", "Enter a 3 or 6 digit HEX color, like FFFFFF.");
@@ -1398,6 +1398,7 @@ namespace BloodedVR::HandMenu {
                 }
             }
             paint.Arc(kCx, kCy, kRadius, kRadius + 1.5f, 0.0f, 2.0f * kPi, Canvas::Fade(kWhite, 0.72f * base), 0.12f);
+            paint.Disc(kCx, kCy, kRadius / static_cast<float>(kSatBands), Hsv(hue, 0.0f, value, base));
 
             const Colour selected = Hsv(hue, saturation, value, 1.0f);
             const float markerAngle = hue * 2.0f * kPi;
@@ -1463,7 +1464,7 @@ namespace BloodedVR::HandMenu {
             }
         }
 
-                void PaintList(Painter& paint, float base) {
+        void PaintList(Painter& paint, float base) {
             if (category == Category::kItemColor) {
                 PaintColorPage(paint, base);
                 return;
