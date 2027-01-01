@@ -602,7 +602,13 @@ namespace BloodedVR::BurgerBot {
                 Speak("I do not know that one yet. Try asking for an item by its name.");
                 return;
             }
-            Online::BotAI(heard.text, Data::items, [heard, speakerName](bool worked, const std::string& problem, const std::string& response) {
+            std::vector<Online::BotItem> catalog;
+            catalog.reserve(Data::items.size());
+            for (const std::string& id : Data::items) {
+                const auto display = Data::itemNames.find(id);
+                catalog.emplace_back(id, display == Data::itemNames.end() ? id : display->second);
+            }
+            Online::BotAI(heard.text, catalog, [heard, speakerName](bool worked, const std::string& problem, const std::string& response) {
                 if (!worked) {
                     Speak("My AI could not help right now. " + (problem.empty() ? std::string("Try again in a moment.") : problem));
                     return;
