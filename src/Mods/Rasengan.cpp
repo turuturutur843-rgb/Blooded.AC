@@ -7,7 +7,6 @@
 #include "Others.hpp"
 #include "Pace.hpp"
 #include "Scene.hpp"
-#include "Strike.hpp"
 
 #include <algorithm>
 #include <array>
@@ -56,7 +55,6 @@ namespace BloodedVR::Rasengan {
             PlayEffect(kSpark, at, Quaternion());
             PlaySound(kImpulse, at);
             PlaySound(kSwoosh, at);
-            Strike::Around(at, 2.5f);
             Blast::Out(at, Options::jutsuRange.Float(), Options::jutsuPower.Float(), 0.9f);
             Scene::Vibrate(false, 1.0f, 0.25f);
             rested = Runtime::Now() + kRest;
@@ -107,12 +105,11 @@ namespace BloodedVR::Rasengan {
             RaycastHit wall;
             const bool thrust = Vector3::Dot(swing.speed, aim) > kThrust;
             if (thrust && FindWall(position, aim, wall, 0.55f * scale)) Burst(wall.point, aim);
-            else if (look.Due(0.1) && Strike::Nearest(centre, 1.4f)) Burst(centre, aim);
         }
     }
 
     void Register() {
-        Registry::AddToggle(Category::kJutsus, "Rasengan", "Hold the right trigger for a spinning ball in your hand. Push it into a monster or wall to blast", Run, {}, Vanish,
+        Registry::AddToggle(Category::kJutsus, "Rasengan", "Hold the right trigger for a spinning ball in your hand. Push it into a wall to blast", Run, {}, Vanish,
                             Cast::kTriggerMods).supported = Prop::Supported;
     }
 }
