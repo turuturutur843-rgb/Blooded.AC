@@ -6,6 +6,7 @@
 #include "Game.hpp"
 #include "Prefabs.hpp"
 #include "ItemMods.hpp"
+#include "Room.hpp"
 #include "SpawnGuard.hpp"
 
 #include <json.hpp>
@@ -75,6 +76,26 @@ namespace BloodedVR::Inventions {
 
         std::vector<std::string> files;
         std::list<std::unique_ptr<LiveState>> liveStates;
+
+        struct RecoveryTask {
+            Json entry;
+            Ref<::Component> item;
+            int version = 1;
+            int failures = 0;
+            bool pending = true;
+            bool initialDone = false;
+            bool initialSucceeded = false;
+            bool paused = false;
+            double spawnedAt = 0.0;
+            double retryAt = 0.0;
+        };
+
+        std::vector<RecoveryTask> recoveryTasks;
+        std::string recoveryRoom;
+        double nextRecoverySpawn = 0.0;
+        std::size_t recoveryInitialTotal = 0;
+        std::size_t recoveryInitialSucceeded = 0;
+        bool recoveryFinishedNotified = false;
 
         std::filesystem::path Folder() { return Config::Folder() / "unityitems"; }
 
@@ -408,7 +429,7 @@ namespace BloodedVR::Inventions {
             return true;
         }
 
-        bool SpawnRecoveryEntry(const Json& entry, int version, std::string& problem) {
+        bool SpawnRecoveryEntry(const Json& entry, int version, std::string& problem, ::Component** spawnedItem) {
             const Json* rootJson = Member(entry, "rootItem");
             const Json* positionJson = Member(entry, "position");
             const Json* rotationJson = Member(entry, "rotation");
@@ -499,6 +520,7 @@ namespace BloodedVR::Inventions {
             stateHold->item.Set(item);
             liveStates.push_back(std::move(stateHold));
             Prune();
+            if (spawnedItem) *spawnedItem = item;
             return true;
         }
 
@@ -617,6 +639,11 @@ namespace BloodedVR::Inventions {
         }
 
         const std::size_t savedCount = document["items"].size();
+        recoveryTasks.clear();
+        recoveryRoom.clear();
+        recoveryInitialTotal = 0;
+        recoveryInitialSucceeded = 0;
+        recoveryFinishedNotified = false;
         const int cleanupCount = Prefabs::CleanRoom();
         if (cleanupCount <= 0) {
             return "Saved " + std::to_string(savedCount) + " lobby items and inventions, but the game could not start room cleanup.";
@@ -681,43 +708,130 @@ namespace BloodedVR::Inventions {
                 Runtime::Notify("Recovery", "This file has no saved items");
                 return;
             }
-            const int version = ItemVersion(document);
-            auto entries = std::make_shared<std::vector<Json>>();
-            entries->reserve(list->size());
-            for (const Json& entry : *list) {
-                const Json* root = Member(entry, "rootItem");
-                Vector3 position;
-                Quaternion rotation{};
-                if (!root || !root->is_object() || !ReadVector(Member(entry, "position"), position) || !ReadRotation(Member(entry, "rotation"), rotation)) continue;
-                entries->push_back(entry);
-            }
-            if (entries->empty()) {
-                Runtime::Notify("Recovery", "No valid saved items were found in this file");
-                return;
-            }
             if (!player || !player->Head()) {
                 Runtime::Notify("Recovery", "Join a lobby before starting recovery");
                 return;
             }
 
-            const int count = static_cast<int>(entries->size());
-            Runtime::Notify("Recovery Started", "Restoring " + std::to_string(count) + " items and inventions at their saved positions");
-            ItemMods::SpawnInTurn(count, [entries, version](int index) {
-                if (index < 0 || static_cast<std::size_t>(index) >= entries->size()) return false;
-                std::string problem;
-                if (!SpawnRecoveryEntry((*entries)[static_cast<std::size_t>(index)], version, problem)) {
-                    Runtime::Notify("Recovery Stopped", "Item " + std::to_string(index + 1) + ": " + problem);
-                    return false;
-                }
-                if (static_cast<std::size_t>(index + 1) == entries->size()) {
-                    Runtime::Notify("Recovery Finished", "Restored all " + std::to_string(entries->size()) + " saved items and inventions");
-                }
-                return true;
-            }, 4.0f, 1);
+            const std::string room = Room::Code();
+            if (room.empty()) {
+                Runtime::Notify("Recovery", "The lobby connection is still starting. Try again in a moment.");
+                return;
+            }
+
+            const int version = ItemVersion(document);
+            std::vector<RecoveryTask> tasks;
+            tasks.reserve(list->size());
+            for (const Json& entry : *list) {
+                const Json* root = Member(entry, "rootItem");
+                Vector3 position;
+                Quaternion rotation{};
+                if (!root || !root->is_object() || !ReadVector(Member(entry, "position"), position) || !ReadRotation(Member(entry, "rotation"), rotation)) continue;
+                RecoveryTask task;
+                task.entry = entry;
+                task.version = version;
+                tasks.push_back(std::move(task));
+            }
+            if (tasks.empty()) {
+                Runtime::Notify("Recovery", "No valid saved items were found in this file");
+                return;
+            }
+
+            recoveryTasks = std::move(tasks);
+            recoveryRoom = room;
+            nextRecoverySpawn = Runtime::Now();
+            recoveryInitialTotal = recoveryTasks.size();
+            recoveryInitialSucceeded = 0;
+            recoveryFinishedNotified = false;
+            Runtime::Notify("Recovery Started", "Queued " + std::to_string(recoveryInitialTotal) +
+                            " items and inventions. Restoring about one per second; missing items will be retried.");
         } catch (const std::exception& exception) {
             Runtime::Notify("Recovery", "Could not load this recovery file: " + std::string(exception.what()));
         } catch (...) {
             Runtime::Notify("Recovery", "Could not load this recovery file");
+        }
+    }
+
+    void Tick() {
+        if (recoveryTasks.empty()) return;
+
+        const double now = Runtime::Now();
+        const std::string room = Room::Code();
+        if (!recoveryRoom.empty() && !room.empty() && room != recoveryRoom) {
+            recoveryTasks.clear();
+            recoveryRoom.clear();
+            recoveryInitialTotal = 0;
+            recoveryInitialSucceeded = 0;
+            recoveryFinishedNotified = false;
+            Runtime::Notify("Recovery", "Auto-recovery stopped because you changed lobbies.");
+            return;
+        }
+        if (!player || !player->Head() || room.empty()) return;
+
+        for (RecoveryTask& task : recoveryTasks) {
+            if (task.paused) {
+                if (now >= task.retryAt) {
+                    task.paused = false;
+                    task.pending = true;
+                    task.failures = 0;
+                }
+                continue;
+            }
+            if (task.pending || !task.initialDone || now - task.spawnedAt < 3.0) continue;
+
+            ::Component* item = task.item.Get();
+            if (!item || !item->Alive() || !Prefabs::Exists(item)) {
+                task.item.Set(nullptr);
+                task.pending = true;
+                task.failures = 0;
+                task.retryAt = now + 1.5;
+                task.spawnedAt = 0.0;
+                Runtime::Notify("Recovery Repair", "A saved item disappeared. Queued it to spawn back.");
+            }
+        }
+
+        if (now < nextRecoverySpawn) return;
+
+        auto next = std::find_if(recoveryTasks.begin(), recoveryTasks.end(), [now](const RecoveryTask& task) {
+            return task.pending && !task.paused && now >= task.retryAt;
+        });
+        if (next != recoveryTasks.end()) {
+            std::string problem;
+            ::Component* spawnedItem = nullptr;
+            if (SpawnRecoveryEntry(next->entry, next->version, problem, &spawnedItem)) {
+                next->item.Set(spawnedItem);
+                next->spawnedAt = now;
+                next->pending = false;
+                next->paused = false;
+                next->failures = 0;
+                if (!next->initialSucceeded) {
+                    next->initialSucceeded = true;
+                    ++recoveryInitialSucceeded;
+                }
+                if (!next->initialDone) next->initialDone = true;
+                if (next->spawnedAt > 0.0 && next->initialDone && recoveryFinishedNotified) {
+                    Runtime::Notify("Recovery Repair", "A missing item or invention was restored.");
+                }
+            } else {
+                ++next->failures;
+                if (!next->initialDone && next->failures >= 3) next->initialDone = true;
+                if (next->failures >= 3) {
+                    next->pending = false;
+                    next->paused = true;
+                    next->retryAt = now + 10.0;
+                    Runtime::Notify("Recovery Retry", "An item failed three times. It will be tried again in 10 seconds. " + problem);
+                } else {
+                    next->retryAt = now + (next->failures * 2.0);
+                }
+            }
+            nextRecoverySpawn = now + 1.0;
+        }
+
+        if (!recoveryFinishedNotified &&
+            std::all_of(recoveryTasks.begin(), recoveryTasks.end(), [](const RecoveryTask& task) { return task.initialDone; })) {
+            recoveryFinishedNotified = true;
+            Runtime::Notify("Recovery Finished", "Restored " + std::to_string(recoveryInitialSucceeded) + " of " +
+                            std::to_string(recoveryInitialTotal) + " saved roots. Auto-repair remains active in this lobby.");
         }
     }
 
