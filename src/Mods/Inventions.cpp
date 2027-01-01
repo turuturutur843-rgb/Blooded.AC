@@ -194,10 +194,7 @@ namespace BloodedVR::Inventions {
             std::error_code error;
             std::filesystem::create_directories(Folder(), error);
             for (const BuiltIn& builtIn : BuiltIns()) {
-                error.clear();
                 const std::filesystem::path path = Folder() / builtIn.filename;
-                if (std::filesystem::exists(path, error) && !error) continue;
-                error.clear();
                 std::ofstream stream(path, std::ios::binary | std::ios::trunc);
                 if (stream) stream << BuiltInDocument(builtIn.itemID, 100, builtIn.shape).dump();
             }
