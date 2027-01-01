@@ -556,15 +556,6 @@ namespace BloodedVR::BurgerBot {
             }
         }
 
-        bool Works(const Request& request) {
-            switch (request.wish) {
-                case Wish::Item: case Wish::RandomItem: case Wish::Invention: case Wish::ToPlayer: case Wish::ToSpeaker: case Wish::NearestPlayer:
-                case Wish::RandomPlayer: case Wish::GoBack: case Wish::Clean: case Wish::Recovery: case Wish::Switch: case Wish::Quiet:
-                case Wish::Cancel: case Wish::Repeat: case Wish::MyName: case Wish::WhoIsHere: case Wish::WhereIs: case Wish::Menu: return true;
-                default: return false;
-            }
-        }
-
         std::string ActionCue(const Job& job) {
             for (const Request& request : job.requests) {
                 switch (request.wish) {
@@ -582,6 +573,7 @@ namespace BloodedVR::BurgerBot {
         }
 
         void QueueRun(const Job& job) {
+            if (std::any_of(job.requests.begin(), job.requests.end(), [](const Request& request) { return request.wish == Wish::Quiet || request.wish == Wish::Cancel; })) return Run(job);
             if (!Options::botVoice.On() || !SoundBoard::FreeFor(kVoice) || actionPreparing) return Run(job);
             actionPreparing = true;
             SpeakAction(ActionCue(job), [job] {
@@ -674,7 +666,7 @@ namespace BloodedVR::BurgerBot {
             for (const auto& other : others) playerNames.push_back(other->name);
             std::vector<std::string> modNames;
             for (const auto& entry : Registry::Mods()) if (entry->available.load()) modNames.push_back(entry->name);
-            Online::BotAI(heard.text, catalog, playerNames, modNames, [heard, speakerName](bool worked, const std::string& problem, const std::string& response) {
+            Online::BotAI(heard.text, speakerName, catalog, playerNames, modNames, [heard, speakerName](bool worked, const std::string& problem, const std::string& response) {
                 if (!worked) {
                     Speak("My AI could not help right now. " + (problem.empty() ? std::string("Try again in a moment.") : problem));
                     return;
