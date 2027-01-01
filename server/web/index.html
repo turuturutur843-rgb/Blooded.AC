@@ -465,10 +465,11 @@ td.empty { text-align: center; }
                             <div class="cardhead"><h2>AI command fallback</h2><span class="pill" id="aiStatus">Not configured</span></div>
                             <label class="toggleline"><input id="aiEnabled" type="checkbox"><span>Enable AI for unrecognized Bot commands</span></label>
                             <p class="muted" style="margin:5u 0 8u">Normal Blood Bot commands stay on the local parser. The AI is called only when a named command is not understood.</p>
-                            <div class="field"><label for="aiUrl">OpenAI-compatible API URL</label><input id="aiUrl" type="url" maxlength="512" placeholder="https://api.openai.com/v1"></div>
+                            <div class="field"><label for="aiApiMode">API format</label><select id="aiApiMode"><option value="responses">OpenAI Responses API</option><option value="chat_completions">Chat Completions (OpenAI-compatible)</option></select></div>
+                            <div class="field"><label for="aiUrl">API base URL</label><input id="aiUrl" type="url" maxlength="512" placeholder="https://api.openai.com/v1"></div>
                             <div class="field"><label for="aiKey">API key</label><input id="aiKey" type="password" autocomplete="new-password" placeholder="Enter key once; saved on server"></div>
-                            <div class="field"><label for="aiModel">Model name</label><input id="aiModel" maxlength="128" placeholder="gpt-4o-mini"></div>
-                            <p class="muted" style="margin:0">Compatible endpoints such as local OpenAI-compatible servers can be used. The base URL can end in <span class="code">/v1</span> or the full <span class="code">/v1/chat/completions</span> path.</p>
+                            <div class="field"><label for="aiModel">Model name</label><input id="aiModel" maxlength="128" placeholder="gpt-6-luna"></div>
+                            <p class="muted" style="margin:0">Use Responses API for OpenAI with <span class="code">https://api.openai.com/v1</span>. Choose Chat Completions for local OpenAI-compatible servers such as Ollama. Enter the base URL ending in <span class="code">/v1</span>; a full <span class="code">/chat/completions</span> path is also accepted in Chat Completions mode.</p>
                         </div>
                     </div>
                     <div class="card">
@@ -486,7 +487,7 @@ td.empty { text-align: center; }
                     <div class="cardhead"><h2>Setup guide</h2></div>
                     <ol style="margin:0;padding-left:18u">
                         <li>For Fish Audio, create an API key with TTS access, copy your voice's Model ID / reference ID, enter both above, choose a model, enable Fish Audio and save.</li>
-                        <li>For AI, enter an OpenAI-compatible API URL, API key and model name. For OpenAI, the URL is <span class="code">https://api.openai.com/v1</span>.</li>
+                        <li>For AI, choose Responses API for OpenAI or Chat Completions for local compatible servers, then enter the API URL, key and model. OpenAI uses <span class="code">https://api.openai.com/v1</span> and the default model is <span class="code">gpt-6-luna</span>.</li>
                         <li>In-game, open Blood Bot settings and set <strong>Bot Voice</strong> to Original or Fish Audio. AI fallback works after the server admin enables it.</li>
                     </ol>
                     <p class="muted" style="margin:8u 0 4u">The game sends the complete item catalog from its current build with each fallback request. The AI must choose exact IDs from that catalog; Blooded.AC checks the response again before spawning.</p>
@@ -603,7 +604,8 @@ async function loadServices(){
  $('fishModel').value=config.fish_model||'s3-pro';
  $('aiEnabled').checked=Boolean(config.ai_enabled);
  $('aiUrl').value=config.ai_api_url||'https://api.openai.com/v1';
- $('aiModel').value=config.ai_model||'gpt-4o-mini';
+ $('aiApiMode').value=config.ai_api_mode||'responses';
+ $('aiModel').value=config.ai_model||'gpt-6-luna';
  $('fishKey').value='';$('aiKey').value='';
  $('fishKey').placeholder=config.fish_configured?'Key saved · leave blank to keep it':'Enter Fish Audio API key';
  $('aiKey').placeholder=config.ai_configured?'Key saved · leave blank to keep it':'Enter AI API key';
@@ -621,7 +623,7 @@ $('servicesForm').addEventListener('submit',async e=>{
  try{
   await api('/services',{method:'POST',body:JSON.stringify({
    fish_enabled:$('fishEnabled').checked,fish_api_key:$('fishKey').value.trim(),fish_voice_id:$('fishVoice').value.trim(),fish_model:$('fishModel').value,clear_fish_key:$('clearFishKey').checked,
-   ai_enabled:$('aiEnabled').checked,ai_api_url:$('aiUrl').value.trim(),ai_api_key:$('aiKey').value.trim(),ai_model:$('aiModel').value.trim(),clear_ai_key:$('clearAiKey').checked
+   ai_enabled:$('aiEnabled').checked,ai_api_url:$('aiUrl').value.trim(),ai_api_mode:$('aiApiMode').value,ai_api_key:$('aiKey').value.trim(),ai_model:$('aiModel').value.trim(),clear_ai_key:$('clearAiKey').checked
   })});
   $('fishKey').value='';$('aiKey').value='';$('clearFishKey').checked=false;$('clearAiKey').checked=false;
   await loadServices();$('servicesSaveStatus').textContent='Saved securely on this server';toast('AI & Voice settings saved');
