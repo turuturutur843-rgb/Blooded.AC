@@ -218,15 +218,12 @@ namespace BloodedVR {
         extern Setting& lampBrightness;
         extern Setting& viewDistance;
 
-        extern Setting& alarmRange;
-        extern Setting& shieldRange;
         extern Setting& lootNameRange;
         extern Setting& radarRange;
         extern Setting& lootRange;
         extern Setting& quickButton;
 
         extern Setting& item;
-        extern Setting& mob;
         extern Setting& prefab;
         extern Setting& vfx;
         extern Setting& itemHue;
@@ -315,7 +312,6 @@ namespace BloodedVR {
         extern Setting& botVoice;
         extern Setting& botHearMe;
         extern Setting& botTeleport;
-        extern Setting& botMonsters;
         extern Setting& botBeef;
         extern Setting& botMost;
         extern Setting& botWait;
@@ -332,7 +328,6 @@ namespace BloodedVR {
         extern Setting& streamSpeed;
         extern Setting& streamPush;
         extern Setting& rainSize;
-        extern Setting& rainLightning;
         extern Setting& rainSky;
         extern Setting& floodHeight;
         extern Setting& floodRadius;
@@ -347,7 +342,6 @@ namespace BloodedVR {
         extern Setting& chidoriSpeed;
         extern Setting& cloneCount;
         extern Setting& swapFar;
-        extern Setting& swapAuto;
         extern Setting& planetRocks;
         extern Setting& susanooColor;
         extern Setting& saiyanForm;
