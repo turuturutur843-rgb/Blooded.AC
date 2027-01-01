@@ -170,7 +170,6 @@ add_library(BloodedAC SHARED
         src/Mods/HurtPlayers.cpp
         src/Mods/ItemGuns.cpp
         src/Mods/ItemProtect.cpp
-        src/Mods/MobAccess.cpp
         src/Mods/BagInBag.cpp
         src/Mods/StashDupe.cpp
         src/Mods/WorldExploits.cpp
@@ -206,7 +205,6 @@ add_library(BloodedAC SHARED
         src/Mods/Jutsus.cpp
         src/Mods/Kamehameha.cpp
         src/Mods/KiBlasts.cpp
-        src/Mods/MonsterGrab.cpp
         src/Mods/MomBoss.cpp
         src/Mods/OnlineSounds.cpp
         src/Mods/Others.cpp
@@ -218,7 +216,6 @@ add_library(BloodedAC SHARED
         src/Mods/SpiritBomb.cpp
         src/Mods/Splash.cpp
         src/Mods/Storm.cpp
-        src/Mods/Strike.cpp
         src/Mods/Substitution.cpp
         src/Mods/SuperSaiyan.cpp
         src/Mods/Susanoo.cpp
@@ -256,8 +253,6 @@ add_library(BloodedAC SHARED
         src/Mods/Mods.cpp
         src/Mods/OwnerControl.cpp
         src/Mods/Whitelist.cpp
-        src/Mods/Monsters.cpp
-        src/Mods/Missiles.cpp
         src/Mods/Music.cpp
         src/Mods/Instruments.cpp
         src/Mods/Song.cpp
@@ -267,7 +262,6 @@ add_library(BloodedAC SHARED
         src/Mods/RockSkin.cpp
         src/Mods/RockStudio.cpp
         src/Mods/RockWorld.cpp
-        src/Mods/Rockets.cpp
         src/Mods/Movement.cpp
         src/Mods/Prefabs.cpp
         src/Mods/Projectiles.cpp
@@ -280,7 +274,6 @@ add_library(BloodedAC SHARED
         src/Mods/Sound.cpp
         src/Mods/Ear.cpp
         src/Mods/Speech.cpp
-        src/Mods/Survival.cpp
         src/Mods/Tags.cpp
         src/Mods/Travel.cpp
         src/Mods/Vision.cpp
