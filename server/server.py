@@ -722,7 +722,7 @@ async def ask_bot_ai(text: str, items: list[str], force_invention: bool = False)
             words.pop(0)
         if not words or words[0] in {"what", "why", "how", "when", "where", "who", "tell", "explain", "describe", "joke", "sing", "fact"}:
             return False
-        order_verbs = {"spawn", "summon", "make", "build", "create", "construct", "craft", "assemble", "give", "get", "want", "need", "fetch"}
+        order_verbs = {"spawn", "summon", "make", "build", "create", "construct", "craft", "assemble", "give", "get", "have", "want", "need", "bring", "fetch"}
         return any(word in order_verbs for word in words) or len(words) <= 3
 
     def has_exact_catalog_name() -> bool:
