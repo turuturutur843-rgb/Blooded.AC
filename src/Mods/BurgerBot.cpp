@@ -797,6 +797,7 @@ namespace BloodedVR::BurgerBot {
                 const double now = Runtime::Now();
                 if (!Options::botBeef.On() || now < nextBeef) return;
                 nextBeef = now + kBeefGap;
+                return Speak(BotTalk::Chat({rival ? Wish::Beef : first}));
             }
             {
                 std::scoped_lock guard(textLock);
