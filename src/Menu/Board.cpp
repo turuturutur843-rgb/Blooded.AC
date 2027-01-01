@@ -1846,7 +1846,7 @@ namespace BloodedVR::HandMenu {
                 finger.nextHold = now + 0.5;
                 if (under->drag) {
                     lastPress = now;
-                    under->drag(x, y);
+                    under->drag(finger.x, finger.y);
                     return;
                 }
                 if (!under->press) {
@@ -1861,7 +1861,7 @@ namespace BloodedVR::HandMenu {
                 return;
             }
             if (under->drag) {
-                under->drag(x, y);
+                under->drag(finger.x, finger.y);
                 return;
             }
             if (!under->repeat || !Options::holdRepeat.On() || now < finger.nextHold) return;
