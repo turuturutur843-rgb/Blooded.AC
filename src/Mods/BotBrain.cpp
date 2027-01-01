@@ -1080,6 +1080,14 @@ namespace BloodedVR::BotBrain {
         add(wake + " bill dough");
         add(wake + " spawn bill dough");
         add(wake + " spawn a bill dough");
+        for (int value = 1; value <= 250; ++value) {
+            const std::string number = Number(value);
+            for (const char* item : {"money bag", "money bags", "bag of money", "bags of money", "cash bag", "cash bags"}) {
+                for (const char* action : {"spawn", "give me", "get me", "bring me"}) {
+                    add(wake + " " + action + " " + number + " " + item);
+                }
+            }
+        }
         for (const char* number : kNumbers) add(wake + " spawn " + number);
         for (const auto& [name, value] : kTens) add(wake + " spawn " + name);
         for (int value = 1; value <= 250; ++value) {
