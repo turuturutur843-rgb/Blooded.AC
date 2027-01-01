@@ -224,7 +224,7 @@ namespace BloodedVR::MonsterGrab {
     bool StopsPush() { return Stops() && Busy(); }
 
     void Register() {
-        mod = &Registry::AddToggle(Category::kMonsters, "No Monster Grab", "Monsters can't grab, eat or cling to you", BreakFree);
+        mod = &Registry::AddToggle(Category::kSelf, "No Monster Grab", "Monsters can't grab, eat or cling to you", BreakFree);
         mod->supported = [] { return installed > 0; };
     }
 
