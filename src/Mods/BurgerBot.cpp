@@ -393,8 +393,9 @@ namespace BloodedVR::BurgerBot {
                 case Wish::GoBack: return GoBack();
                 case Wish::Clean: return Clean(request.target == "all");
                 case Wish::Invention: {
-                    const std::string name = Inventions::SpawnBuiltIn(request.target);
-                    if (name.empty()) return "I could not find that built-in invention.";
+                    if (request.count > 250) return "I can only fit 250 items in one invention.";
+                    const std::string name = Inventions::SpawnCustom(request.target, request.count, request.layout);
+                    if (name.empty()) return "I could not build that invention.";
                     served.push_back(name);
                     return {};
                 }
