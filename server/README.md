@@ -140,6 +140,8 @@ For Fish Audio, enter an API key with text-to-speech permission, a voice Model I
 
 For AI fallback, choose Responses API for OpenAI (default) or Chat Completions for local OpenAI-compatible servers. Enter the API base URL (for example `https://api.openai.com/v1`), API key and model name, then enable AI and save. OpenAI defaults to `gpt-6-luna`. The normal Blood Bot parser still handles commands it understands. Only a named command it cannot interpret or confidently match is sent to the configured model.
 
+When the gateway runs in a separate Docker container on the same Linux host, set the AI API base URL to `http://host.docker.internal:8000/v1`. The Docker Compose file maps `host.docker.internal` to the host gateway for the `blooded-ac` container. The gateway must publish port `8000` on the host, and the API key entered here must match the gateway's configured API token (not the provider's upstream key).
+
 The client sends the full item catalog for its current build, including item IDs and display names. The model must return one JSON object. The supported actions are normal spawns using exact item IDs, or small multi-part inventions built from catalog items:
 
 ```json
