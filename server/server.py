@@ -616,7 +616,10 @@ def safe_generated_invention_item(source: object, allowed: set[str], depth: int,
     if total[0] > 80:
         return None
     item_id = source.get("itemID")
-    if not isinstance(item_id, str) or item_id not in allowed:
+    if (not isinstance(item_id, str) or item_id not in allowed or
+            any(term in item_id for term in ("grenade", "bomb", "dynamite", "c4", "landmine", "tripwire",
+                                             "seamine", "boomfish", "explosive", "flashbang", "flamethrower",
+                                             "molotov", "new_year_ball", "rpg_barrage", "laser_bomb"))):
         return None
 
     result = {
