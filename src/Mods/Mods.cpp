@@ -15,7 +15,6 @@
 #include "Holding.hpp"
 #include "ItemLock.hpp"
 #include "Jutsus.hpp"
-#include "MonsterGrab.hpp"
 #include "Rain.hpp"
 #include "RedBlue.hpp"
 #include "WaterBall.hpp"
@@ -46,14 +45,12 @@
 #include "OwnerControl.hpp"
 #include "Whitelist.hpp"
 #include "MomBoss.hpp"
-#include "Monsters.hpp"
 #include "AntiMute.hpp"
 #include "CosmeticUnlock.hpp"
 #include "HurtPlayers.hpp"
 #include "Hurt.hpp"
 #include "ItemGuns.hpp"
 #include "ItemProtect.hpp"
-#include "MobAccess.hpp"
 #include "Missiles.hpp"
 #include "Music.hpp"
 #include "RockPrinter.hpp"
@@ -65,7 +62,6 @@
 #include "QuickWheel.hpp"
 #include "Rig.hpp"
 #include "Size.hpp"
-#include "Survival.hpp"
 #include "Tags.hpp"
 #include "Travel.hpp"
 #include "VoiceChanger.hpp"
@@ -296,14 +292,7 @@ namespace BloodedVR::Mods {
         Vector3 lastHands[2];
         bool handsKnown = false;
         std::vector<std::unique_ptr<Ref<NetPlayer>>> cachedPlayers;
-        std::vector<std::unique_ptr<Ref<::Component>>> cachedMobs;
         double nextPlayerScan = 0.0;
-        double nextMobScan = 0.0;
-
-        BNM::Class MobType() {
-            static BNM::Class type = Find("MobController");
-            return type;
-        }
 
         std::vector<NetPlayer*> Others() {
             const double now = Runtime::Now();
@@ -320,28 +309,6 @@ namespace BloodedVR::Mods {
             for (const auto& entry : cachedPlayers) {
                 NetPlayer* other = entry->Get();
                 if (other && !other->IsMine()) result.push_back(other);
-            }
-            return result;
-        }
-
-        std::vector<::Component*> Mobs() {
-            const double now = Runtime::Now();
-            if (now >= nextMobScan) {
-                nextMobScan = now + 0.5;
-                cachedMobs.clear();
-                for (const BNM::Class& type : {MobType(), Monsters::NewerType()}) {
-                    if (!type.IsValid()) continue;
-                    for (UnityObject* object : Objects(type)) {
-                        auto entry = std::make_unique<Ref<::Component>>();
-                        entry->Set(reinterpret_cast<::Component*>(object));
-                        cachedMobs.push_back(std::move(entry));
-                    }
-                }
-            }
-            std::vector<::Component*> result;
-            for (const auto& entry : cachedMobs) {
-                ::Component* mob = entry->Get();
-                if (mob && Monsters::Ready(mob)) result.push_back(mob);
             }
             return result;
         }
@@ -477,17 +444,12 @@ namespace BloodedVR::Mods {
         Gun teleportGun;
         Gun flyGun;
         Gun itemGun;
-        Gun mobGun;
         Gun effectGun;
 
         std::string ItemId() { return Data::items[Options::item.Int()]; }
 
         void SpawnPickedItem(Vector3 position) {
             ItemMods::SpawnMany(0.2f, [position, id = ItemId()](Vector3 offset) { return ItemMods::Spawn(id, position + offset, Quaternion()); });
-        }
-
-        void SpawnPickedMonster(Vector3 position) {
-            Monsters::Spawn(Data::mobs[Options::mob.Int()], position);
         }
 
         void SlowTime() {
@@ -499,7 +461,6 @@ namespace BloodedVR::Mods {
 
         double nextEffect = 0.0;
         double nextSound = 0.0;
-        double nextRainbow = 0.0;
 
         void HandEffects() {
             const double now = Runtime::Now();
@@ -515,60 +476,8 @@ namespace BloodedVR::Mods {
             PlaySound(Options::buttonSound.Int(), player->LeftHand()->GetPosition());
         }
 
-        void RainbowMonsters() {
-            static BNM::Method<void> method = MobType().GetMethod("RPC_SetColorHSV", {"duration", "hue", "saturation", "brightness"});
-            const double now = Runtime::Now();
-            if (now < nextRainbow) return;
-            nextRainbow = now + 0.2;
-            const float hue = static_cast<float>(std::fmod(now * 0.25, 1.0));
-            for (::Component* mob : Mobs()) method[mob](0.3f, hue, 1.0f, 1.0f);
-        }
-
-        void KillMonsters() {
-            for (::Component* mob : Mobs()) HitMonster(mob);
-        }
-
         LinePool playerTracers;
         LinePool playerBoxes;
-        LinePool mobTracers;
-        LinePool mobBoxes;
-
-        std::vector<Vector3> Targets(bool mobs) {
-            std::vector<Vector3> result;
-            const Vector3 origin = player->Head()->GetPosition();
-            const auto add = [&](::Transform* transform) {
-                if (!transform || !transform->Alive()) return;
-                const Vector3 position = transform->GetPosition();
-                if (Vector3::Distance(origin, position) <= Options::espRange.Float()) result.push_back(position);
-            };
-            if (mobs) {
-                for (::Component* mob : Mobs()) add(mob->GetTransform());
-            } else {
-                for (NetPlayer* other : Others()) add(other->Part("head"));
-            }
-            return result;
-        }
-
-        void Tracers(LinePool& pool, bool mobs) {
-            pool.Begin();
-            const Vector3 start = player->RightHand()->GetPosition();
-            for (const Vector3& target : Targets(mobs)) pool.Draw({start, target}, EspColour(mobs));
-            pool.End();
-        }
-
-        void Boxes(LinePool& pool, bool mobs) {
-            pool.Begin();
-            for (const Vector3& target : Targets(mobs)) {
-                const float low = mobs ? 0.0f : -0.7f;
-                const float high = mobs ? 1.2f : 0.25f;
-                const auto corner = [&](float x, float y, float z) { return target + Vector3(x * 0.3f, y, z * 0.3f); };
-                pool.Draw({corner(-1, low, -1), corner(1, low, -1), corner(1, low, 1), corner(-1, low, 1), corner(-1, low, -1),
-                           corner(-1, high, -1), corner(1, high, -1), corner(1, low, -1), corner(1, high, -1), corner(1, high, 1),
-                           corner(1, low, 1), corner(1, high, 1), corner(-1, high, 1), corner(-1, low, 1), corner(-1, high, 1),
-                           corner(-1, high, -1)}, EspColour(mobs));
-            }
-            pool.End();
-        }
 
         bool CanTeleportAllToMe() {
             NetPlayer* local = NetPlayer::Local();
@@ -617,22 +526,9 @@ namespace BloodedVR::Mods {
         double nextList = 0.0;
     }
 
-    std::vector<::Component*> Creatures() { return Mobs(); }
-
     std::vector<NetPlayer*> OtherPlayers() { return Others(); }
 
     bool NoclipActive() { return noclipActive; }
-
-    bool CanHitMonsters() { return HasMethod("MobController", "RPC_Hit", 4) || HasMethod("MobController", "RPC_Hit", 2); }
-
-    void HitMonster(::Component* mob) {
-        static BNM::Method<void> method = MobType().GetMethod("RPC_Hit", {"damage", "point", "isCritical", "playerId"});
-        static BNM::Method<void> older = MobType().GetMethod("RPC_Hit", {"damage", "point"});
-        static BNM::Method<int> own = NetPlayer::Type().GetMethod("get_localPlayerID", 0);
-        const Vector3 point = mob->GetTransform()->GetPosition();
-        if (method.IsValid()) method[mob](999999, point, false, own.IsValid() ? own() : -1);
-        else if (older.IsValid()) older[mob](999999, point);
-    }
 
     void Register() {
         using namespace Registry;
@@ -683,18 +579,11 @@ namespace BloodedVR::Mods {
         });
         addGun(Category::kSpawnItems, "Item Gun", "Spawns the item picked in Item Settings", itemGun, kSpawnRate,
                [](const RaycastHit& hit) { SpawnPickedItem(hit.point + kUp * 0.2f); });
-        Mod& monsterGunMod = addGun(Category::kSpawnItems, "Monster Gun", "Spawns the monster picked in Item Settings", mobGun, kSpawnRate,
-               [](const RaycastHit& hit) { SpawnPickedMonster(hit.point); });
-        monsterGunMod.shown = MobAccess::Unlocked;
         addGun(Category::kFun, "Effect Gun", "Plays the effect picked in Item Settings", effectGun, 0.2f,
                [](const RaycastHit& hit) { PlayEffect(Effect(), hit.point, Quaternion()); });
 
         AddButton(Category::kSpawnItems, "Spawn Item", "Spawns the picked item at your right hand",
                   [] { SpawnPickedItem(player->RightHand()->GetPosition()); });
-        Mod& spawnMonsterMod = AddButton(Category::kSpawnItems, "Spawn Monster", "Spawns the picked monster in front of you", [] {
-            SpawnPickedMonster(player->Head()->GetPosition() + Flat(player->Head()->GetForward()) * 3.0f);
-        });
-        spawnMonsterMod.shown = MobAccess::Unlocked;
         AddButton(Category::kPowers, "Hollow Purple", "Red and blue balls merge into a purple ball that shoots forward", HollowPurple::Cast)
                 .supported = HollowPurple::Supported;
         AddButton(Category::kSelf, "Give Self Money", "Adds 999999 to your own money", [] { AddMoney(999999); });
@@ -707,14 +596,11 @@ namespace BloodedVR::Mods {
                       });
                   },
                   [] { Runtime::Post([] { Game::SetDevMode(false); }); });
-        AddButton(Category::kFun, "Kill All Monsters", "Kills every monster on the map", KillMonsters);
-        AddToggle(Category::kVisual, "Rainbow Monsters", "Cycles the color of every monster", RainbowMonsters);
         AddToggle(Category::kFun, "Hand Effects", "Hold right grip to play the picked effect", HandEffects);
         AddToggle(Category::kFun, "Sound Button", "Press X to play a sound", SoundButton, {}, {}, {"Dash"});
 
         Movement::Register();
         Travel::Register();
-        Survival::Register();
         Vision::Register();
         Tags::Register();
         QuickWheel::Register();
@@ -748,7 +634,6 @@ namespace BloodedVR::Mods {
         BloodedVR::MomBoss::Register();
         VoiceChanger::Register();
         ItemWeight::Register();
-        MonsterGrab::Register();
         ItemLock::Register();
         Holding::Register();
         BagInBag::Register();
@@ -771,12 +656,9 @@ namespace BloodedVR::Mods {
         ItemGuns::Register();
         ItemProtect::Register();
         AntiMute::Register();
-        MobAccess::Register();
 
-        AddToggle(Category::kEsp, "Player Tracers", "Lines from your hand to every player", [] { Tracers(playerTracers, false); }, {}, [] { playerTracers.Clear(); });
-        AddToggle(Category::kEsp, "Player Boxes", "Boxes around every player", [] { Boxes(playerBoxes, false); }, {}, [] { playerBoxes.Clear(); });
-        AddToggle(Category::kEsp, "Monster Tracers", "Lines from your hand to every monster", [] { Tracers(mobTracers, true); }, {}, [] { mobTracers.Clear(); });
-        AddToggle(Category::kEsp, "Monster Boxes", "Boxes around every monster", [] { Boxes(mobBoxes, true); }, {}, [] { mobBoxes.Clear(); });
+        AddToggle(Category::kEsp, "Player Tracers", "Lines from your hand to every player", [] { Tracers(playerTracers); }, {}, [] { playerTracers.Clear(); });
+        AddToggle(Category::kEsp, "Player Boxes", "Boxes around every player", [] { Boxes(playerBoxes); }, {}, [] { playerBoxes.Clear(); });
 
         OwnerControl::Register();
 
@@ -788,13 +670,9 @@ namespace BloodedVR::Mods {
         needs({"No Slip"}, [] { return HasField("GorillaLocomotion", "defaultSlideFactor"); });
         needs({"Time Changer"}, [] { return ::Time::TimeScaleSetter().Usable(); });
         needs({"Item Gun", "Spawn Item"}, [] { return HasMethod("PrefabGenerator", "SpawnItem", 5) || HasMethod("PrefabGenerator", "SpawnItem", 4); });
-        needs({"Monster Gun", "Spawn Monster"}, Monsters::CanSpawn);
         needs({"Effect Gun", "Hand Effects"}, [] { return HasMethod("ParticleManager", "Play", 5); });
         needs({"Sound Button"}, [] { return HasMethod("SFXManager", "PlaySFXNetworked", 4); });
         needs({"Give Self Money"}, [] { return HasMethod("GameManager", "AddPlayerMoney", 1); });
-        needs({"Kill All Monsters"}, CanHitMonsters);
-        needs({"Rainbow Monsters"}, [] { return HasMethod("MobController", "RPC_SetColorHSV", 4); });
-        needs({"Monster Tracers", "Monster Boxes"}, [] { return MobType().IsValid(); });
     }
 
     void UpdatePlayers() {
@@ -804,7 +682,6 @@ namespace BloodedVR::Mods {
         const std::vector<NetPlayer*> others = Others();
         MenuUsers::Update(others);
         JoinRandom::Tick();
-        MobAccess::Tick();
         BurgerBot::Update(others);
         std::vector<PlayerEntry> entries;
         const Vector3 origin = player->Head()->GetPosition();
