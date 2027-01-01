@@ -409,156 +409,97 @@ namespace BloodedVR::Inventions {
         }
 
         bool SpawnRecoveryEntry(const Json& entry, int version, std::string& problem) {
-            try {
-                const Json* rootJson = Member(entry, "rootItem");
-                const Json* positionJson = Member(entry, "position");
-                const Json* rotationJson = Member(entry, "rotation");
-                if (!rootJson || !rootJson->is_object() || !Member(*rootJson, "itemID")) {
-                    problem = "A saved item has no valid invention data";
-                    return false;
-                }
-
-                Vector3 position;
-                Quaternion rotation{};
-                if (!ReadVector(positionJson, position) || !ReadRotation(rotationJson, rotation)) {
-                    problem = "A saved item has an invalid position or rotation";
-                    return false;
-                }
-
-                const std::string id = StringValue(*rootJson, "itemID");
-                if (id.empty() || !LayoutSupported()) {
-                    problem = "The saved item format is not supported by this game version";
-                    return false;
-                }
-
-                const BNM::Class parserType = Find("GoopInventionPreviewBuilder");
-                BNM::Method<ApiUserLoadoutItem> parseLoadoutItem = parserType.GetMethod("ParseLoadoutItemJson", 1);
-                if (!parserType.IsValid() || !parseLoadoutItem.IsValid()) {
-                    problem = "The game's invention JSON parser was not found";
-                    return false;
-                }
-
-                Il2CppObject* parserInstance = nullptr;
-                if (!parseLoadoutItem._isStatic) {
-                    const BNM::Exception parserException = BNM::TryInvoke([&] { parserInstance = parserType.CreateNewObjectParameters(); });
-                    if (parserException.IsValid() || !parserInstance) {
-                        problem = "The game's invention parser could not be initialized";
-                        return false;
-                    }
-                }
-
-                ApiUserLoadoutItem apiItem{};
-                const std::string rootText = rootJson->dump();
-                MonoString* rootString = BNM::CreateMonoString(rootText);
-                const BNM::Exception parseException = BNM::TryInvoke([&] {
-                    apiItem = parseLoadoutItem._isStatic ? parseLoadoutItem(rootString) : parseLoadoutItem[parserInstance](rootString);
-                });
-                if (parseException.IsValid() || !apiItem.itemID) {
-                    problem = "The game's parser could not read a saved item";
-                    return false;
-                }
-
-                const BNM::Class stateType = StateType();
-                const BNM::Class rootType = TempRootType();
-                BNM::Method<void> rootCtor = rootType.GetMethod(".ctor", 1);
-                BNM::Method<Il2CppObject*> getState = rootType.GetMethod("get_state", 0);
-                BNM::Method<void> fromAPI = stateType.GetMethod("FromAPI", 5);
-                if (!stateType.IsValid() || !rootType.IsValid() || !rootCtor.IsValid() || !getState.IsValid() || !fromAPI.IsValid()) {
-                    problem = "Game invention state methods are unavailable";
-                    return false;
-                }
-
-                Il2CppObject* stateRoot = rootType.CreateNewInstance();
-                if (!stateRoot) {
-                    problem = "Could not create the saved item state";
-                    return false;
-                }
-                auto stateHold = std::make_unique<LiveState>();
-                stateHold->root.Set(stateRoot);
-
-                const BNM::Exception rootException = BNM::TryInvoke([&] { rootCtor[stateRoot](static_cast<Il2CppObject*>(nullptr)); });
-                if (rootException.IsValid()) {
-                    problem = "The saved item state could not be initialized";
-                    return false;
-                }
-
-                Il2CppObject* state = nullptr;
-                const BNM::Exception getStateException = BNM::TryInvoke([&] { state = getState[stateRoot](); });
-                if (getStateException.IsValid() || !state) {
-                    problem = "The saved item state is unavailable";
-                    return false;
-                }
-
-                const BNM::Exception fromAPIException = BNM::TryInvoke([&] { fromAPI[state](apiItem, version, false, false, true); });
-                if (fromAPIException.IsValid()) {
-                    problem = "The saved item could not be converted into game state";
-                    return false;
-                }
-
-                static BNM::Method<Il2CppObject*> spawn = Find("PrefabGenerator").GetMethod("SpawnItem", {"itemID", "position", "rotation", "onBeforeSpawned", "source"});
-                static BNM::Method<Il2CppObject*> oldSpawn = Find("PrefabGenerator").GetMethod("SpawnItem", {"itemID", "position", "rotation", "onBeforeSpawned"});
-                if (!spawn.IsValid() && !oldSpawn.IsValid()) {
-                    problem = "PrefabGenerator.SpawnItem was not found";
-                    return false;
-                }
-                static BNM::Field<Il2CppObject*> generatorField = Find("PrefabGenerator").GetField("_instance");
-                if (!generatorField.IsValid()) {
-                    problem = "PrefabGenerator instance field was not found";
-                    return false;
-                }
-                Il2CppObject* generator = generatorField.Get();
-                if (!generator) {
-                    problem = "PrefabGenerator is not initialized";
-                    return false;
-                }
-                if (!SpawnGuard::Begin(id)) {
-                    problem = "A saved item was blocked by the spawn safety guard";
-                    return false;
-                }
-
-                InventionSpawnScope preserveItems;
-                Il2CppObject* networkObject = nullptr;
-                const BNM::Exception spawnException = BNM::TryInvoke([&] {
-                    networkObject = spawn.IsValid()
-                        ? spawn[generator](BNM::CreateMonoString(id), position, rotation, nullptr, 1)
-                        : oldSpawn[generator](BNM::CreateMonoString(id), position, rotation, nullptr);
-                });
-                if (spawnException.IsValid() || !networkObject) {
-                    problem = "The game could not spawn a saved item";
-                    return false;
-                }
-
-                Prefabs::Track(networkObject);
-                auto* spawned = reinterpret_cast<::Component*>(networkObject);
-                ::Component* item = spawned->GetComponent(ItemType().GetMonoType());
-                if (!item || !item->Alive()) item = spawned->GetComponentInChildren(ItemType().GetMonoType(), true);
-                if (!item || !item->Alive()) {
-                    problem = "The spawned object has no GrabbableItem component";
-                    return false;
-                }
-
-                static BNM::Method<void> deserialize = ItemType().GetMethod("Deserialize", 5);
-                if (!deserialize.IsValid()) {
-                    problem = "GrabbableItem.Deserialize was not found";
-                    return false;
-                }
-                const BNM::Exception deserializeException = BNM::TryInvoke([&] { deserialize[item](state, false, false, false, false); });
-                if (deserializeException.IsValid()) {
-                    problem = "The game could not restore the item's invention contents";
-                    return false;
-                }
-
-                ItemMods::Hold(spawned, true);
-                stateHold->item.Set(item);
-                liveStates.push_back(std::move(stateHold));
-                Prune();
-                return true;
-            } catch (const std::exception& error) {
-                problem = error.what();
-            } catch (...) {
-                problem = "An unexpected game error occurred";
+            const Json* rootJson = Member(entry, "rootItem");
+            const Json* positionJson = Member(entry, "position");
+            const Json* rotationJson = Member(entry, "rotation");
+            if (!rootJson || !rootJson->is_object() || !Member(*rootJson, "itemID")) {
+                problem = "A saved item has no valid invention data";
+                return false;
             }
-            return false;
+
+            Vector3 position;
+            Quaternion rotation{};
+            if (!ReadVector(positionJson, position) || !ReadRotation(rotationJson, rotation)) {
+                problem = "A saved item has an invalid position or rotation";
+                return false;
+            }
+
+            const std::string id = StringValue(*rootJson, "itemID");
+            if (id.empty() || !LayoutSupported()) {
+                problem = "The saved item format is not supported by this game version";
+                return false;
+            }
+
+            static BNM::Method<ApiUserLoadoutItem> parse = Find("GoopInventionPreviewBuilder").GetMethod("ParseLoadoutItemJson", 1);
+            static BNM::Method<void> load = StateType().GetMethod("FromAPI", {"apiItem", "version", "loadGrabInfo", "isNestedItem", "ignoreAllowSaveFlag"});
+            static BNM::Method<Il2CppObject*> stateOf = TempRootType().GetMethod("get_state", 0);
+            static BNM::Method<void> apply = ItemType().GetMethod("Deserialize", 5);
+            if (!parse.IsValid() || !load.IsValid() || !stateOf.IsValid() || !apply.IsValid()) {
+                problem = "The game's existing invention restore methods are unavailable";
+                return false;
+            }
+
+            const std::string rootText = rootJson->dump();
+            ApiUserLoadoutItem saved{};
+            const BNM::Exception parseException = BNM::TryInvoke([&] {
+                saved = parse(BNM::CreateMonoString(rootText));
+            });
+            if (parseException.IsValid() || !saved.itemID) {
+                problem = "The game's parser could not read a saved item";
+                return false;
+            }
+
+            Il2CppObject* nothing = nullptr;
+            Il2CppObject* stateRoot = TempRootType().CreateNewObjectParameters(nothing);
+            if (!stateRoot) {
+                problem = "Could not create the game's saved item state";
+                return false;
+            }
+
+            auto stateHold = std::make_unique<LiveState>();
+            stateHold->root.Set(stateRoot);
+            Il2CppObject* state = stateOf[stateRoot]();
+            if (!state) {
+                problem = "The game's saved item state is unavailable";
+                return false;
+            }
+
+            const BNM::Exception loadException = BNM::TryInvoke([&] {
+                load[state](saved, version, false, false, true);
+            });
+            if (loadException.IsValid()) {
+                problem = "The game's item state loader rejected this saved item";
+                return false;
+            }
+
+            InventionSpawnScope preserveItems;
+            Il2CppObject* networkObject = SpawnItem(id, position, rotation);
+            if (!networkObject) {
+                problem = "The game could not spawn this saved item";
+                return false;
+            }
+
+            auto* spawned = reinterpret_cast<::Component*>(networkObject);
+            ::Component* item = spawned->GetComponent(ItemType().GetMonoType());
+            if (!item || !item->Alive()) item = spawned->GetComponentInChildren(ItemType().GetMonoType(), true);
+            if (!item || !item->Alive()) {
+                problem = "The spawned object has no GrabbableItem component";
+                return false;
+            }
+
+            const BNM::Exception applyException = BNM::TryInvoke([&] {
+                apply[item](state, false, false, false, false);
+            });
+            if (applyException.IsValid()) {
+                problem = "The game could not restore the saved item's invention contents";
+                return false;
+            }
+
+            ItemMods::Hold(spawned, true);
+            stateHold->item.Set(item);
+            liveStates.push_back(std::move(stateHold));
+            Prune();
+            return true;
         }
 
     }
@@ -675,7 +616,13 @@ namespace BloodedVR::Inventions {
             return "The lobby recovery file could not be saved completely.";
         }
 
-        return "Saved " + std::to_string(document["items"].size()) + " lobby items and inventions. Open Items, then Recovery, to restore them.";
+        const std::size_t savedCount = document["items"].size();
+        const int cleanupCount = Prefabs::CleanRoom();
+        if (cleanupCount <= 0) {
+            return "Saved " + std::to_string(savedCount) + " lobby items and inventions, but the game could not start room cleanup.";
+        }
+        return "Saved " + std::to_string(savedCount) + " lobby items and inventions, then started removing all " +
+               std::to_string(cleanupCount) + " lobby items.";
     }
 
     std::vector<RecoveryFile> RecoveryFiles() {
