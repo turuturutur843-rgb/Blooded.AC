@@ -85,7 +85,7 @@ namespace BloodedVR::DevMode {
     void Register() {
         using namespace Registry;
         mod = &AddToggle(Category::kExperimental, "Dev Mode",
-                         "Turns on the game's own developer mode and enables the developer tab on your watch",
+                         "Turns on the game's own developer mode, including the dev tab on your watch, and bypasses spawn, purchase and ownership limits",
                          Apply, Restore, Restore);
         mod->supported = Supported;
     }

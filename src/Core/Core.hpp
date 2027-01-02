@@ -56,6 +56,9 @@ namespace BloodedVR {
         std::atomic<bool> available{true};
         std::atomic<bool> enabled{false};
         std::atomic<bool> favourite{false};
+        std::atomic<bool> resting{false};
+        bool always = false;
+        bool spared = false;
         bool remembered = true;
 
         bool Shown() const { return !shown || shown(); }
@@ -102,6 +105,11 @@ namespace BloodedVR {
         void SetPlayers(std::vector<PlayerEntry> players);
         std::vector<PlayerEntry> Players();
         double Now();
+        bool Locked();
+        void SetLocked(bool locked);
+        bool Paused();
+        void SetPaused(bool paused);
+        void SetPaused(bool paused, bool spare);
     }
 
     namespace Config {
@@ -391,6 +399,32 @@ namespace BloodedVR {
         extern Setting& engineFileRpm;
         extern Setting& menuOnline;
         extern Setting& watchEvents;
+        extern Setting& royalePlay;
+        extern Setting& petKind;
+        extern Setting& petRarity;
+        extern Setting& petColour;
+        extern Setting& petEyes;
+        extern Setting& petSize;
+        extern Setting& rainLightning;
+        extern Setting& swapAuto;
+        extern Setting& missileKind;
+        extern Setting& missileCount;
+        extern Setting& missileSpeed;
+        extern Setting& missileRange;
+        extern Setting& carBody;
+        extern Setting& carOthers;
+        extern Setting& carExit;
+        extern Setting& carDrift;
+        extern Setting& carAngle;
+        extern Setting& engineFrom;
+        extern Setting& carsVolume;
+        extern Setting& eventMusic;
+        extern Setting& eventScope;
+        extern Setting& protectEvents;
+        extern Setting& messageScope;
+        extern Setting& joinable;
+        extern Setting& botHurt;
+        extern Setting& lastPage;
         extern Setting& lastCategory;
     }
 }

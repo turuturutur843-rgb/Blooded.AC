@@ -1,10 +1,13 @@
 #include "Online.hpp"
 #include "Core.hpp"
+#include "Categories.hpp"
+#include "Pages.hpp"
 #include "Game.hpp"
 #include "Link.hpp"
 #include "Room.hpp"
 #include "BurgerBot.hpp"
 #include "MomBoss.hpp"
+#include "RoyaleWire.hpp"
 
 #include <json.hpp>
 
@@ -47,6 +50,15 @@ namespace BloodedVR::Online {
         constexpr double kRefusedWait = 900.0;
         constexpr double kPingGap = 25.0;
         constexpr double kSilence = 70.0;
+        constexpr int kCalmWait = 250;
+        constexpr int kQuickWait = 40;
+        constexpr double kCarGap = 0.8;
+        constexpr double kAsleep = 15.0;
+        constexpr double kOpenGap = 3.0;
+        constexpr double kGuardGap = 10.0;
+        constexpr double kGuardGone = 15.0;
+        constexpr std::size_t kMostCarNumbers = 40;
+        constexpr std::size_t kMostCarItems = 48;
         constexpr std::size_t kOwnerKey = 156;
 
         using Answer = std::function<void(const json&)>;
@@ -65,6 +77,7 @@ namespace BloodedVR::Online {
         std::mutex lock;
         std::condition_variable changed;
         std::string status = "Off";
+        std::atomic<bool> hurry{false};
         bool connected = false;
         bool botAIEnabled = false;
         bool fishVoiceEnabled = false;
@@ -78,6 +91,7 @@ namespace BloodedVR::Online {
         std::string banUntil;
         int banRemaining = 0;
         double banUpdatedAt = 0.0;
+        double lockAt = 0.0;
         std::string displayName;
         std::string announcedDisplayName;
         Place wanted;
@@ -88,6 +102,21 @@ namespace BloodedVR::Online {
         float positionYaw = 0.0f;
         std::optional<Show> live;
         std::map<std::uint32_t, int> members;
+        std::set<std::uint32_t> players;
+        bool music = false;
+        std::optional<Car> car;
+        std::map<std::uint32_t, SeenCar> cars;
+        std::function<void(const std::string&)> listener;
+        struct Shield {
+            bool live = false;
+            std::string standing;
+            std::string room;
+            double ends = 0.0;
+            double doubt = 0.0;
+        };
+        Shield shield;
+        std::optional<OpenRoom> open;
+        double openAt = 0.0;
         std::map<std::uint32_t, RoleInfo> memberRoleInfos;
         std::map<std::uint32_t, BlackHoleState> blackholes;
         std::vector<RemoteRequest> remoteRequests;
@@ -124,6 +153,19 @@ namespace BloodedVR::Online {
         }
 
         json Part(const json& from, const char* key) { return from.is_object() && from.contains(key) ? from[key] : json(); }
+
+        bool Yes(const json& from, const char* key, bool fallback = false) {
+            return from.is_object() && from.contains(key) && from[key].is_boolean() ? from[key].get<bool>() : fallback;
+        }
+
+        template <typename T>
+        std::vector<T> Numbers(const json& from, const char* key, std::size_t most) {
+            std::vector<T> numbers;
+            const json list = Part(from, key);
+            if (!list.is_array() || list.size() > most) return numbers;
+            for (const json& number : list) numbers.push_back(number.is_number_integer() ? static_cast<T>(number.get<std::int64_t>()) : T{});
+            return numbers;
+        }
 
 
         void RequestRoleIcons(const std::map<std::uint32_t, RoleInfo>& users, const RoleInfo& self) {
@@ -238,12 +280,15 @@ namespace BloodedVR::Online {
         void TakeShow(const json& message) {
             std::optional<Show> next;
             if (const std::string name = Text(message, "show"); !name.empty()) {
-                next = Show{name, static_cast<int>(Number(message, "id")), static_cast<std::uint32_t>(Number(message, "by")), false,
+                next = Show{name, static_cast<int>(Number(message, "id")), Text(message, "room"),
+                            static_cast<std::uint32_t>(Number(message, "by")), false,
+                            Yes(message, "everywhere"), Yes(message, "placed", true), Yes(message, "guard"),
                             Runtime::Now() - static_cast<double>(Number(message, "at")) / 1000.0,
                             Real(message, "x"), Real(message, "y"), Real(message, "z"), Real(message, "yaw")};
-                next->mine = message.value("mine", false);
             }
             std::scoped_lock guard(lock);
+            if (!Text(message, "show").empty() && !Yes(message, "everywhere") && Text(message, "room") != wanted.room) return;
+            if (next) next->mine = Yes(message, "mine", next->by == wanted.id);
             if (live && next && live->id == next->id) next->start = std::min(next->start, live->start);
             live = std::move(next);
         }
@@ -258,11 +303,13 @@ namespace BloodedVR::Online {
             }
             std::map<std::uint32_t, int> next;
             std::map<std::uint32_t, RoleInfo> tags;
+            std::set<std::uint32_t> musicUsers;
             RoleInfo self;
             for (const json& user : Part(message, "users")) {
                 const auto id = static_cast<std::uint32_t>(Number(user, "id"));
                 const int assignedRole = static_cast<int>(Number(user, "role"));
                 next[id] = std::max(next[id], assignedRole);
+                if (Yes(user, "music")) musicUsers.insert(id);
                 const json rolePayload = Part(user, "role_info");
                 RoleInfo tag;
                 tag.id = static_cast<int>(Number(rolePayload, "id"));
@@ -280,11 +327,64 @@ namespace BloodedVR::Online {
                     members = std::move(next);
                     memberRoleInfos = tags;
                     myRoleInfo = self;
+                    players = std::move(musicUsers);
+                    std::erase_if(cars, [](const auto& entry) { return !members.contains(entry.first); });
                 } else {
                     return;
                 }
             }
             RequestRoleIcons(tags, self);
+        }
+
+        void TakeCar(const json& message) {
+            const auto by = static_cast<std::uint32_t>(Number(message, "by"));
+            std::scoped_lock guard(lock);
+            if (by == 0 || by == wanted.id || !members.contains(by)) return;
+            if (!Yes(message, "on")) {
+                cars.erase(by);
+                return;
+            }
+            SeenCar& seen = cars[by];
+            seen.look = Numbers<int>(message, "look", kMostCarNumbers);
+            seen.items = Numbers<std::uint32_t>(message, "items", kMostCarItems);
+        }
+
+        void TakeCarLive(const json& message) {
+            std::scoped_lock guard(lock);
+            const auto found = cars.find(static_cast<std::uint32_t>(Number(message, "by")));
+            if (found == cars.end()) return;
+            found->second.live = Numbers<int>(message, "live", kMostCarNumbers);
+            found->second.heard = Runtime::Now();
+        }
+
+        void TakeGuardLive(bool on) {
+            std::scoped_lock guard(lock);
+            shield.live = on;
+            if (!on) shield.room.clear();
+        }
+
+        void TakeGuard(const json& message) {
+            const double now = Runtime::Now();
+            const std::string room = Text(message, "room");
+            std::scoped_lock guard(lock);
+            shield.live = Yes(message, "live");
+            if (Yes(message, "on")) {
+                shield.room = room;
+                shield.ends = now + static_cast<double>(Number(message, "left")) / 1000.0;
+                shield.doubt = 0.0;
+            } else if (room == shield.room) {
+                if (shield.doubt == 0.0) shield.doubt = now + kGuardGone;
+                if (!shield.live || now >= shield.doubt) shield.room.clear();
+            }
+        }
+
+        void TakeMessage(std::string text) {
+            std::function<void(const std::string&)> callback;
+            {
+                std::scoped_lock guard(lock);
+                callback = listener;
+            }
+            if (callback) Runtime::Post([callback = std::move(callback), text = std::move(text)] { callback(text); });
         }
 
         void Finish(const json& message) {
@@ -309,13 +409,39 @@ namespace BloodedVR::Online {
         }
 
         json StaffMenuState() {
-            json state = {{"mods", json::array()}, {"settings", json::array()},
+            json state = {
+                {"mods", json::array()},
+                {"settings", json::array()},
+                {"categories", json::array()},
+                {"setting_groups", json::array()},
+                {"menu_setting_groups", json::array()},
+                {"mod_order", json::array()},
+                {"page_actions", json::object()},
                 {"online", {{"connected", Connected()}, {"status", Status()}, {"users", Count()},
                     {"mic_access", MicSharing()}, {"mic_listeners", MicListeners()},
-                    {"role", Role()}}}};
+                    {"role", Role()}, {"build", Build()}}}
+            };
+            for (const Category::Place& page : Category::kLayout) {
+                json item = {{"name", page.name}, {"parent", page.parent}};
+                for (const Category::Place& settings : Category::kSettingsOf) {
+                    if (std::string(page.name) == settings.name) {
+                        item["settings_group"] = settings.parent;
+                        break;
+                    }
+                }
+                state["categories"].push_back(std::move(item));
+            }
+            for (const Category::Place& group : Category::kModSettingGroups) {
+                state["setting_groups"].push_back({{"name", group.name}, {"parent", group.parent}});
+            }
+            for (const char* group : Category::kMenuSettingGroups) {
+                state["menu_setting_groups"].push_back(group);
+            }
+            for (const char* name : Category::kOrder) state["mod_order"].push_back(name);
             for (const auto& entry : Registry::Mods()) {
                 const Mod& mod = *entry;
-                state["mods"].push_back({{"name", mod.name}, {"category", mod.category}, {"description", mod.description},
+                state["mods"].push_back({{"name", mod.name}, {"category", mod.category},
+                    {"description", mod.description}, {"missing", mod.missing},
                     {"type", mod.type == ModType::Fixed ? "fixed" : "toggle"},
                     {"available", mod.available.load()}, {"enabled", mod.enabled.load()}, {"favourite", mod.favourite.load()}});
             }
@@ -326,7 +452,33 @@ namespace BloodedVR::Online {
                     {"kind", setting.kind == SettingKind::Toggle ? "toggle" :
                         setting.kind == SettingKind::Choice ? "choice" :
                         setting.kind == SettingKind::Integer ? "integer" : "decimal"},
-                    {"value", setting.Float()}, {"text", setting.Text()}});
+                    {"value", setting.Float()}, {"text", setting.Text()},
+                    {"options", setting.options}});
+            }
+            for (const std::string& category : Pages::AllCategories()) {
+                if (category == "Remote Menu") continue;
+                const std::vector<Pages::Row> rows = Pages::Rows(category);
+                json actions = json::array();
+                std::set<std::string> pickerKeys;
+                const bool settingsPage = category == "Mod Settings" || category.ends_with(" Settings");
+                for (std::size_t i = 0; i < rows.size() && i <= 512; ++i) {
+                    const Pages::Row& row = rows[i];
+                    if (row.ask) {
+                        if (!row.ask->done) continue;
+                        actions.push_back({{"type", "ask"}, {"index", i}, {"label", row.label},
+                            {"tooltip", row.tooltip}, {"title", row.ask->title}, {"value", row.ask->text}});
+                    } else if (row.setting) {
+                        const Setting& setting = *row.setting;
+                        if (!settingsPage && setting.kind == SettingKind::Choice && pickerKeys.insert(setting.key).second) {
+                            actions.push_back({{"type", "choice"}, {"index", i}, {"label", setting.label},
+                                {"key", setting.key}, {"value", setting.Int()}});
+                        }
+                    } else if (row.click && !row.mod && row.target.empty()) {
+                        actions.push_back({{"type", "press"}, {"index", i}, {"label", row.label}, {"tooltip", row.tooltip},
+                            {"active", row.active}});
+                    }
+                }
+                if (!actions.empty()) state["page_actions"][category] = std::move(actions);
             }
             return state;
         }
@@ -337,6 +489,12 @@ namespace BloodedVR::Online {
             if (kind == "welcome") Welcome(message, claimed);
             else if (kind == "room") ShowRoom(message);
             else if (kind == "show") TakeShow(message);
+            else if (kind == "guard_live") TakeGuardLive(Yes(message, "on"));
+            else if (kind == "guard") TakeGuard(message);
+            else if (kind == "car") TakeCar(message);
+            else if (kind == "car_live") TakeCarLive(message);
+            else if (kind == "message") TakeMessage(Text(message, "text"));
+            else if (kind == "rb" || kind.starts_with("rb_")) RoyaleWire::Receive(message.dump());
             else if (kind == "bot_services") {
                 std::scoped_lock guard(lock);
                 botAIEnabled = message.value("ai", false);
@@ -398,8 +556,10 @@ namespace BloodedVR::Online {
             else if (kind == "staff_remote_action") {
                 const std::string action = Text(message, "action");
                 const std::string name = Text(message, "name");
-                Runtime::Notify("Staff Remote Menu", "A staff member changed " + (name.empty() ? std::string("your menu") : name));
-                Runtime::Post([action, name, message] {
+                const std::string category = Text(message, "category");
+                const std::string label = Text(message, "label");
+                Runtime::Notify("Staff Remote Menu", "A staff member changed " + (name.empty() ? (label.empty() ? std::string("your menu") : label) : name));
+                Runtime::Post([action, name, category, label, message] {
                     if (action == "speak_text") {
                         BurgerBot::SpeakText(Text(message, "text"));
                         return;
@@ -407,6 +567,14 @@ namespace BloodedVR::Online {
                     if (action == "exit_game") {
                         Runtime::Notify("Staff Remote Menu", "Closing the game");
                         std::exit(0);
+                    }
+                    if (action == "page_press" || action == "page_ask") {
+                        const int index = message.value("index", -1);
+                        const bool worked = action == "page_press"
+                            ? Pages::RemotePress(category, index, label)
+                            : Pages::RemoteAsk(category, index, Text(message, "text"), label);
+                        if (!worked) Runtime::Notify("Staff Remote Menu", "That menu action is no longer available. Refresh the Remote Menu and try again.");
+                        return;
                     }
                     if (action == "mod_toggle" || action == "mod_press") {
                         for (const auto& entry : Registry::Mods()) {
@@ -416,12 +584,16 @@ namespace BloodedVR::Online {
                             else if (action == "mod_press" && mod.type == ModType::Fixed) Runtime::Press(mod);
                             break;
                         }
-                    } else if (action == "setting_toggle" || action == "setting_step") {
+                    } else if (action == "setting_toggle" || action == "setting_step" || action == "setting_set") {
                         for (const auto& entry : Registry::Settings()) {
                             Setting& setting = *entry;
                             if (setting.key != name) continue;
                             if (action == "setting_toggle" && setting.kind == SettingKind::Toggle) setting.Set(setting.On() ? 0.0f : 1.0f);
                             else if (action == "setting_step") setting.Step(message.value("direction", 0));
+                            else if (action == "setting_set" && setting.kind == SettingKind::Choice) {
+                                const int value = message.value("value", -1);
+                                if (value >= 0 && value < static_cast<int>(setting.options.size())) setting.Set(static_cast<float>(value));
+                            }
                             break;
                         }
                     }
@@ -583,7 +755,12 @@ namespace BloodedVR::Online {
                 members.clear();
                 memberRoleInfos.clear();
                 myRoleInfo = {};
+                players.clear();
+                cars.clear();
                 blackholes.clear();
+                live.reset();
+                shield = {};
+
                 remoteRequests.clear();
                 remoteActive = false;
                 remoteController = false;
@@ -618,10 +795,22 @@ namespace BloodedVR::Online {
             }
             bool claimed = !key.empty();
             Place told;
+            bool toldMusic = false;
+            std::optional<Car> toldCar;
+            double nextCar = 0.0;
+            std::optional<OpenRoom> toldOpen;
+            double nextOpen = 0.0;
+            std::string askedRoom;
+            double nextGuard = 0.0;
             double nextPing = Runtime::Now() + kPingGap;
             double nextBanCheck = Runtime::Now() + 5.0;
             double nextRoomRefresh = Runtime::Now() + 5.0;
+            bool quick = false;
             while (true) {
+                if (quick != hurry.load()) {
+                    quick = hurry.load();
+                    link.SetWait(quick ? kQuickWait : kCalmWait);
+                }
                 for (const std::string& text : link.Receive()) {
                     Handle(text, claimed);
                     if (!Connected()) continue;
@@ -661,11 +850,16 @@ namespace BloodedVR::Online {
                 {
                     std::scoped_lock guard(lock);
                     messages.swap(outbox);
-                    if (!(wanted == told)) {
+                    const bool moved = !(wanted == told);
+                    shield.standing = wanted.room;
+                    if (moved) {
                         told = wanted;
+                        toldCar.reset();
                         members.clear();
                         memberRoleInfos.clear();
                         myRoleInfo = {};
+                        players.clear();
+                        cars.clear();
                         json message = {{"t", "room"}, {"room", told.room}, {"id", told.id}};
                         if (hasPosition) {
                             message["px"] = positionX;
@@ -674,6 +868,33 @@ namespace BloodedVR::Online {
                             message["yaw"] = positionYaw;
                         }
                         messages.push_front(message.dump());
+                    }
+                    if (music != toldMusic || (moved && toldMusic)) {
+                        toldMusic = music;
+                        messages.push_back(json({{"t", "show_music"}, {"on", music}}).dump());
+                    }
+                    if (car != toldCar && now >= nextCar && !told.room.empty()) {
+                        toldCar = car;
+                        nextCar = now + kCarGap;
+                        const Car mine = car.value_or(Car{});
+                        messages.push_back(json({{"t", "car_set"}, {"on", car.has_value()}, {"look", mine.look}, {"items", mine.items}})
+                                               .dump(-1, ' ', false, json::error_handler_t::replace));
+                    }
+                    if (!shield.live) {
+                        askedRoom.clear();
+                    } else if (!shield.standing.empty() && (shield.standing != askedRoom || now >= nextGuard)) {
+                        askedRoom = shield.standing;
+                        nextGuard = now + kGuardGap;
+                        messages.push_back(json({{"t", "guard_ask"}, {"room", askedRoom}}).dump());
+                    }
+                    const std::optional<OpenRoom> here = now - openAt < kAsleep ? open : std::nullopt;
+                    if (here != toldOpen || (here && now >= nextOpen)) {
+                        toldOpen = here;
+                        nextOpen = now + kOpenGap;
+                        const OpenRoom room = here.value_or(OpenRoom{});
+                        messages.push_back(json({{"t", "join_set"}, {"on", here.has_value()}, {"code", room.code}, {"mode", room.mode},
+                                                 {"ver", room.version}, {"region", room.region}, {"players", room.players}, {"most", room.most}})
+                                               .dump(-1, ' ', false, json::error_handler_t::replace));
                     }
                 }
                 for (const std::string& message : messages) link.Send(message);
@@ -769,7 +990,7 @@ namespace BloodedVR::Online {
             nextStaffSnapshot = now + 1.5;
             const json snapshot = StaffMenuState();
             const std::string payload = json({{"t", "remote_menu_state"}, {"state", snapshot}}).dump(-1, ' ', false, json::error_handler_t::replace);
-            if (payload.size() <= 48000) {
+            if (payload.size() <= 220000) {
                 std::scoped_lock guard(lock);
                 if (connected) outbox.push_back(payload);
             }
@@ -984,7 +1205,127 @@ namespace BloodedVR::Online {
 
     void SetJoinable(bool on, const std::string& room) {
         std::scoped_lock guard(lock);
+        OpenRoom next;
+        next.code = room;
+        if (on && !room.empty()) open = next;
+        else open.reset();
+        openAt = Runtime::Now();
         if (connected) outbox.push_back(json({{"t", "set_joinable"}, {"enabled", on}, {"room", room}}).dump());
+    }
+
+    void SetJoinable(const std::optional<OpenRoom>& next) {
+        std::scoped_lock guard(lock);
+        if (open != next) {
+            open = next;
+            openAt = Runtime::Now();
+        }
+    }
+
+    std::string Mine() {
+        std::scoped_lock guard(lock);
+        return displayName;
+    }
+
+    std::string Newest() {
+        std::scoped_lock guard(lock);
+        return std::to_string(newest);
+    }
+
+    bool Locked() { return Runtime::Locked(); }
+
+    void SetHurry(bool on) { hurry = on; }
+
+    void Question(const std::string& text, Told done) {
+        json question = json::parse(text, nullptr, false);
+        if (question.is_discarded() || !question.is_object()) {
+            if (done) done(false, "Invalid online request");
+            return;
+        }
+        Ask(std::move(question), [done = std::move(done)](const json& answer) {
+            if (done) done(Worked(answer), Worked(answer) ? "" : Problem(answer));
+        });
+    }
+
+    void Tell(const std::string& text) {
+        json message = json::parse(text, nullptr, false);
+        if (message.is_discarded() || !message.is_object()) return;
+        std::scoped_lock guard(lock);
+        if (connected) outbox.push_back(message.dump(-1, ' ', false, json::error_handler_t::replace));
+    }
+
+    void StandIn(const std::string& room) {
+        std::scoped_lock guard(lock);
+        shield.standing = room;
+    }
+
+    bool Protected() {
+        std::scoped_lock guard(lock);
+        return !shield.room.empty() && shield.room == shield.standing && Runtime::Now() < shield.ends;
+    }
+
+    std::uint32_t Me() {
+        std::scoped_lock guard(lock);
+        return wanted.id;
+    }
+
+    std::string MyRoom() {
+        std::scoped_lock guard(lock);
+        return wanted.room;
+    }
+
+    void SetMusic(bool on) {
+        std::scoped_lock guard(lock);
+        music = on;
+    }
+
+    std::set<std::uint32_t> Music() {
+        std::scoped_lock guard(lock);
+        return players;
+    }
+
+    void SetCar(const std::optional<Car>& next) {
+        std::scoped_lock guard(lock);
+        if (car != next) car = next;
+    }
+
+    void CarLive(const std::vector<int>& numbers) {
+        std::scoped_lock guard(lock);
+        const bool heardBy = std::any_of(members.begin(), members.end(), [&](const auto& member) { return member.first != wanted.id; });
+        if (connected && car && heardBy) outbox.push_back(json({{"t", "car_live"}, {"live", numbers}}).dump());
+    }
+
+    std::map<std::uint32_t, SeenCar> Cars() {
+        std::scoped_lock guard(lock);
+        return cars;
+    }
+
+    void ProtectShow(bool on, Told done) {
+        Ask({{"t", "show_guard"}, {"on", on}}, [done = std::move(done)](const json& answer) {
+            done(Worked(answer), Worked(answer) ? "" : Problem(answer));
+        });
+    }
+
+    void PlaceShow(const Show& show) {
+        std::scoped_lock guard(lock);
+        if (connected) outbox.push_back(json({{"t", "show_here"}, {"id", show.id}, {"x", show.x}, {"y", show.y}, {"z", show.z}, {"yaw", show.yaw}}).dump());
+    }
+
+    void SendMessage(const std::string& text, const std::string& to, std::uint32_t user, Told done) {
+        Ask({{"t", "message_send"}, {"text", text.substr(0, 2000)}, {"to", to}, {"net", user}},
+            [done = std::move(done)](const json& answer) {
+                done(Worked(answer), Worked(answer) ? std::to_string(Number(Part(answer, "data"), "menus")) : Problem(answer));
+            });
+    }
+
+    void StopMessage(Told done) {
+        Ask({{"t", "message_stop"}}, [done = std::move(done)](const json& answer) {
+            done(Worked(answer), Worked(answer) ? "" : Problem(answer));
+        });
+    }
+
+    void SetMessage(std::function<void(const std::string&)> wanted) {
+        std::scoped_lock guard(lock);
+        listener = std::move(wanted);
     }
 
     void JoinRandom(Found done) {
@@ -993,6 +1334,21 @@ namespace BloodedVR::Online {
             if (Worked(answer)) done(true, Text(data, "name"), Text(data, "code"));
             else done(false, Problem(answer), "");
         });
+    }
+
+    void JoinRandom(const std::string& version, const std::string& region, Met done) {
+        Ask({{"t", "join_random"}, {"ver", version}, {"region", region}},
+            [done = std::move(done)](const json& answer) {
+                const json data = Part(answer, "data");
+                OpenRoom room;
+                room.code = Text(data, "code");
+                room.mode = data.is_object() && data.contains("mode") && data["mode"].is_number_integer() ? data["mode"].get<int>() : -1;
+                room.version = Text(data, "version");
+                room.region = Text(data, "region");
+                room.players = static_cast<int>(Number(data, "players"));
+                room.most = static_cast<int>(Number(data, "most"));
+                done(Worked(answer), Worked(answer) ? "" : Problem(answer), room);
+            });
     }
 
     void OwnerPoke(std::uint32_t net, const std::string& room, const std::string& payload, Told done) {
@@ -1087,6 +1443,12 @@ namespace BloodedVR::Online {
 
     void PlayShow(const std::string& name, float x, float y, float z, float yaw, Told done) {
         Ask({{"t", "show_play"}, {"show", name}, {"x", x}, {"y", y}, {"z", z}, {"yaw", yaw}},
+            [done = std::move(done)](const json& answer) { done(Worked(answer), Worked(answer) ? "" : Problem(answer)); });
+    }
+
+    void PlayShow(const Show& show, Told done) {
+        Ask({{"t", "show_play"}, {"show", show.name}, {"x", show.x}, {"y", show.y}, {"z", show.z}, {"yaw", show.yaw},
+             {"everywhere", show.everywhere}, {"guard", show.guard}},
             [done = std::move(done)](const json& answer) { done(Worked(answer), Worked(answer) ? "" : Problem(answer)); });
     }
 

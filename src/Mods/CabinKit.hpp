@@ -127,6 +127,9 @@ namespace BloodedVR::CarCabin {
             return at;
         }
 
+        const Skin& Looks() const { return skin; }
+        const Room& Space() const { return room; }
+
         static void Paint(Mesh& into, const Frame& plane, const Fit& fit, const std::function<void(Painter&)>& draw) {
             Mesh flat;
             Painter paint(flat, Pack::LoadFont());

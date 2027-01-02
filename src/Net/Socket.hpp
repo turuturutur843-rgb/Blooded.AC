@@ -22,6 +22,7 @@ namespace BloodedVR::Net {
         Socket& operator=(const Socket&) = delete;
 
         void Write(const std::string& bytes);
+        void SetReadWait(int milliseconds);
         bool Read(std::string& into);
 
     private:

@@ -141,6 +141,11 @@ namespace BloodedVR::Game {
         method[this](value);
     }
 
+    Vector3 Player::Pull() {
+        static BNM::Method<Vector3> method = PlayerType().GetMethod("get_appliedGravity", 0);
+        return method.IsValid() ? method[this]() : Gravity();
+    }
+
     float Player::Scale() {
         static BNM::Method<float> method = PlayerType().GetMethod("get_playerScale", 0);
         return method.IsValid() ? method[this]() : 1.0f;
@@ -300,6 +305,17 @@ namespace BloodedVR::Game {
         Rigid()->SetVelocity(Vector3(0, 0, 0));
     }
 
+    void Player::Place(Vector3 feet, Vector3 facing) {
+        static BNM::Method<void> method = Game::Find("PlayerController").GetMethod("Teleport", {"position", "direction", "clearVelocity"});
+        Il2CppObject* controller = PlayerField<Il2CppObject*>("playerController")[this].Get();
+        if (method.IsValid() && controller) method[controller](feet, facing, true);
+    }
+
+    void Player::Shift(Vector3 way) {
+        static BNM::Method<void> method = PlayerType().GetMethod("Reposition", {"targetPosition", "clearVelocity"});
+        if (method.IsValid()) method[this](GetTransform()->GetPosition() + way, true);
+    }
+
     void Player::Turn(float degrees) {
         static BNM::Method<void> method = PlayerType().GetMethod("Turn", 4);
         static const bool smooth = HasField("GorillaLocomotion", "_prevInterpolatePosition") && HasField("GorillaLocomotion", "_currInterpolateTarget");
@@ -323,6 +339,11 @@ namespace BloodedVR::Game {
     bool Player::ViewLocked() {
         static BNM::Method<bool> method = PlayerType().GetMethod("get_isDeathViewLocked", 0);
         return method.IsValid() && method[this]();
+    }
+
+    bool Player::Held() {
+        static BNM::Method<bool> loading = BNM::Class("AnimalCompany.GameGen", "LocalRegionStreamer").GetMethod("get_isHoldingPlayer", 0);
+        return ViewLocked() || (loading.IsValid() && loading());
     }
 
     std::optional<BodyBox> Player::Measure() {

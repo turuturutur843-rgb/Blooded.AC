@@ -5,5 +5,6 @@ namespace BloodedVR::CarMode {
     void Tick(bool newFrame);
     bool Driving();
     void ResetWheel();
+    void Door();
     void ReloadSounds();
 }

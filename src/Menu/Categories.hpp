@@ -16,6 +16,7 @@ namespace BloodedVR::Category {
     inline constexpr const char* kWhitelist = "Whitelist";
 
     inline constexpr const char* kRoom = "Room";
+    inline constexpr const char* kHost = "Grant Host";
     inline constexpr const char* kEvents = "Events";
     inline constexpr const char* kOnline = "Online";
 
@@ -41,6 +42,7 @@ namespace BloodedVR::Category {
     inline constexpr const char* kPrefabs = "Prefabs";
     inline constexpr const char* kPrefabList = "Prefab List";
 
+    inline constexpr const char* kMonsters = "Monsters";
     inline constexpr const char* kMomBoss = "Mom Boss";
 
     inline constexpr const char* kWeapons = "Weapons";
@@ -51,6 +53,7 @@ namespace BloodedVR::Category {
 
     inline constexpr const char* kFun = "Fun";
     inline constexpr const char* kEmotes = "Emotes";
+    inline constexpr const char* kPets = "Pets";
     inline constexpr const char* kSoundBoard = "Sound Board";
     inline constexpr const char* kOnlineSounds = "Online Sounds";
     inline constexpr const char* kMusic = "Music";
@@ -98,6 +101,7 @@ namespace BloodedVR::Category {
             {kPrefabs, kItems},
             {kPrefabList, kPrefabs},
             {kMomBoss, kItems},
+            {kMonsters, kTop},
             {kWeapons, kTop},
             {kHeldWeapons, kWeapons},
             {kPowers, kWeapons},
@@ -105,11 +109,13 @@ namespace BloodedVR::Category {
             {kDragonBall, kWeapons},
             {kFun, kTop},
             {kEmotes, kFun},
+            {kPets, kFun},
             {kSoundBoard, kFun},
             {kOnlineSounds, kSoundBoard},
             {kMusic, kFun},
             {kRock, kFun},
             {kRoom, kTop},
+            {kHost, kRoom},
             {kEvents, kTop},
             {kBloodBot, kTop},
             {kOnline, kTop},
@@ -119,7 +125,7 @@ namespace BloodedVR::Category {
 
     inline constexpr const char* kOrder[] = {
             "Join Blooded.AC Discord", "Stick Walk", "Jump Button", "Glider", "Soft Landing", "Hover", "Web Shooters",
-            "Noclip", "Gravity Modifier", "Joystick Fly", "Head Fly", "Velo Fly", "Iron Man",
+            "Lock Room", "Make Host", "No Monster Grab", "Pet Show", "Missiles", "Noclip", "Gravity Modifier", "Joystick Fly", "Head Fly", "Velo Fly", "Iron Man",
             "Up & Down", "Fly Towards Gun", "Speed Boost", "Grip Speed Boost", "No Item Weight", "Dash",
             "Pull Mod", "Slow Time", "Time Changer", "Climb Anywhere", "Platforms", "Frozone",
             "Spider Walk", "Wall Assist", "No Slip", "Car Mode", "Teleport Gun", "Ender Pearl",
@@ -145,7 +151,7 @@ namespace BloodedVR::Category {
             "Projectile Gun", "Spawn Projectiles",
             "Infinite Ammo", "Rapid Fire", "No Gun Cooldown", "No Shotgun Cooldown", "No Recoil", "No Laser Overheat",
             "Infinite Laser Range", "Get Arena Guns", "Arena Guns", "Endless Flare Gun", "Endless Revolver", "Air Strike",
-            "Hollow Purple", "Item Domain", "Item Black Hole", "Rasengan", "Rasenshuriken", "Chidori",
+            "Missiles", "Hollow Purple", "Item Domain", "Item Black Hole", "Rasengan", "Rasenshuriken", "Chidori",
             "Fireball Jutsu", "Water Dragon", "Shadow Clones", "Substitution", "Almighty Push", "Susanoo",
             "Planetary Devastation", "Super Saiyan", "Kamehameha", "Ki Blasts", "Spirit Bomb", "Destructo Disc",
             "Instant Transmission", "Item Wings", "Hand Effects", "Effect Gun", "Sound Button", "Laser Pointer",
@@ -221,7 +227,7 @@ namespace BloodedVR::Category {
             {kDragonBall, "Dragon Ball"},
             {kFun, "Wings"},
             {kEmotes, "Emotes"},
-            {kMusic, "Music"},
+            {kPets, "Pet"},
             {kRock, "Rock Printer"},
             {kExperimental, "Experimental"},
     };

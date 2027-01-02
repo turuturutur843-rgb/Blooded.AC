@@ -12,6 +12,7 @@ namespace BloodedVR::Pages {
     inline const std::string kSettings = "Settings";
     inline const std::string kThemes = "Themes";
     inline const std::string kFavourites = "Favorite Mods";
+    inline const std::string kEnabled = "Enabled Mods";
     inline const std::string kSoundBoard = "Sound Board";
 
     struct Ask {
@@ -36,12 +37,14 @@ namespace BloodedVR::Pages {
     };
 
     std::vector<std::string> Categories();
+    std::vector<std::string> AllCategories();
     std::vector<Row> Rows(const std::string& category);
     std::vector<Row> Search(const std::string& query);
     std::string Parent(const std::string& category);
     std::string Label(const std::string& category);
     std::string Top(std::string category);
-    bool RemotePress(const std::string& category, int index);
+    bool RemotePress(const std::string& category, int index, const std::string& expected = "");
+    bool RemoteAsk(const std::string& category, int index, const std::string& text, const std::string& expected = "");
     void Remember(const std::string& category);
     std::string Remembered();
 }

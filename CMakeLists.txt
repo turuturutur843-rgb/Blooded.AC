@@ -150,6 +150,18 @@ add_library(BloodedAC SHARED
         src/Game/SpawnGuard.cpp
         src/Game/XRInput.cpp
         src/Event/Concert.cpp
+        src/Event/Bundle.cpp
+        src/Event/Royale.cpp
+        src/Event/RoyaleArmory.cpp
+        src/Event/RoyaleBoard.cpp
+        src/Event/RoyaleDrops.cpp
+        src/Event/RoyaleEyes.cpp
+        src/Event/RoyaleField.cpp
+        src/Event/RoyaleFight.cpp
+        src/Event/RoyaleKit.cpp
+        src/Event/RoyalePeople.cpp
+        src/Event/RoyaleShots.cpp
+        src/Event/RoyaleTrip.cpp
         src/Event/Fetch.cpp
         src/Event/Lyrics.cpp
         src/Event/MapHide.cpp
@@ -238,7 +250,6 @@ add_library(BloodedAC SHARED
         src/Mods/EmoteWheel.cpp
         src/Mods/Emotes.cpp
         src/Mods/Experimental.cpp
-        src/Mods/DevMode.cpp
         src/Mods/ModelExport.cpp
         src/Mods/Giveaway.cpp
         src/Mods/Goop.cpp
@@ -283,6 +294,7 @@ add_library(BloodedAC SHARED
         src/Mods/Wings.cpp
         src/Net/Link.cpp
         src/Net/Online.cpp
+        src/Net/RoyaleWire.cpp
         src/Net/Socket.cpp
         src/Plugins/PluginGame.cpp
         src/Plugins/Plugins.cpp
@@ -290,6 +302,36 @@ add_library(BloodedAC SHARED
         src/Overlay/XrHook.cpp
         src/Overlay/XrMenuBridge.cpp
         src/Overlay/XrOverlay.cpp
+        src/Event/Countdown.cpp
+        src/Event/Guard.cpp
+        src/Event/Message.cpp
+        src/Game/NetObject.cpp
+        src/Menu/Coach.cpp
+        src/Menu/Lesson.cpp
+        src/Menu/Tutorial.cpp
+        src/Mods/Arms.cpp
+        src/Mods/BodyCraft.cpp
+        src/Mods/BodyShell.cpp
+        src/Mods/BodyTrim.cpp
+        src/Mods/CarBody.cpp
+        src/Mods/CarCrowd.cpp
+        src/Mods/CarDash.cpp
+        src/Mods/CarDoor.cpp
+        src/Mods/CarItems.cpp
+        src/Mods/CarModel.cpp
+        src/Mods/CarNote.cpp
+        src/Mods/CarParts.cpp
+        src/Mods/CarPlace.cpp
+        src/Mods/DevMode.cpp
+        src/Mods/Missiles.cpp
+        src/Mods/MobAccess.cpp
+        src/Mods/MonsterGrab.cpp
+        src/Mods/Monsters.cpp
+        src/Mods/PetShow.cpp
+        src/Mods/Rockets.cpp
+        src/Mods/RoomHost.cpp
+        src/Mods/Strike.cpp
+        src/Mods/Survival.cpp
         assets/Assets.S
         extern/imgui/imgui.cpp
         extern/imgui/imgui_draw.cpp

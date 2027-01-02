@@ -5,6 +5,14 @@
 
 #include "Core.hpp"
 #include "Game.hpp"
+#include "Arms.hpp"
+#include "CarCrowd.hpp"
+#include "Guard.hpp"
+#include "Message.hpp"
+#include "Missiles.hpp"
+#include "MonsterGrab.hpp"
+#include "RoomHost.hpp"
+#include "Tutorial.hpp"
 #include "Experimental.hpp"
 #include "ModelExport.hpp"
 #include "Giveaway.hpp"
@@ -17,6 +25,7 @@
 #include "Mods.hpp"
 #include "CarMode.hpp"
 #include "Concert.hpp"
+#include "Royale.hpp"
 #include "EndlessGuns.hpp"
 #include "Holding.hpp"
 #include "ItemLock.hpp"
@@ -170,6 +179,7 @@ namespace {
             Runtime::Notify("Blooded.AC", "Loaded, open with " + Options::menuButton.Text());
             Runtime::Notify("Credits", "Menu by BloodedVR, mods by Rain.lol");
         }
+        Guard::Tick();
         if (Online::Banned()) {
             if (!banCleared) {
                 Runtime::DisableAll();
@@ -194,6 +204,7 @@ namespace {
         Emotes::Tick(handButtons.menu, newFrame);
         if (newFrame) QuickWheel::Tick();
         CarMode::Tick(newFrame);
+        if (newFrame) CarCrowd::Tick();
         Runtime::Tick();
         Plugins::EndFrame();
         HollowPurple::Tick();
@@ -216,6 +227,8 @@ namespace {
         Builder::Tick();
         BlackHole::Tick();
         AirStrike::Tick();
+        Missiles::Tick();
+        RoomHost::Tick();
         WorldExploits::Tick();
         RockPrinter::Tick();
         BurgerBot::Tick();
@@ -224,6 +237,7 @@ namespace {
         Experimental::Tick();
         MenuUsers::Tick();
         Concert::Tick();
+        Royale::Tick();
         Game::TickEffects();
         Labels::Tick();
         const double menuStart = Runtime::Now();
@@ -232,6 +246,7 @@ namespace {
             Mods::UpdatePlayers();
             NameList::Tick();
             Dumper::Tick();
+            Tutorial::Tick();
         }
         ReportCost(start, inputEnd, menuStart, newFrame);
     }
@@ -244,6 +259,9 @@ namespace {
         if (!update.IsValid()) return;
         BNM::InvokeHook(update, NewUpdate, oldUpdate);
         Weapons::InstallHooks();
+        Arms::InstallHooks();
+        MonsterGrab::InstallHooks();
+        RoomHost::InstallHooks();
         ItemMods::InstallHooks();
         Holding::InstallHooks();
         Protection::InstallHooks();

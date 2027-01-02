@@ -1,5 +1,11 @@
 #include "CarMode.hpp"
-#include "CarInterior.hpp"
+#include "CarBody.hpp"
+#include "CarCrowd.hpp"
+#include "CarDash.hpp"
+#include "CarDoor.hpp"
+#include "CarItems.hpp"
+#include "CarModel.hpp"
+#include "CarParts.hpp"
 #include "CarRoad.hpp"
 #include "CarShape.hpp"
 #include "CarSim.hpp"
@@ -41,43 +47,20 @@ namespace BloodedVR::CarMode {
         constexpr float kKilometres = 3.6f;
         constexpr float kFeet = 3.28084f;
         constexpr float kDegrees = 57.29578f;
-        constexpr float kRadius = 0.17f;
-        constexpr float kTilt = 25.0f;
         constexpr float kWalkedAway = 0.9f;
         constexpr float kStoodUp = 0.5f;
         constexpr float kScrape = 6.0f;
         constexpr float kYokeLock = 80.0f;
         constexpr float kDeepest = 400.0f;
         constexpr float kOthers[] = {0.0f, 0.35f, 0.65f, 1.2f};
+        constexpr float kCarLoud[] = {0.0f, 0.5f, 1.0f, 1.6f};
+        constexpr float kLowestFloor = 0.7f;
+        constexpr float kSteerShown = 30.0f;
+        constexpr float kMostSteer = 38.0f;
+        constexpr float kSlowEnough = 1.5f;
+        constexpr float kTooFar = 400.0f;
         constexpr double kLongestStop = 15.0;
         constexpr double kLongestFile = 60.0;
-
-        struct Look {
-            Canvas::Colour accent{};
-            float redline = 0.0f;
-            bool gauge = true;
-            bool yoke = false;
-
-            bool operator==(const Look& other) const = default;
-        };
-
-        struct Display {
-            Scene::Holder holder{false};
-            Scene::Surface base{holder, false, 6};
-            Scene::Surface readout{holder, false, 7};
-            Scene::Surface needle{holder, false, 8};
-            Scene::Surface spokes{holder, false, 9};
-            Scene::Surface ring{holder, false, 10};
-            Scene::Surface trim{holder, false, 11};
-            Look look;
-            CarShape::Dial dial;
-            double painted = -10.0;
-            double dialled = -10.0;
-
-            bool Alive() const {
-                return holder.Alive() && base.Alive() && readout.Alive() && needle.Alive() && spokes.Alive() && ring.Alive() && trim.Alive();
-            }
-        };
 
         struct Seat {
             Vector3 head{0, 0, 0};
@@ -92,7 +75,13 @@ namespace BloodedVR::CarMode {
         CarRoad::Road road;
         CarWheel::Steering steering;
         EngineSound::Files files;
-        std::unique_ptr<Display> display;
+        CarModel model;
+        CarDash dash;
+        CarDoor door;
+        CarModel::Design design;
+        CarParts::Plan plan;
+        CarModel::Design planned;
+        const void* session = nullptr;
         Seat seat;
         std::array<double, 2> calm{};
         int picked = -1;
@@ -102,11 +91,14 @@ namespace BloodedVR::CarMode {
         double startedAt = 0.0;
         double measuredAt = 0.0;
         float eyeHeight = 1.0f;
+        float lift = 0.0f;
+        float turned = 0.0f;
         float gap = 0.0f;
         Flight::Craft told = Flight::Craft::None;
         double stoppedAt = 0.0;
         bool sounding = false;
         bool greeted = false;
+        bool hinted = false;
         bool warned = false;
 
         void LoadSounds(bool tell) {
@@ -152,6 +144,7 @@ namespace BloodedVR::CarMode {
             setup.seconds = Options::carSeconds.Float();
             setup.steering = Options::carSteering.Float();
             setup.grip = Options::carGrip.Float();
+            setup.drift = Options::carDrift.On() ? Options::carAngle.Float() : 0.0f;
             setup.speeds = Options::carGears.Int();
             setup.idle = Options::engineIdle.Float();
             setup.redline = Options::engineRedline.Float();
@@ -178,23 +171,32 @@ namespace BloodedVR::CarMode {
             steering.LetGo();
         }
 
-        Pose WheelPlace() {
-            const Quaternion heading = Scene::Euler(0.0f, seat.yaw, 0.0f);
-            const Vector3 offset(0.0f, Options::carWheelLow.Float() * -0.01f, Options::carWheelFar.Float() * 0.01f);
-            return {seat.head + Scene::Turn(heading, offset), heading * Scene::Euler(kTilt, 0.0f, 0.0f), 1.0f};
+        Pose SeatPose() { return {seat.head, Scene::Euler(0.0f, seat.yaw, 0.0f), 1.0f}; }
+
+        Pose WorldSeat() {
+            const Pose rig = Scene::RigPose();
+            return {rig.World().Point(seat.head), rig.rotation * Scene::Euler(0.0f, seat.yaw, 0.0f), rig.scale};
         }
+
+        bool Shelled() { return Options::carBody.On() || Options::carOthers.On(); }
 
         bool Winged() { return EngineSound::Kinds()[static_cast<std::size_t>(setup.kind)].craft != Flight::Craft::None; }
 
-        CarWheel::Rim Rim() { return {kRadius * Options::carWheelSize.Float(), Winged() ? kYokeLock : Options::carLock.Float()}; }
+        CarWheel::Rim Rim() { return {CarWheel::kRadius * Options::carWheelSize.Float(), Winged() ? kYokeLock : Options::carLock.Float()}; }
+
+        Pose WheelPlace(const Pose& from) { return CarDash::Wheel(from, Options::carWheelFar.Float() * 0.01f, Options::carWheelLow.Float() * 0.01f, Rim().radius); }
 
         void Steer(float seconds) {
             const Pose head = Scene::RigHead();
             if (!seat.set) Sit(head);
             const Vector3 moved = head.position - seat.head;
             const bool gone = std::hypot(moved.x, moved.z) > kWalkedAway || std::fabs(moved.y) > kStoodUp;
-            if (gone && !steering.Held()) Sit(head);
-            const Pose wheel = WheelPlace();
+            if (gone && !steering.Held()) {
+                seat.head = head.position;
+                steering.LetGo();
+            }
+            Pose wheel = WheelPlace(SeatPose());
+            wheel.scale = 1.0f;
             std::array<CarWheel::Hand, 2> hands;
             for (int side = 0; side < 2; ++side) {
                 const Vector3 spot = wheel.Local(Scene::RigHand(side == 0)).position;
@@ -262,40 +264,7 @@ namespace BloodedVR::CarMode {
             return dial;
         }
 
-        void ShowWheel(double now) {
-            if (!display || !display->Alive()) {
-                display.reset();
-                display = std::make_unique<Display>();
-                display->holder.AttachView();
-                display->needle.Draw(CarShape::Needle());
-            }
-            const Pose wheel = WheelPlace();
-            display->holder.SetScale(Rim().radius);
-            display->holder.SetLocal(wheel.position, wheel.rotation);
-            const Look look{Palette::Current().accent, car.Redline(), Options::carGauge.On(), Winged()};
-            if (look != display->look && now - display->painted > 0.3) {
-                display->look = look;
-                display->painted = now;
-                display->dialled = -10.0;
-                display->base.Draw(CarShape::Base(look.accent, look.redline, look.gauge));
-                display->ring.Draw(CarShape::Ring(look.yoke));
-                display->spokes.Draw(CarShape::Spokes(look.accent, look.yoke));
-                display->trim.Draw(CarShape::Trim(look.accent, look.yoke));
-                display->needle.SetActive(look.gauge);
-                display->readout.SetActive(look.gauge);
-            }
-            CarShape::Dial dial = Reading();
-            dial.pitch = dial.bank = dial.heading = 0;
-            if (display->look.gauge && (display->dialled < 0.0 || (dial != display->dial && now - display->dialled > 0.07))) {
-                display->dial = dial;
-                display->dialled = now;
-                display->readout.Draw(CarShape::Readout(dial, display->look.accent));
-            }
-            const Quaternion turn = Scene::Euler(0.0f, 0.0f, -steering.Angle());
-            const Vector3 slid(0.0f, 0.0f, Winged() ? -steering.Pull() * CarWheel::kTravel / Rim().radius : 0.0f);
-            for (Scene::Surface* part : {&display->ring, &display->spokes, &display->trim}) part->SetLocal(slid, turn, {1, 1, 1});
-            display->needle.SetLocal({0.0f, CarShape::kDialUp, CarShape::kDialBack - 0.01f}, Scene::Euler(0.0f, 0.0f, CarShape::NeedleTurn(car.Rpm(), car.Redline())), {1, 1, 1});
-        }
+        float Height() { return Options::carSeat.Float() + (Shelled() ? CarBody::Raise(setup.kind) + lift : 0.0f); }
 
         CarRoad::Body Measure(const Pose& rig) {
             const float size = std::isfinite(rig.scale) && rig.scale > 0.02f ? rig.scale : 1.0f;
@@ -308,36 +277,74 @@ namespace BloodedVR::CarMode {
             body.velocity = {velocity.x, velocity.y, velocity.z};
             body.ahead = {way.x, 0.0f, way.z};
             body.bottom = box ? box->extents.y : 0.4f * size;
-            body.seat = Options::carSeat.Float() * size;
+            body.seat = Height() * size;
             body.size = size;
             return body;
         }
 
-        void ShowInterior(double now) {
-            if (!Options::carInterior.On()) {
-                CarInterior::Hide();
-                return;
-            }
-            if (now - measuredAt > 0.5) {
+        void Fit(double now) {
+            if (door.Inside() && now - measuredAt > 0.5) {
                 measuredAt = now;
                 const Pose rig = Scene::RigPose();
                 const CarRoad::Body body = Measure(rig);
-                eyeHeight = (rig.World().Point(seat.head).y - body.position.y + body.bottom + body.seat) / body.size;
+                const float bare = (rig.World().Point(seat.head).y - body.position.y + body.bottom) / body.size;
+                lift = std::max(kLowestFloor + CarBody::Under(setup.kind) - bare - Options::carSeat.Float() - CarBody::Raise(setup.kind), 0.0f);
+                eyeHeight = bare + Height();
             }
-            CarInterior::State state;
-            state.kind = setup.kind;
-            state.seat = {seat.head, Scene::Euler(0.0f, seat.yaw, 0.0f), 1.0f};
-            state.eyes = Scene::RigHead().position;
-            state.height = eyeHeight;
-            state.far = Options::carWheelFar.Float() * 0.01f;
-            state.low = Options::carWheelLow.Float() * 0.01f;
-            state.gas = pedals.gas;
-            state.brake = pedals.brake;
-            state.shifting = car.Shifting();
-            state.power = std::clamp(car.Wings().Power(), 0.0f, 1.0f);
-            state.spin = car.Rpm() / std::max(car.Redline(), 1.0f);
-            state.dial = Reading();
-            CarInterior::Show(state, now, frame);
+            design.kind = setup.kind;
+            design.accent = Palette::Current().accent;
+            design.cabin = Options::carInterior.On();
+            design.fit.bodied = Options::carBody.On();
+            design.fit.far = Options::carWheelFar.Float() * 0.01f;
+            design.fit.low = Options::carWheelLow.Float() * 0.01f;
+            design.fit.floor = CarModel::Floor(setup.kind, Shelled(), eyeHeight, design.fit.floor);
+        }
+
+        CarModel::Moves Motion() {
+            CarModel::Moves moves;
+            moves.gas = pedals.gas;
+            moves.brake = pedals.brake;
+            moves.shifting = car.Shifting();
+            moves.power = std::clamp(car.Wings().Power(), 0.0f, 1.0f);
+            moves.spin = car.Rpm() / std::max(car.Redline(), 1.0f);
+            moves.steer = std::clamp(steering.Share() * kSteerShown - car.Slide(), -kMostSteer, kMostSteer);
+            moves.speed = car.Speed();
+            moves.flying = car.Wings().Flying();
+            moves.dial = Reading();
+            return moves;
+        }
+
+        void Share(const Pose& world, const CarModel::Moves& moves) {
+            if (!Options::carOthers.On() || !CarItems::Supported()) {
+                CarItems::Remove();
+                CarCrowd::Quit();
+                return;
+            }
+            CarModel::Design wanted = design;
+            wanted.fit.bodied = true;
+            if (wanted != planned || plan.pieces.empty()) {
+                planned = wanted;
+                plan = CarParts::Make(wanted.kind, wanted.accent, wanted.fit);
+            }
+            turned = std::fmod(turned + moves.spin * 720.0f * frame, 360.0f);
+            CarItems::Show(plan, world, turned, car.Speed());
+            const auto loud = static_cast<std::size_t>(std::clamp(Options::engineShare.Int(), 0, 3));
+            CarNote::Look look{wanted.kind, wanted.accent, wanted.fit, world.scale, Options::engineFrom.Int() == 1 && door.Inside(), car.Sound().idle, car.Redline(), setup.tune};
+            look.tune.volume = std::min(look.tune.volume * kCarLoud[loud], 2.0f);
+            CarCrowd::Share(look, {car.Sound(), moves}, CarItems::Ids());
+        }
+
+        void ShowCar(double now) {
+            Fit(now);
+            const bool outside = !door.Inside();
+            const CarModel::Place place{outside ? door.Car() : SeatPose(), Scene::RigHead().position, outside};
+            const CarModel::Moves moves = Motion();
+            if (design.cabin || design.fit.bodied) model.Show(design, place, moves, now, frame);
+            else model.Hide();
+            const CarDash::Look look{design.accent, car.Redline(), Options::carGauge.On(), Winged()};
+            const float slid = Winged() ? -steering.Pull() * CarWheel::kTravel / Rim().radius : 0.0f;
+            dash.Show(look, place, WheelPlace(place.seat), {steering.Angle(), slid, car.Rpm(), moves.dial}, now);
+            Share(outside ? door.Car() : WorldSeat(), moves);
         }
 
         bool Probe(const CarRoad::Spot& from, const CarRoad::Spot& way, float far, CarRoad::Hit& hit) {
@@ -419,20 +426,75 @@ namespace BloodedVR::CarMode {
                 }
                 const CarRoad::Body body = Measure(Scene::RigPose());
                 const bool flying = car.Wings().Flying();
-                const CarRoad::Spot next = flying ? Wind(body) : road.Drive(body, car.Speed(), car.Slip(), Probe, delta);
+                const CarRoad::Spot next = flying ? Wind(body) : road.Drive(body, car.Speed(), std::max(car.Slip(), std::clamp(std::fabs(car.Slide()) / 30.0f, 0.0f, 1.0f)), Probe, delta);
                 SetVelocity({next.x, flying ? next.y - player->Gravity().y * delta : next.y, next.z});
             }
             if (!newFrame) return;
             Explain();
             Buzz(now);
-            ShowInterior(now);
-            ShowWheel(now);
+            ShowCar(now);
+        }
+
+        const char* ButtonName() { return Options::carExit.Int() == 1 ? "the right stick" : "the left stick"; }
+
+        bool ButtonPressed() {
+            if (Options::carExit.Int() > 1 || HandMenu::IsOpen() || MenuState::panelOpen.load() || Emotes::Choosing()) return false;
+            return input.Pressed(Options::carExit.Int() == 1 ? &Buttons::rightStick : &Buttons::leftStick);
+        }
+
+        void GetOut() {
+            if (!road.Grounded() || car.Wings().Flying() || std::fabs(car.Speed()) > kSlowEnough) return Runtime::Notify(kTitle, "Stop the car first, then get out");
+            const Pose world = WorldSeat();
+            if (!door.Leave(world, CarDoor::For(setup.kind, eyeHeight - Height()))) return Runtime::Notify(kTitle, "There is no room to get out here");
+            steering.LetGo();
+            pedals = {};
+            car.Halt();
+            road.Forget();
+            SetVelocity({0.0f, 0.0f, 0.0f});
+            Runtime::Notify(kTitle, Options::carExit.Int() > 1 ? "You got out, press Get Out / Get In next to it to drive again" : std::string("You got out, click ") + ButtonName() + " next to it to get back in");
+        }
+
+        void GetIn() {
+            if (!door.Near()) return Runtime::Notify(kTitle, "Go next to your car first");
+            door.Enter();
+        }
+
+        void UseDoor() {
+            if (door.Inside()) GetOut();
+            else if (door.Outside()) GetIn();
+        }
+
+        void Wait(bool newFrame) {
+            const double now = Runtime::Now();
+            if (session != CarCrowd::Session() || Vector3::Distance(player->Head()->GetPosition(), door.Car().position) > kTooFar) {
+                Runtime::Notify(kTitle, "You are too far away, your car is gone");
+                Runtime::SetEnabled(*mod, false, false);
+                return;
+            }
+            if (door.Step() && door.Inside()) {
+                const Vector3 rig = Scene::Turn(Scene::RigPose().rotation, {0, 0, 1});
+                Sit(Scene::RigHead());
+                seat.yaw = door.Yaw() - std::atan2(rig.x, rig.z) * kDegrees;
+                road.Forget();
+            }
+            CarSim::Pedals parked;
+            parked.neutral = true;
+            parked.brake = 1.0f;
+            car.Step(parked, setup, DeltaTime());
+            if (!newFrame) return;
+            frame += (static_cast<float>(std::clamp(now - lastFrame, 0.002, 0.1)) - frame) * 0.12f;
+            lastFrame = now;
+            ReadSettings();
+            ShowCar(now);
         }
 
         void Play(bool newFrame) {
             const double now = Runtime::Now();
-            const float others = kOthers[std::clamp(Options::engineShare.Int(), 0, 3)];
-            EngineVoice::Set(car.Sound(), others, now);
+            const bool mic = Options::engineFrom.Int() == 1 && door.Inside();
+            const float others = mic ? kOthers[std::clamp(Options::engineShare.Int(), 0, 3)] : 0.0f;
+            EngineVoice::Ear ear;
+            if (!door.Inside()) ear = CarCrowd::Hear(door.Car().World().Point(Winged() ? Vector3(0.0f, -0.3f, 0.5f) : Vector3(0.3f, -0.5f, 1.2f)));
+            EngineVoice::Set(car.Sound(), others, now, ear);
             sounding = true;
             if (!newFrame) return;
             if (!SoundBoard::Awake() && now >= nextWake) {
@@ -461,44 +523,63 @@ namespace BloodedVR::CarMode {
             pedals = {};
             gap = 0.0f;
             told = Flight::Craft::None;
+            session = CarCrowd::Session();
+            design = {};
+            door.Reset();
             road.Forget();
             steering.Reset();
             ReadSettings();
             car.Start(setup);
             if (car.Craft() == Flight::Craft::None && !std::exchange(greeted, true)) Runtime::Notify(kTitle, "Grip the wheel to steer, right trigger is gas, left trigger is brake");
+            if (Options::carExit.Int() < 2 && !std::exchange(hinted, true)) Runtime::Notify(kTitle, std::string("Click ") + ButtonName() + " to get out of the car");
+        }
+
+        void Clear() {
+            dash.Hide();
+            model.Hide();
+            CarItems::Remove();
+            CarCrowd::Quit();
         }
 
         void End() {
             stoppedAt = Runtime::Now();
             steering.LetGo();
             car.Stop();
-            display.reset();
-            CarInterior::Hide();
+            Clear();
+            if (!door.Inside()) return;
             const Vector3 velocity = Velocity();
             SetVelocity({0.0f, velocity.y, 0.0f});
         }
+
+        bool Running() { return mod && mod->enabled.load(); }
     }
 
-    bool Driving() { return mod && mod->enabled.load(); }
+    bool Driving() { return Running() && door.Inside(); }
+
+    void Door() {
+        if (Running()) UseDoor();
+        else Runtime::Notify(kTitle, "Turn on Car Mode first");
+    }
 
     void ResetWheel() { seat.set = false; }
 
     void ReloadSounds() { LoadSounds(true); }
 
     void Tick(bool newFrame) {
-        if (!Driving() && !sounding) return;
+        if (!Running() && !sounding) return;
         try {
-            if (Driving()) {
-                Drive(newFrame);
-                Play(newFrame);
+            if (Running()) {
+                if (newFrame && ButtonPressed()) UseDoor();
+                if (door.Inside()) Drive(newFrame);
+                else Wait(newFrame);
+                if (Running()) Play(newFrame);
             } else {
                 Quieten(newFrame);
             }
         } catch (const std::exception& error) {
             Runtime::Notify(kTitle, error.what());
-            if (Driving()) Runtime::SetEnabled(*mod, false, false);
-            display.reset();
-            CarInterior::Hide();
+            if (Running()) Runtime::SetEnabled(*mod, false, false);
+            Clear();
             EngineVoice::Stop();
             sounding = false;
         }

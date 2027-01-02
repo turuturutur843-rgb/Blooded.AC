@@ -65,6 +65,9 @@ namespace BloodedVR {
 
         std::mutex taskLock;
         std::vector<std::function<void()>> tasks;
+        std::atomic<bool> locked{false};
+        std::atomic<bool> paused{false};
+        std::atomic<bool> sparing{false};
         std::mutex toastLock;
         std::deque<Toast> toasts;
         std::mutex playerLock;
@@ -78,6 +81,18 @@ namespace BloodedVR {
             } catch (...) {
                 Runtime::Notify("Mod error", name + " was stopped");
                 return false;
+            }
+        }
+
+        bool Stopped(const Mod& mod) {
+            return paused.load() && !(sparing.load() && mod.spared);
+        }
+
+        void Resume() {
+            paused = false;
+            sparing = false;
+            for (const auto& mod : Registry::Mods()) {
+                if (mod->resting.exchange(false)) Runtime::SetEnabled(*mod, true, false);
             }
         }
     }
@@ -213,6 +228,11 @@ namespace BloodedVR {
         Setting& radarRange = Integer("Visual", "radar_range", "Radar Range (m)", 30, 10, 100, 5);
 
         Setting& lootRange = Integer("Item", "loot_range", "Nearby Loot Range (m)", 10, 3, 40);
+        Setting& petKind = Choice("Pet", "pet_kind", "Pet", 0, {"Cutie", "Angry Cutie", "Gobbler", "Festive Gobbler", "Festive Green Gobbler", "Festive Red Cutie", "Festive Green Cutie", "Festive Red Gobbler"});
+        Setting& petRarity = Choice("Pet", "pet_rarity", "Pet Rarity", 5, {"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic"});
+        Setting& petColour = Integer("Pet", "pet_color", "Pet Color", 1, 1, 8);
+        Setting& petEyes = Choice("Pet", "pet_eyes", "Pet Eyes", 0, {"Normal", "Star", "Sparkle", "Heart", "Moon", "Double"});
+        Setting& petSize = Decimal("Pet", "pet_size", "Pet Size", 1.0f, 0.5f, 4.0f, 0.25f);
 
         Setting& quickButton = Choice("Menu", "quick_button", "Quick Wheel Button", 0, {"Left Stick Click", "Right Stick Click", "Left X", "Right A"});
 
@@ -235,6 +255,10 @@ namespace BloodedVR {
         Setting& projectileLife = Integer("Spawning", "projectile_life", "Projectile Lifetime (Seconds)", 5, 1, 30, 1);
         Setting& projectile = Choice("Spawning", "projectile", "Projectile", 0, {"Rocket", "Egg Rocket", "Shoe Rocket", "Spear Rocket", "Grenade", "Flare", "Rebar", "Explosive Egg", "Cluster Egg", "Random", "Snowball"});
         Setting& projectileSpeed = Integer("Spawning", "projectile_speed", "Projectile Speed", 30, 5, 100, 5);
+        Setting& missileKind = Choice("Missiles", "missile_kind", "Missile", 0, {"Rocket", "Egg Rocket", "Shoe Rocket", "Spear Rocket"});
+        Setting& missileCount = Integer("Missiles", "missile_count", "Missiles Per Shot", 4, 1, 8);
+        Setting& missileSpeed = Integer("Missiles", "missile_speed", "Missile Speed", 25, 10, 50, 5);
+        Setting& missileRange = Integer("Missiles", "missile_range", "Lock Range (m)", 60, 20, 100, 10);
         Setting& musicVolume = Integer("Music", "music_volume", "Music Volume %", 100, 10, 100, 10);
         Setting& musicScale = Choice("Music", "music_scale", "Notes You Can Play", 0, {"Easy", "Major", "Minor", "Blues", "Every Note", "Slide"});
         Setting& musicKey = Choice("Music", "music_key", "Music Key", 0, {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"});
@@ -339,6 +363,7 @@ namespace BloodedVR {
         Setting& streamPush = Integer("Water Stream", "stream_push", "Push Back (0 = Off)", 12, 0, 25);
         Setting& rainSize = Integer("Rain", "rain_size", "Rain Size (m)", 6, 3, 10);
         Setting& rainSky = Toggle("Rain", "rain_sky", "Storm Look (Only You)", true);
+        Setting& rainLightning = Toggle("Rain", "rain_lightning", "Lightning Hits Monsters", true);
         Setting& floodHeight = Decimal("Flood", "flood_height", "Water Height (m)", 2.0f, 0.5f, 5.0f, 0.5f);
         Setting& floodRadius = Integer("Flood", "flood_radius", "Flood Size (m)", 12, 5, 20);
         Setting& floodCount = Integer("Flood", "flood_count", "Most Floating Items", 25, 5, 40, 5);
@@ -352,6 +377,7 @@ namespace BloodedVR {
         Setting& chidoriSpeed = Integer("Jutsus", "chidori_speed", "Chidori Dash Speed", 16, 8, 30);
         Setting& cloneCount = Integer("Jutsus", "clone_count", "Shadow Clones", 2, 1, 4);
         Setting& swapFar = Integer("Jutsus", "swap_far", "Substitution Distance (m)", 8, 3, 15);
+        Setting& swapAuto = Toggle("Jutsus", "swap_auto", "Substitute Near Monsters", false);
         Setting& planetRocks = Integer("Jutsus", "planet_rocks", "Planet Rocks", 30, 12, 50);
         Setting& susanooColor = Choice("Jutsus", "susanoo_color", "Susanoo Color", 0, {"Purple", "Blue", "Green", "Red", "Gold"});
         Setting& saiyanForm = Choice("Dragon Ball", "saiyan_form", "Super Saiyan Form", 0, {"Super Saiyan", "God", "Blue", "Ultra Instinct", "Rose"});
@@ -381,6 +407,11 @@ namespace BloodedVR {
         Setting& carTurnView = Toggle("Car", "car_turn_view", "Turn View With Car", true);
         Setting& carGauge = Toggle("Car", "car_gauge", "Show Gauge", true);
         Setting& carInterior = Toggle("Car", "car_interior", "Show Interior", true);
+        Setting& carBody = Toggle("Car", "car_body", "Show Car Body", true);
+        Setting& carOthers = Toggle("Car", "car_others", "Others See Your Car", true);
+        Setting& carExit = Choice("Car", "car_exit", "Get Out Button", 0, {"Left Stick Click", "Right Stick Click", "Off"});
+        Setting& carDrift = Toggle("Car", "car_drift", "Drift Mode", false);
+        Setting& carAngle = Integer("Car", "car_angle", "Drift Angle (Degrees)", 40, 15, 60, 5);
         Setting& carUnit = Choice("Car", "car_unit", "Gauge Shows", 0, {"mph", "km/h"});
         Setting& carBuzz = Decimal("Car", "car_buzz", "Wheel Vibration", 0.5f, 0, 1, 0.1f);
         Setting& airSpeed = Integer("Aircraft", "air_speed", "Aircraft Speed (mph)", 60, 20, 150, 5);
@@ -402,8 +433,18 @@ namespace BloodedVR {
         Setting& engineTires = Decimal("Engine Sound", "engine_tires", "Tire Sounds", 1, 0, 2, 0.1f);
         Setting& engineHorn = Choice("Engine Sound", "engine_horn", "Horn", 0, {"Car", "Truck", "Ahooga", "Musical"});
         Setting& engineFileRpm = Integer("Engine Sound", "engine_file_rpm", "My Drive File Is At (RPM)", 3000, 500, 12000, 250);
+        Setting& engineFrom = Choice("Engine Sound", "engine_from", "It Comes From", 0, {"The Car (Menu Users)", "Your Mic (Everyone)"});
+        Setting& carsVolume = Decimal("Engine Sound", "cars_volume", "Other Cars' Volume", 1, 0, 2, 0.1f);
+        Setting& eventMusic = Toggle("Menu", "event_music", "Event Music Plays Through My Mic", true);
+        Setting& eventScope = Choice("", "event_scope", "Events Are For", 0, {"This Room", "Every Menu User"});
+        Setting& protectEvents = Toggle("", "protect_events", "Protect My Events", true);
+        Setting& messageScope = Choice("", "message_scope", "Messages Go To", 0, {"This Room", "Every Menu User", "One Menu User"});
+        Setting& joinable = Toggle("Online", "joinable", "Joinable", true);
+        Setting& botHurt = Toggle("Blood Bot", "bot_hurt", "Bot Can Kill Players For You", false);
+        Setting& lastPage = Integer("", "last_page", "Last Page", 0, 0, 1000000);
         Setting& menuOnline = Toggle("Menu", "menu_online", "Connect To Menu Server", true);
         Setting& watchEvents = Toggle("Menu", "watch_events", "Watch The Owner's Events", true);
+        Setting& royalePlay = Toggle("Online", "royale_play", "Play in my own Royale matches", true);
 
         Setting& lastCategory = Integer("", "last_category", "Last Page", -1, -1, 100);
     }
@@ -476,9 +517,15 @@ namespace BloodedVR {
         }
 
         void SetEnabled(Mod& mod, bool enabled, bool notify) {
-            if (mod.type != ModType::Togglable || mod.enabled.load() == enabled) return;
+            if (mod.type != ModType::Togglable) return;
+            if (Stopped(mod)) {
+                mod.resting = enabled;
+                Config::MarkDirty();
+                return;
+            }
+            if (mod.enabled.load() == enabled) return;
             if (enabled) {
-                if (!mod.available.load()) return;
+                if (locked.load() || !mod.available.load()) return;
                 for (const auto& other : Registry::Mods()) {
                     if (other.get() == &mod || !other->enabled.load()) continue;
                     const auto lists = [](const Mod& owner, const std::string& name) {
@@ -498,6 +545,11 @@ namespace BloodedVR {
 
         void Press(Mod& mod) {
             Post([&mod] {
+                if (locked.load()) return;
+                if (Stopped(mod) && !mod.always) {
+                    Notify(mod.name, "Paused until the event is over");
+                    return;
+                }
                 if (!mod.available.load()) {
                     Notify("Not in this game version", mod.name);
                     return;
@@ -521,6 +573,33 @@ namespace BloodedVR {
             for (const auto& mod : Registry::Mods()) {
                 if (mod->supported) mod->available = Guard(mod->name, [&mod] { mod->available = mod->supported(); }) && mod->available.load();
             }
+        }
+
+        bool Locked() { return locked.load(); }
+
+        void SetLocked(bool next) {
+            if (next) for (const auto& mod : Registry::Mods()) SetEnabled(*mod, false, false);
+            locked = next;
+        }
+
+        bool Paused() { return paused.load(); }
+
+        void SetPaused(bool next) {
+            SetPaused(next, false);
+        }
+
+        void SetPaused(bool next, bool spare) {
+            if (paused.load() == next && (!next || sparing.load() == spare)) return;
+            if (paused.load()) Resume();
+            if (!next) return;
+            sparing = spare;
+            for (const auto& mod : Registry::Mods()) {
+                if (spare && mod->spared) continue;
+                const bool wasEnabled = mod->enabled.load();
+                SetEnabled(*mod, false, false);
+                mod->resting = wasEnabled;
+            }
+            paused = true;
         }
 
         void Tick() {

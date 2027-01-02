@@ -158,6 +158,18 @@ namespace BloodedVR::Net {
         Run(env, "java/io/OutputStream", body->output, "flush", "()V");
     }
 
+    void Socket::SetReadWait(int milliseconds) {
+        if (!body || !body->socket) return;
+        const jint timeout = milliseconds < 10 ? 10 : milliseconds > 1000 ? 1000 : milliseconds;
+        JNIEnv* env = Env();
+        const Frame frame(env);
+        const jclass type = Type(env, "java/net/Socket");
+        const jmethodID method = env->GetMethodID(type, "setSoTimeout", "(I)V");
+        Check(env);
+        env->CallVoidMethod(body->socket, method, timeout);
+        Check(env);
+    }
+
     bool Socket::Read(std::string& into) {
         JNIEnv* env = Env();
         const Frame frame(env);

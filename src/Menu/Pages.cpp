@@ -8,6 +8,9 @@
 #include "Inventions.hpp"
 #include "ItemMods.hpp"
 #include "Music.hpp"
+#include "Message.hpp"
+#include "RoomHost.hpp"
+#include "MenuUsers.hpp"
 #include "RockStudio.hpp"
 #include "Kits.hpp"
 #include "Mods.hpp"
@@ -125,6 +128,7 @@ namespace BloodedVR::Pages {
             for (int i = 0; i < static_cast<int>(setting.options.size()); ++i) {
                 if (!wanted.empty() && !Contains(setting.options[i], wanted)) continue;
                 Row row = ActionRow(setting.options[i], tooltip, [&setting, i] { setting.Set(static_cast<float>(i)); });
+                row.setting = &setting;
                 row.fixed = false;
                 row.active = setting.Int() == i;
                 rows.push_back(std::move(row));
@@ -393,11 +397,50 @@ namespace BloodedVR::Pages {
             return rows;
         }
 
+        std::vector<Row> EventRows() {
+            std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kEvents; });
+            rows.push_back(SettingRow(Options::eventScope));
+            rows.push_back(SettingRow(Options::protectEvents));
+            rows.push_back(SettingRow(Options::messageScope));
+            if (Options::messageScope.Int() == Message::kUser) {
+                for (const auto& [id, name] : MenuUsers::InRoom()) {
+                    Row row = ActionRow("Message " + name, "Send the message to this menu user", [id = id] { Message::Pick(id); });
+                    row.fixed = false;
+                    row.active = Message::Picked() == id;
+                    rows.push_back(std::move(row));
+                }
+            }
+            const auto send = [](const std::string& text) { Runtime::Post([text] { Message::Send(text); }); };
+            rows.push_back(AskRow("Type A Message", "Sends a message with voice and on-screen subtitles", {"Message", "", send}));
+            for (const std::string& name : Message::Names()) {
+                rows.push_back(ActionRow("Send " + name, "Sends this saved message from your Blooded.AC/Messages folder", [name] { Runtime::Post([name] { Message::SendSaved(name); }); }));
+            }
+            rows.push_back(ActionRow("Stop The Message", "Ends your message for everyone who sees it", [] { Runtime::Post(Message::StopAll); }));
+            return rows;
+        }
+
+        std::vector<Row> HostRows() {
+            const RoomHost::Status room = RoomHost::Now();
+            std::vector<Row> rows;
+            rows.push_back(ActionRow(room.code.empty() ? "You are not in a room" : room.Who(), "Only the host can lock the room or pick the next host", {}));
+            if (!room.mine) return rows;
+            for (const PlayerEntry& entry : Runtime::Players()) {
+                if (entry.id == 0) continue;
+                const std::string label = RoomHost::Asking(static_cast<int>(entry.id)) ? "Press again for " + entry.name : "Make " + entry.name + " Host";
+                rows.push_back(ActionRow(label, "Hands your host role to this player", [number = static_cast<int>(entry.id), name = entry.name] {
+                    Runtime::Post([number, name] { RoomHost::Give(number, name); });
+                }));
+            }
+            if (rows.size() == 1) rows.push_back(ActionRow("Nobody else is here", "Players in your room show up here", {}));
+            return rows;
+        }
+
         std::vector<Row> RoomRows() {
             std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kRoom; });
             for (Row& row : rows) {
                 if (row.mod->name == "Join Menu Code") row.label = std::string("Join ") + Room::kMenuCode;
                 if (row.mod->name == "Go To Last Room" && !Room::Last().empty()) row.label = "Go Back To " + Room::Last();
+                if (row.mod->name == "Lock Room" && row.mod->available.load() && !RoomHost::Now().open) row.label = "Unlock Room";
             }
             const auto join = [](const std::string& text) { Runtime::Post([text] { Room::Join(text); }); };
             rows.insert(rows.begin() + std::min<std::ptrdiff_t>(1, static_cast<std::ptrdiff_t>(rows.size())), AskRow("Join A Code", "Type the code of any room", {"Room code", "", join}));
@@ -484,7 +527,7 @@ namespace BloodedVR::Pages {
         }
 
         bool IsPage(const std::string& name) {
-            for (const char* page : {Category::kItemList, Category::kItemColor, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kRecovery, Category::kPlugins, Category::kRoom, Category::kEvents}) {
+            for (const char* page : {Category::kItemList, Category::kItemColor, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kRecovery, Category::kPlugins, Category::kRoom, Category::kHost, Category::kEvents}) {
                 if (name == page) return true;
             }
             return false;
@@ -574,7 +617,8 @@ namespace BloodedVR::Pages {
             if (category == Category::kRecovery) return RecoveryRows();
             if (category == Category::kPlugins) return PluginRows();
             if (category == Category::kRoom) return RoomRows();
-            if (category == Category::kEvents) return ModsWhere([](const Mod& mod) { return mod.category == Category::kEvents; });
+            if (category == Category::kHost) return HostRows();
+            if (category == Category::kEvents) return EventRows();
             if (category == Category::kBloodBot) return BurgerBotRows();
             if (category == Category::kSoundBoard) return SoundRows();
             if (category == Category::kOnlineSounds) return OnlineSoundRows();
@@ -600,6 +644,13 @@ namespace BloodedVR::Pages {
     }
 
     std::vector<std::string> Categories() { return Children(kMain); }
+
+    std::vector<std::string> AllCategories() {
+        std::vector<std::string> names;
+        names.reserve(Tree().size());
+        for (const Page& page : Tree()) names.push_back(page.name);
+        return names;
+    }
 
     std::vector<Row> Rows(const std::string& category) {
         std::vector<Row> rows;
@@ -644,13 +695,23 @@ namespace BloodedVR::Pages {
         return category;
     }
 
-    bool RemotePress(const std::string& category, int index) {
-        if (index < 0 || index > 512) return false;
+    bool RemotePress(const std::string& category, int index, const std::string& expected) {
+        if (category.empty() || category.size() > 128 || index < 0 || index > 512) return false;
         std::vector<Row> rows = Rows(category);
         if (index >= static_cast<int>(rows.size())) return false;
         Row& row = rows[static_cast<std::size_t>(index)];
-        if (row.ask || !row.click || !row.target.empty()) return false;
+        if (row.ask || !row.click || row.mod || row.setting || !row.target.empty() || (!expected.empty() && row.label != expected)) return false;
         row.click();
+        return true;
+    }
+
+    bool RemoteAsk(const std::string& category, int index, const std::string& text, const std::string& expected) {
+        if (category.empty() || category.size() > 128 || text.empty() || text.size() > 512 || index < 0 || index > 512) return false;
+        std::vector<Row> rows = Rows(category);
+        if (index >= static_cast<int>(rows.size())) return false;
+        Row& row = rows[static_cast<std::size_t>(index)];
+        if (!row.ask || !row.ask->done || !row.target.empty() || (!expected.empty() && row.label != expected)) return false;
+        row.ask->done(text);
         return true;
     }
 

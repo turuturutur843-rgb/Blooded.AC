@@ -59,6 +59,8 @@ namespace BloodedVR::Shape {
 
         Frame frame;
         std::function<void(Vec&, Colour&)> change;
+        bool outside = false;
+        Vec heart{0.3f, -0.62f, 0.2f};
 
         int Put(const Vec& at, const Vec& normal, const Finish& finish);
         void Quad(int a, int b, int c, int d);

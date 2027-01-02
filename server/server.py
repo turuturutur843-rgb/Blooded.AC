@@ -241,6 +241,7 @@ TICKETS: dict[str, tuple[str, float]] = {}
 CONNECTIONS: dict[web.WebSocketResponse, dict] = {}
 REMOTE_REQUESTS: dict[str, tuple[web.WebSocketResponse, web.WebSocketResponse, float]] = {}
 REMOTE_SESSIONS: dict[str, tuple[web.WebSocketResponse, web.WebSocketResponse]] = {}
+ACTIVE_MESSAGES: dict[str, list[web.WebSocketResponse]] = {}
 ACTIVE_SHOW: dict | None = None
 STAFF_REMOTE_STATE: dict[str, dict] = {}
 STAFF_AUDIO: dict[web.WebSocketResponse, str] = {}
@@ -434,7 +435,7 @@ async def send_room(room: str) -> None:
         if game_id <= 0:
             continue
         role = int(state.get("role") or 0)
-        user = {"id": game_id, "role": role}
+        user = {"id": game_id, "role": role, "music": bool(state.get("music", False))}
         role_name = role_names.get(role)
         if role_name:
             user["role_info"] = {"id": role, "name": role_name}
@@ -448,6 +449,17 @@ async def send_room(room: str) -> None:
             await ws.send_str(text)
         except Exception:
             pass
+    cars = [
+        {"t": "car", "by": int(state.get("game_id") or 0), "on": True,
+         "look": state["car"].get("look", []), "items": state["car"].get("items", [])}
+        for ws, state in list(CONNECTIONS.items())
+        if not ws.closed and state.get("room") == room and int(state.get("game_id") or 0) > 0 and state.get("car")
+    ]
+    for payload in cars:
+        for ws, state in list(CONNECTIONS.items()):
+            if ws.closed or state.get("room") != room or int(state.get("game_id") or 0) == payload["by"]:
+                continue
+            await send_ws(ws, payload)
 
 
 def event_snapshot() -> dict:
@@ -481,7 +493,11 @@ async def send_show(target: web.WebSocketResponse | None = None) -> None:
         message.update({
             "show": show["show"],
             "id": show["id"],
+            "room": show.get("room", ""),
             "by": show["by"],
+            "everywhere": bool(show.get("everywhere", not show.get("room"))),
+            "placed": bool(show.get("placed", True)),
+            "guard": bool(show.get("guard", False)),
             "at": int((time.monotonic() - show["started"]) * 1000),
             "x": show["x"],
             "y": show["y"],
@@ -489,17 +505,23 @@ async def send_show(target: web.WebSocketResponse | None = None) -> None:
             "yaw": show["yaw"],
         })
     if target is not None:
-        if show:
-            message["mine"] = CONNECTIONS.get(target, {}).get("account_id") == show.get("owner_account")
-        await send_ws(target, message)
+        target_state = CONNECTIONS.get(target, {})
+        visible = show and (show.get("everywhere", not show.get("room")) or target_state.get("room") == show.get("room"))
+        payload = dict(message) if visible else {"t": "show"}
+        if visible:
+            payload["mine"] = target_state.get("account_id") == show.get("owner_account")
+        await send_ws(target, payload)
+        await send_ws(target, {"t": "guard_live", "on": bool(visible and show and show.get("guard"))})
         return
     for ws, state in list(CONNECTIONS.items()):
         if ws.closed or not state.get("hello"):
             continue
-        payload = dict(message)
-        if show:
+        visible = show and (show.get("everywhere", not show.get("room")) or state.get("room") == show.get("room"))
+        payload = dict(message) if visible else {"t": "show"}
+        if visible:
             payload["mine"] = state.get("account_id") == show.get("owner_account")
         await send_ws(ws, payload)
+        await send_ws(ws, {"t": "guard_live", "on": bool(visible and show and show.get("guard"))})
 
 
 async def send_blackhole(room: str, state: dict, active: bool | None = None) -> None:
@@ -1304,7 +1326,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
     account_id = entry[0]
     ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
     await ws.prepare(request)
-    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "joinable": False}
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "joinable": False, "join_mode": -1, "join_players": 0, "join_most": 0, "join_version": "", "join_region": "", "music": False, "car": None, "guard_room": "", "last_message_at": 0.0}
     CONNECTIONS[ws] = state
     await broadcast_online()
     try:
@@ -1464,6 +1486,167 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         REMOTE_SESSIONS.pop(token, None)
                         peer = session[1] if session[0] is ws else session[0]
                         await send_ws(peer, {"t": "remote_revoke", "token": token})
+                elif kind == "show_music":
+                    state["music"] = message.get("on") is True
+                    if state.get("room"):
+                        await send_room(state["room"])
+                elif kind == "car_set":
+                    room = state.get("room", "")
+                    game_id = int(state.get("game_id") or 0)
+                    if not room or game_id <= 0:
+                        continue
+                    active = message.get("on") is True
+                    old_car = state.get("car")
+                    if not active:
+                        state["car"] = None
+                        if old_car:
+                            payload = {"t": "car", "by": game_id, "on": False}
+                            for target_ws, target_state in list(CONNECTIONS.items()):
+                                if not target_ws.closed and target_ws is not ws and target_state.get("room") == room:
+                                    await send_ws(target_ws, payload)
+                        continue
+                    look = message.get("look")
+                    items = message.get("items")
+                    if not isinstance(look, list) or not isinstance(items, list) or len(look) > 40 or len(items) > 48:
+                        continue
+                    try:
+                        look_values = [max(-2147483648, min(2147483647, int(value))) for value in look]
+                        item_values = [max(0, min(0xFFFFFFFF, int(value))) for value in items]
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if not look_values or not item_values:
+                        state["car"] = None
+                        if old_car:
+                            payload = {"t": "car", "by": game_id, "on": False}
+                            for target_ws, target_state in list(CONNECTIONS.items()):
+                                if not target_ws.closed and target_ws is not ws and target_state.get("room") == room:
+                                    await send_ws(target_ws, payload)
+                        continue
+                    state["car"] = {"look": look_values, "items": item_values}
+                    payload = {"t": "car", "by": game_id, "on": True, "look": look_values, "items": item_values}
+                    for target_ws, target_state in list(CONNECTIONS.items()):
+                        if not target_ws.closed and target_ws is not ws and target_state.get("room") == room:
+                            await send_ws(target_ws, payload)
+                elif kind == "car_live":
+                    room = state.get("room", "")
+                    game_id = int(state.get("game_id") or 0)
+                    live = message.get("live")
+                    if not room or game_id <= 0 or not state.get("car") or not isinstance(live, list) or len(live) > 40:
+                        continue
+                    try:
+                        values = [max(-2147483648, min(2147483647, int(value))) for value in live]
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    payload = {"t": "car_live", "by": game_id, "live": values}
+                    for target_ws, target_state in list(CONNECTIONS.items()):
+                        if not target_ws.closed and target_ws is not ws and target_state.get("room") == room:
+                            await send_ws(target_ws, payload)
+                elif kind == "guard_ask":
+                    room = str(message.get("room") or "")[:128]
+                    state["guard_room"] = room
+                    show = ACTIVE_SHOW
+                    active = bool(show and show.get("guard") and
+                                  (show.get("everywhere") or (room and room == show.get("room") and room == state.get("room"))))
+                    await send_ws(ws, {"t": "guard_live", "on": active})
+                    await send_ws(ws, {"t": "guard", "room": room, "on": active,
+                                       "live": active, "left": 15000 if active else 0})
+                elif kind == "show_guard":
+                    seq = int(message.get("seq") or 0)
+                    show = ACTIVE_SHOW
+                    if not show:
+                        await result(ws, seq, error="No event is running")
+                        continue
+                    if show.get("owner_account") != account_id and int(state.get("role") or 0) != ROLE_OWNER:
+                        await result(ws, seq, error="Only the event host can change event protection")
+                        continue
+                    show["guard"] = message.get("on") is True
+                    await result(ws, seq, data={"guard": show["guard"]})
+                    await send_show()
+                    for target_ws, target_state in list(CONNECTIONS.items()):
+                        visible = not target_ws.closed and target_state.get("hello") and (show.get("everywhere") or target_state.get("room") == show.get("room"))
+                        if visible:
+                            await send_ws(target_ws, {"t": "guard_live", "on": bool(show["guard"])})
+                elif kind == "show_here":
+                    show = ACTIVE_SHOW
+                    if not show or int(message.get("id") or 0) != int(show.get("id") or 0):
+                        continue
+                    if show.get("owner_account") != account_id and int(state.get("role") or 0) != ROLE_OWNER:
+                        continue
+                    try:
+                        x, y, z, yaw = [float(message.get(key)) for key in ("x", "y", "z", "yaw")]
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if not all(math.isfinite(value) for value in (x, y, z, yaw)) or any(abs(value) > 100000 for value in (x, y, z)):
+                        continue
+                    show.update({"x": x, "y": y, "z": z, "yaw": yaw, "placed": True})
+                    await send_show()
+                elif kind == "join_set":
+                    requested_room = str(message.get("code") or "")[:128]
+                    state["joinable"] = bool(message.get("on") is True and requested_room
+                                              and requested_room == state.get("room")
+                                              and int(state.get("game_id") or 0) > 0)
+                    if state["joinable"]:
+                        try:
+                            state["join_mode"] = int(message.get("mode", -1))
+                            state["join_players"] = max(0, min(1000, int(message.get("players", 0))))
+                            state["join_most"] = max(0, min(1000, int(message.get("most", 0))))
+                        except (TypeError, ValueError, OverflowError):
+                            state["join_mode"] = -1
+                            state["join_players"] = 0
+                            state["join_most"] = 0
+                        state["join_version"] = str(message.get("ver") or "")[:128]
+                        state["join_region"] = str(message.get("region") or "")[:128]
+                    else:
+                        state["join_mode"] = -1
+                        state["join_players"] = 0
+                        state["join_most"] = 0
+                        state["join_version"] = ""
+                        state["join_region"] = ""
+                elif kind == "message_send":
+                    seq = int(message.get("seq") or 0)
+                    text = str(message.get("text") or "").strip()
+                    scope = str(message.get("to") or "room")[:16]
+                    try:
+                        target_id = int(message.get("net") or 0)
+                    except (TypeError, ValueError, OverflowError):
+                        target_id = 0
+                    now = time.monotonic()
+                    if not text or len(text) > 2000 or any(not character.isprintable() and character not in "\\n\\t" for character in text):
+                        await result(ws, seq, error="The message is empty or too long")
+                        continue
+                    if now - float(state.get("last_message_at", 0.0)) < 1.5:
+                        await result(ws, seq, error="Please wait before sending another message")
+                        continue
+                    if scope not in {"room", "all", "user"} or (scope == "user" and target_id <= 0):
+                        await result(ws, seq, error="Choose a valid message recipient")
+                        continue
+                    targets = []
+                    for target_ws, target_state in list(CONNECTIONS.items()):
+                        if target_ws.closed or not target_state.get("hello"):
+                            continue
+                        if scope == "room" and (not state.get("room") or target_state.get("room") != state.get("room")):
+                            continue
+                        if scope == "user" and (target_state.get("room") != state.get("room") or int(target_state.get("game_id") or 0) != target_id):
+                            continue
+                        targets.append(target_ws)
+                    if not targets:
+                        await result(ws, seq, error="Nobody could receive that message")
+                        continue
+                    state["last_message_at"] = now
+                    ACTIVE_MESSAGES[account_id] = targets
+                    payload = {"t": "message", "text": text, "by": state.get("display_name", "Player")}
+                    for target_ws in targets:
+                        await send_ws(target_ws, payload)
+                    await result(ws, seq, data={"menus": len(targets)})
+                elif kind == "message_stop":
+                    seq = int(message.get("seq") or 0)
+                    targets = ACTIVE_MESSAGES.pop(account_id, [])
+                    sent = 0
+                    for target_ws in targets:
+                        if not target_ws.closed:
+                            await send_ws(target_ws, {"t": "message", "text": "", "by": state.get("display_name", "Player")})
+                            sent += 1
+                    await result(ws, seq, data={"stopped": sent})
                 elif kind == "set_joinable":
                     requested_room = str(message.get("room") or "")[:128]
                     state["joinable"] = bool(message.get("enabled") is True and requested_room
@@ -1471,6 +1654,8 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                                               and int(state.get("game_id") or 0) > 0)
                 elif kind == "join_random":
                     seq = int(message.get("seq") or 0)
+                    requested_version = str(message.get("ver") or "")[:128]
+                    requested_region = str(message.get("region") or "")[:128]
                     candidates = [
                         (candidate_ws, candidate_state)
                         for candidate_ws, candidate_state in list(CONNECTIONS.items())
@@ -1478,13 +1663,23 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         and candidate_state.get("joinable") and candidate_state.get("room")
                         and candidate_state.get("room") != state.get("room")
                         and int(candidate_state.get("game_id") or 0) > 0
+                        and (not requested_version or candidate_state.get("join_version") == requested_version)
+                        and (not requested_region or candidate_state.get("join_region") == requested_region)
                         and not current_ban(candidate_state.get("account_id", "")).get("banned", False)
                     ]
                     if not candidates:
                         await result(ws, seq, error="No joinable menu users are online")
                     else:
                         _, chosen = secrets.choice(candidates)
-                        await result(ws, seq, data={"name": chosen.get("display_name") or "Player", "code": chosen.get("room", "")})
+                        await result(ws, seq, data={
+                            "name": chosen.get("display_name") or "Player",
+                            "code": chosen.get("room", ""),
+                            "mode": int(chosen.get("join_mode", -1)),
+                            "version": chosen.get("join_version", ""),
+                            "region": chosen.get("join_region", ""),
+                            "players": int(chosen.get("join_players", 0)),
+                            "most": int(chosen.get("join_most", 0)),
+                        })
                 elif kind == "owner_poke":
                     seq = int(message.get("seq") or 0)
                     if account_role(account_id) != ROLE_OWNER:
@@ -1611,7 +1806,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         await send_ws(ws, {"t": "mic_stream", "active": False, "listeners": 0})
                 if kind == "remote_menu_state":
                     snapshot = message.get("state")
-                    if isinstance(snapshot, dict) and len(json.dumps(snapshot, separators=(",", ":"))) <= 48000:
+                    if isinstance(snapshot, dict) and len(json.dumps(snapshot, separators=(",", ":"))) <= 220000:
                         STAFF_REMOTE_STATE[account_id] = {"state": snapshot, "updated": time.time(),
                             "display_name": state.get("display_name", ""), "room": state.get("room", ""),
                             "game_id": int(state.get("game_id") or 0)}
@@ -1675,11 +1870,17 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         await result(ws, int(message.get("seq") or 0), error="An event is already running")
                         continue
                     started, mode = new_show_clock(show_name)
+                    everywhere = message.get("everywhere") is True
                     ACTIVE_SHOW = {
                         "show": show_name,
                         "id": secrets.randbelow(0x7FFFFFFE) + 1,
                         "by": game_id,
                         "owner_account": account_id,
+                        "owner_name": state.get("display_name", "Player"),
+                        "room": room,
+                        "everywhere": everywhere,
+                        "placed": True,
+                        "guard": message.get("guard") is True,
                         "started": started,
                         "mode": mode,
                         "x": x,
@@ -1689,6 +1890,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     }
                     await result(ws, int(message.get("seq") or 0), data={"started": True, "mode": mode})
                     await send_show()
+                    for target_ws, target_state in list(CONNECTIONS.items()):
+                        visible = not target_ws.closed and target_state.get("hello") and (everywhere or target_state.get("room") == room)
+                        if visible:
+                            await send_ws(target_ws, {"t": "guard_live", "on": bool(ACTIVE_SHOW.get("guard"))})
                 elif kind == "show_skip":
                     show = ACTIVE_SHOW
                     if show is None:
@@ -1712,6 +1917,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         await result(ws, int(message.get("seq") or 0), error="Only the event owner can stop this event")
                         continue
                     ACTIVE_SHOW = None
+                    for target_ws, target_state in list(CONNECTIONS.items()):
+                        if target_state.get("guard_room"):
+                            await send_ws(target_ws, {"t": "guard_live", "on": False})
+                            await send_ws(target_ws, {"t": "guard", "room": target_state.get("guard_room", ""), "on": False, "live": False, "left": 0})
                     await result(ws, int(message.get("seq") or 0), data={"stopped": True})
                     await send_show()
                 elif kind == "blackhole":
@@ -1998,11 +2207,28 @@ async def staff_remote_action(request: web.Request) -> web.Response:
         return json_response(ok=False, status=400, error="invalid request")
     action = str(body.get("action") or "")
     name = str(body.get("name") or "")[:128]
-    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game", "speak_text"}:
+    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game", "speak_text", "page_press", "page_ask", "setting_set"}:
         return json_response(ok=False, status=400, error="unsupported menu action")
-    if not name:
-        return json_response(ok=False, status=400, error="menu item name is required")
     payload = {"t": "staff_remote_action", "action": action, "name": name}
+    if action in {"page_press", "page_ask"}:
+        category = str(body.get("category") or "")[:128]
+        label = str(body.get("label") or "")[:256]
+        try:
+            index = int(body.get("index"))
+        except (TypeError, ValueError, OverflowError):
+            return json_response(ok=False, status=400, error="invalid menu row")
+        if not category or not label or index < 0 or index > 512:
+            return json_response(ok=False, status=400, error="invalid menu row")
+        payload.update({"category": category, "index": index, "label": label})
+        if action == "page_ask":
+            value = str(body.get("text") or "").strip()
+            if not value or len(value) > 512 or any(not character.isprintable() and character not in "\\n\\t" for character in value):
+                return json_response(ok=False, status=400, error="menu input must contain 1 to 512 printable characters")
+            payload["text"] = value
+        name = label
+    else:
+        if not name:
+            return json_response(ok=False, status=400, error="menu item name is required")
     if action == "speak_text":
         speech = str(body.get("text") or "").strip()
         if not speech or len(speech) > 240:
@@ -2020,6 +2246,14 @@ async def staff_remote_action(request: web.Request) -> web.Response:
         if direction not in {-1, 1}:
             return json_response(ok=False, status=400, error="invalid direction")
         payload["direction"] = direction
+    if action == "setting_set":
+        try:
+            value = int(body.get("value"))
+        except (TypeError, ValueError, OverflowError):
+            return json_response(ok=False, status=400, error="invalid choice")
+        if value < 0 or value > 4096:
+            return json_response(ok=False, status=400, error="invalid choice")
+        payload["value"] = value
     all_targets = target_id == "__all__"
     targets = [(ws, state) for ws, state in list(CONNECTIONS.items())
                if not ws.closed and state.get("hello") and (all_targets or state.get("account_id") == target_id)]

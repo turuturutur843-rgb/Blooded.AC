@@ -16,6 +16,18 @@ namespace BloodedVR::Shape {
             return colour;
         }
 
+        Colour Sunlit(const Finish& finish, const Vec& normal) {
+            static const Vec left = Unit({-0.55f, 0.35f, 0.7f});
+            static const Vec right = Unit({0.65f, 0.25f, -0.6f});
+            const float sky = std::max(normal.y, 0.0f);
+            const float light = 0.44f + 0.42f * sky + 0.26f * std::max(Dot(normal, left), 0.0f) + 0.2f * std::max(Dot(normal, right), 0.0f) - 0.14f * std::max(-normal.y, 0.0f);
+            const float edge = std::max(1.0f - std::fabs(normal.y - 0.62f) * 3.2f, 0.0f);
+            const float shine = finish.gloss * (0.24f * std::pow(sky, 6.0f) + 0.2f * edge * edge);
+            Colour colour = finish.base;
+            for (int i = 0; i < 3; ++i) colour[i] = std::clamp(colour[i] * light + shine, 0.0f, 1.0f);
+            return colour;
+        }
+
         Vec Turned(const Vec& a, const Vec& b, float degrees) {
             const float turn = degrees / 180.0f * kPi;
             return a * std::cos(turn) + b * std::sin(turn);
@@ -43,7 +55,7 @@ namespace BloodedVR::Shape {
 
     int Clay::Put(const Vec& at, const Vec& normal, const Finish& finish) {
         points.push_back(frame.At(at));
-        shades.push_back(Lit(finish, frame.Way(normal)));
+        shades.push_back(outside ? Sunlit(finish, frame.Way(normal)) : Lit(finish, frame.Way(normal)));
         if (change) change(points.back(), shades.back());
         return static_cast<int>(points.size()) - 1;
     }
@@ -164,7 +176,9 @@ namespace BloodedVR::Shape {
         for (int row = 0; row < deep; ++row) {
             for (int i = 0; i < wide; ++i) {
                 Vec normal = Unit(Cross(at(row + 1, i) - at(row - 1, i), at(row, i + 1) - at(row, i - 1)));
-                if (Dot(frame.Way(normal), frame.At(at(row, i))) > 0.0f) normal = normal * -1.0f;
+                const Vec way = frame.Way(normal);
+                const Vec place = frame.At(at(row, i));
+                if (outside ? Dot(way, place - heart) < 0.0f : Dot(way, place) > 0.0f) normal = normal * -1.0f;
                 Put(at(row, i), normal, finish);
             }
         }
