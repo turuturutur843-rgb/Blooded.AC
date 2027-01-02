@@ -67,6 +67,7 @@ namespace BloodedVR {
         std::vector<std::function<void()>> tasks;
         std::atomic<bool> locked{false};
         std::atomic<bool> paused{false};
+        std::atomic<bool> sparing{false};
         std::mutex toastLock;
         std::deque<Toast> toasts;
         std::mutex playerLock;
@@ -80,6 +81,18 @@ namespace BloodedVR {
             } catch (...) {
                 Runtime::Notify("Mod error", name + " was stopped");
                 return false;
+            }
+        }
+
+        bool Stopped(const Mod& mod) {
+            return paused.load() && !(sparing.load() && mod.spared);
+        }
+
+        void Resume() {
+            paused = false;
+            sparing = false;
+            for (const auto& mod : Registry::Mods()) {
+                if (mod->resting.exchange(false)) Runtime::SetEnabled(*mod, true, false);
             }
         }
     }
@@ -431,6 +444,7 @@ namespace BloodedVR {
         Setting& lastPage = Integer("", "last_page", "Last Page", 0, 0, 1000000);
         Setting& menuOnline = Toggle("Menu", "menu_online", "Connect To Menu Server", true);
         Setting& watchEvents = Toggle("Menu", "watch_events", "Watch The Owner's Events", true);
+        Setting& royalePlay = Toggle("Online", "royale_play", "Play in my own Royale matches", true);
 
         Setting& lastCategory = Integer("", "last_category", "Last Page", -1, -1, 100);
     }
@@ -504,6 +518,11 @@ namespace BloodedVR {
 
         void SetEnabled(Mod& mod, bool enabled, bool notify) {
             if (mod.type != ModType::Togglable || mod.enabled.load() == enabled) return;
+            if (Stopped(mod)) {
+                mod.resting = enabled;
+                Config::MarkDirty();
+                return;
+            }
             if (enabled) {
                 if (!mod.available.load()) return;
                 for (const auto& other : Registry::Mods()) {
@@ -525,6 +544,10 @@ namespace BloodedVR {
 
         void Press(Mod& mod) {
             Post([&mod] {
+                if (Stopped(mod) && !mod.always) {
+                    Notify(mod.name, "Paused until the event is over");
+                    return;
+                }
                 if (!mod.available.load()) {
                     Notify("Not in this game version", mod.name);
                     return;
@@ -560,20 +583,21 @@ namespace BloodedVR {
         bool Paused() { return paused.load(); }
 
         void SetPaused(bool next) {
-            if (paused.load() == next) return;
-            if (next) {
-                for (const auto& mod : Registry::Mods()) {
-                    const bool wasEnabled = mod->enabled.load();
-                    SetEnabled(*mod, false, false);
-                    mod->resting = wasEnabled;
-                }
-                paused = true;
-                return;
-            }
-            paused = false;
+            SetPaused(next, false);
+        }
+
+        void SetPaused(bool next, bool spare) {
+            if (paused.load() == next && (!next || sparing.load() == spare)) return;
+            if (paused.load()) Resume();
+            if (!next) return;
+            sparing = spare;
             for (const auto& mod : Registry::Mods()) {
-                if (mod->resting.exchange(false)) SetEnabled(*mod, true, false);
+                if (spare && mod->spared) continue;
+                const bool wasEnabled = mod->enabled.load();
+                SetEnabled(*mod, false, false);
+                mod->resting = wasEnabled;
             }
+            paused = true;
         }
 
         void Tick() {
