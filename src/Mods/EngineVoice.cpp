@@ -82,8 +82,10 @@ namespace BloodedVR::EngineVoice {
             float level = 0.0f;
             float wanted = 0.0f;
             Band band;
+            Ear ear;
         };
         Speaker speaker;
+        Ear localEar;
 
         struct RemoteSource {
             EngineSound::State state;
@@ -354,6 +356,10 @@ namespace BloodedVR::EngineVoice {
     }
 
     void Set(const EngineSound::State& state, float others, double now) {
+        Set(state, others, now, Ear{});
+    }
+
+    void Set(const EngineSound::State& state, float others, double now, Ear ear) {
         {
             std::scoped_lock guard(lock);
             if (!current) {
@@ -363,6 +369,7 @@ namespace BloodedVR::EngineVoice {
             }
             shared = state;
             updated = now;
+            localEar = ear;
         }
         gain.store(others, std::memory_order_relaxed);
     }
@@ -420,6 +427,7 @@ namespace BloodedVR::EngineVoice {
                 }
                 speaker.state = shared;
                 speaker.updated = updated;
+                speaker.ear = localEar;
             }
         }
         if (channels <= 0 || rate <= 0) return false;
@@ -436,11 +444,14 @@ namespace BloodedVR::EngineVoice {
         const double step = static_cast<double>(kRate) / rate;
         for (int frame = 0; frame < frames; ++frame, out += channels) {
             const std::array<float, 2> sides = Next(step);
+            const float leftSide = sides[0] * speaker.ear.left;
+            const float rightSide = sides[1] * speaker.ear.right;
             if (channels == 1) {
-                out[0] = std::clamp(out[0] + (sides[0] + sides[1]) * 0.5f, -1.0f, 1.0f);
+                out[0] = std::clamp(out[0] + (leftSide + rightSide) * 0.5f, -1.0f, 1.0f);
                 continue;
             }
-            for (int side = 0; side < 2; ++side) out[side] = std::clamp(out[side] + sides[static_cast<std::size_t>(side)], -1.0f, 1.0f);
+            out[0] = std::clamp(out[0] + leftSide, -1.0f, 1.0f);
+            out[1] = std::clamp(out[1] + rightSide, -1.0f, 1.0f);
         }
         quiet.store(speaker.synth->Quiet());
         return true;
