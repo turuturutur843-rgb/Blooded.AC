@@ -883,7 +883,7 @@ document.body.addEventListener('click',async e=>{
 });
 let audioSocket=null,audioContext=null,audioGain=null,audioNext=0,audioAccount='',audioMuted=false,audioPacketCount=0;
 let talkTargetId='';
-let talkSocket=null,talkContext=null,talkStream=null,talkSource=null,talkProcessor=null,talkMute=null,talkAccount='',talkReady=false,talkPcm=[],talkCarry=new Float32Array(0),talkResampleOffset=0;
+let talkSocket=null,talkContext=null,talkStream=null,talkSource=null,talkProcessor=null,talkMute=null,talkAccount='',talkReady=false,talkPcm=[],talkCarry=new Float32Array(0),talkResampleOffset=0,talkGeneration=0;
 function openTalkModal(id,name){talkTargetId=id;$('talkTargetLabel').textContent='Speaking to '+name+' · '+id;$('talkText').value='';$('talkError').textContent='';$('talkModal').classList.remove('hidden');setTimeout(()=>$('talkText').focus(),0)}
 function closeTalkModal(){$('talkModal').classList.add('hidden');talkTargetId=''}
 $('talkCancel').addEventListener('click',closeTalkModal);
@@ -944,6 +944,7 @@ async function startListening(id,name){
   }catch(err){stopListening();toast(err.message)}
 }
 function stopTalking(){
+  talkGeneration++;
   const socket=talkSocket;talkSocket=null;talkReady=false;
   if(socket){try{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({action:'talk_stop'}));socket.close()}catch(e){}}
   if(talkProcessor){talkProcessor.onaudioprocess=null;try{talkProcessor.disconnect()}catch(e){}talkProcessor=null}
@@ -956,14 +957,18 @@ function stopTalking(){
 }
 async function startTalking(id,name){
   stopTalking();
+  const generation=talkGeneration;
   if(!window.isSecureContext)throw new Error('Microphone access requires HTTPS. Open the secure staff-panel URL.');
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('This browser does not provide microphone access.');
   const Context=window.AudioContext||window.webkitAudioContext;
   if(!Context)throw new Error('This browser does not support live audio.');
   talkAccount=id;talkPcm=[];talkCarry=new Float32Array(0);talkResampleOffset=0;renderUsers();
   try{
-    talkStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+    if(generation!==talkGeneration){for(const track of stream.getTracks())track.stop();return}
+    talkStream=stream;
     talkContext=new Context({latencyHint:'interactive'});await talkContext.resume();
+    if(generation!==talkGeneration)return;
     talkSource=talkContext.createMediaStreamSource(talkStream);
     talkProcessor=talkContext.createScriptProcessor(4096,1,1);
     talkMute=talkContext.createGain();talkMute.gain.value=0;
@@ -1020,7 +1025,7 @@ async function startTalking(id,name){
       talkAccount='';talkPcm=[];talkCarry=new Float32Array(0);talkResampleOffset=0;
       $('talkMicDock').classList.add('hidden');renderUsers();
     };
-  }catch(error){stopTalking();throw error}
+  }catch(error){if(generation===talkGeneration)stopTalking();throw error}
 }
 
 $('audioStop').addEventListener('click',stopListening);
