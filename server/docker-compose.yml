@@ -60,6 +60,33 @@ services:
       retries: 3
       start_period: 10s
 
+
+  blooded-discord:
+    build:
+      context: ./discord-bot
+      dockerfile: Dockerfile
+    network_mode: service:tailscale
+    depends_on:
+      tailscale:
+        condition: service_healthy
+      blooded-ac:
+        condition: service_started
+    environment:
+      BLOODED_DISCORD_API: http://127.0.0.1:8787/internal/discord
+      DISCORD_CONFIG_PATH: /app/data/discord-bot.json
+      DATA_DIR: /app/data/discord-bot
+    volumes:
+      - blooded-data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+
 volumes:
   blooded-data:
   tailscale-state:

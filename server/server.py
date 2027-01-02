@@ -42,6 +42,7 @@ DATA = Path(os.environ.get("BLOODED_DATA", ROOT / "data")).resolve()
 DB_PATH = DATA / "blooded-ac.sqlite3"
 CONFIG_PATH = DATA / "server-secrets.json"
 SERVICE_CONFIG_PATH = DATA / "bot-services.json"
+DISCORD_CONFIG_PATH = DATA / "discord-bot.json"
 WEB = ROOT / "web"
 HOST = os.environ.get("BLOODED_HOST", "0.0.0.0")
 PORT = int(os.environ.get("BLOODED_PORT", "8787"))
@@ -233,7 +234,69 @@ def service_snapshot() -> dict:
     }
 
 
+
+def load_discord_config() -> dict:
+    defaults = {"enabled": False, "token": "", "guild_id": "", "invite_url": "", "api_secret": secrets.token_urlsafe(36)}
+    try:
+        stored = json.loads(DISCORD_CONFIG_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        stored = {}
+    if isinstance(stored, dict):
+        for key, fallback in defaults.items():
+            value = stored.get(key)
+            if type(value) is type(fallback):
+                defaults[key] = value
+    if not defaults["api_secret"]:
+        defaults["api_secret"] = secrets.token_urlsafe(36)
+    save_discord_config(defaults)
+    return defaults
+
+
+def save_discord_config(config: dict | None = None) -> None:
+    value = config if config is not None else DISCORD_CONFIG
+    temporary = DISCORD_CONFIG_PATH.with_suffix(".tmp")
+    temporary.write_text(json.dumps(value, indent=2, ensure_ascii=False), encoding="utf-8")
+    try:
+        os.chmod(temporary, 0o600)
+    except OSError:
+        pass
+    temporary.replace(DISCORD_CONFIG_PATH)
+    try:
+        os.chmod(DISCORD_CONFIG_PATH, 0o600)
+    except OSError:
+        pass
+
+
+def discord_bot_online() -> bool:
+    last_seen = float(DISCORD_BOT_STATE.get("last_seen") or 0.0)
+    return bool(DISCORD_BOT_STATE.get("online") and time.monotonic() - last_seen < 90.0)
+
+
+def discord_linked(account_id: str) -> bool:
+    with connect_db() as db:
+        return db.execute("SELECT 1 FROM discord_links WHERE account_id=?", (account_id,)).fetchone() is not None
+
+
+def discord_snapshot() -> dict:
+    with connect_db() as db:
+        linked_accounts = int(db.execute("SELECT COUNT(*) FROM discord_links").fetchone()[0])
+    online = discord_bot_online()
+    return {
+        "enabled": bool(DISCORD_CONFIG["enabled"]),
+        "token_configured": bool(DISCORD_CONFIG["token"]),
+        "guild_id": DISCORD_CONFIG["guild_id"],
+        "invite_url": DISCORD_CONFIG["invite_url"],
+        "bot_online": online,
+        "bot_username": DISCORD_BOT_STATE.get("username", "") if online else "",
+        "linked_accounts": linked_accounts,
+    }
+
+
 SERVICES = load_services()
+DISCORD_CONFIG = load_discord_config()
+DISCORD_BOT_STATE = {"online": False, "last_seen": 0.0, "username": "", "user_id": "", "guild_id": ""}
+DISCORD_LINK_CODES: dict[str, tuple[str, float]] = {}
+DISCORD_LINK_COOLDOWNS: dict[str, float] = {}
 
 CONFIG = load_config()
 SESSIONS: dict[str, dict] = {}
@@ -285,6 +348,13 @@ def initialize_db() -> None:
                 data TEXT NOT NULL,
                 owner_id TEXT NOT NULL,
                 created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS discord_links (
+                account_id TEXT PRIMARY KEY,
+                discord_user_id TEXT NOT NULL UNIQUE,
+                discord_username TEXT NOT NULL DEFAULT '',
+                linked_at TEXT NOT NULL,
+                FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE CASCADE
             );
             CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
@@ -1098,6 +1168,141 @@ async def ask_bot_ai(text: str, items: list[str], players: list[str] | None = No
     return {"reply": reply, "action_required": action_required, "actions": actions}
 
 
+
+async def staff_discord(request: web.Request) -> web.Response:
+    if not staff_session(request):
+        return json_response(ok=False, status=401, error="login required")
+    return json_response(discord_snapshot())
+
+
+async def save_staff_discord(request: web.Request) -> web.Response:
+    session = staff_session(request)
+    if not session:
+        return json_response(ok=False, status=401, error="login required")
+    check_csrf(request, session)
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return json_response(ok=False, status=400, error="invalid request")
+    if not isinstance(body, dict):
+        return json_response(ok=False, status=400, error="invalid request")
+    enabled = body.get("enabled") is True
+    token = str(body.get("token") or "").strip()
+    if len(token) > 512 or any(character.isspace() for character in token):
+        return json_response(ok=False, status=400, error="Discord bot token is invalid")
+    next_config = dict(DISCORD_CONFIG)
+    if body.get("clear_token") is True:
+        next_config["token"] = ""
+    elif token:
+        next_config["token"] = token
+    guild_id = str(body.get("guild_id") or "").strip()
+    if guild_id and not re.fullmatch(r"[0-9]{17,22}", guild_id):
+        return json_response(ok=False, status=400, error="Enter the Discord server ID (17–22 digits)")
+    invite_url = str(body.get("invite_url") or "").strip()[:512]
+    if invite_url:
+        parsed = urlsplit(invite_url)
+        if parsed.scheme != "https" or parsed.hostname not in {"discord.gg", "www.discord.gg", "discord.com", "www.discord.com"}:
+            return json_response(ok=False, status=400, error="Use an HTTPS Discord invite URL")
+        if parsed.hostname.endswith("discord.com") and not parsed.path.startswith("/invite/"):
+            return json_response(ok=False, status=400, error="Use a Discord invite URL, not a general Discord page")
+        if parsed.hostname.endswith("discord.gg") and len(parsed.path.strip("/")) < 2:
+            return json_response(ok=False, status=400, error="Enter the complete invite URL")
+    next_config["guild_id"] = guild_id
+    next_config["invite_url"] = invite_url
+    next_config["enabled"] = enabled
+    if enabled and (not next_config["token"] or not guild_id or not invite_url):
+        return json_response(ok=False, status=400, error="Add the bot token, server ID and invite URL before enabling Discord linking")
+    try:
+        save_discord_config(next_config)
+    except OSError:
+        return json_response(ok=False, status=500, error="Could not save Discord settings")
+    DISCORD_CONFIG.clear()
+    DISCORD_CONFIG.update(next_config)
+    if not enabled:
+        DISCORD_LINK_CODES.clear()
+        DISCORD_LINK_COOLDOWNS.clear()
+        DISCORD_BOT_STATE.update({"online": False, "last_seen": 0.0, "username": ""})
+    audit(session["username"], "discord_settings_saved", "discord", "Discord linking " + ("enabled" if enabled else "disabled"))
+    return json_response(discord_snapshot())
+
+
+def discord_internal_authorized(request: web.Request) -> bool:
+    supplied = request.headers.get("Authorization", "")
+    expected = "Bearer " + str(DISCORD_CONFIG.get("api_secret") or "")
+    return bool(DISCORD_CONFIG.get("api_secret")) and hmac.compare_digest(supplied, expected)
+
+
+async def discord_bot_heartbeat(request: web.Request) -> web.Response:
+    if not discord_internal_authorized(request):
+        return json_response(ok=False, status=401, error="unauthorized")
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return json_response(ok=False, status=400, error="invalid request")
+    guild_id = str(body.get("guild_id") or "")[:22]
+    if not DISCORD_CONFIG["enabled"] or guild_id != DISCORD_CONFIG["guild_id"]:
+        DISCORD_BOT_STATE.update({"online": False, "last_seen": 0.0})
+        return json_response(ok=False, status=403, error="Discord integration is not configured for this server")
+    DISCORD_BOT_STATE.update({
+        "online": True,
+        "last_seen": time.monotonic(),
+        "username": str(body.get("username") or "")[:80],
+        "user_id": str(body.get("user_id") or "")[:22],
+        "guild_id": guild_id,
+    })
+    return json_response({"accepted": True})
+
+
+async def discord_bot_redeem(request: web.Request) -> web.Response:
+    if not discord_internal_authorized(request):
+        return json_response(ok=False, status=401, error="unauthorized")
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return json_response(ok=False, status=400, error="invalid request")
+    code = str(body.get("code") or "").strip().upper()
+    discord_user_id = str(body.get("discord_user_id") or "")
+    discord_username = str(body.get("discord_username") or "")[:80]
+    guild_id = str(body.get("guild_id") or "")
+    if not DISCORD_CONFIG["enabled"] or guild_id != DISCORD_CONFIG["guild_id"] or not re.fullmatch(r"[0-9]{17,22}", discord_user_id):
+        return json_response(ok=False, status=403, error="This Discord server is not configured for account linking")
+    if not re.fullmatch(r"[A-HJ-NP-Z2-9]{8}", code):
+        return json_response(ok=False, status=400, error="That link code is not valid")
+    entry = DISCORD_LINK_CODES.get(code)
+    if not entry or entry[1] < time.monotonic():
+        DISCORD_LINK_CODES.pop(code, None)
+        return json_response(ok=False, status=400, error="That link code expired or was already used. Request a new one in the game.")
+    account_id = entry[0]
+    with connect_db() as db:
+        if not db.execute("SELECT 1 FROM accounts WHERE id=?", (account_id,)).fetchone():
+            DISCORD_LINK_CODES.pop(code, None)
+            return json_response(ok=False, status=404, error="The Blooded.AC account could not be found")
+        by_account = db.execute("SELECT discord_user_id FROM discord_links WHERE account_id=?", (account_id,)).fetchone()
+        by_discord = db.execute("SELECT account_id FROM discord_links WHERE discord_user_id=?", (discord_user_id,)).fetchone()
+        if by_account and by_account["discord_user_id"] == discord_user_id:
+            DISCORD_LINK_CODES.pop(code, None)
+            return json_response({"linked": True, "already_linked": True})
+        if by_account:
+            return json_response(ok=False, status=409, error="This Blooded.AC account is already linked to a different Discord account")
+        if by_discord:
+            return json_response(ok=False, status=409, error="That Discord account is already linked to another Blooded.AC account")
+        db.execute(
+            "INSERT INTO discord_links(account_id,discord_user_id,discord_username,linked_at) VALUES(?,?,?,?)",
+            (account_id, discord_user_id, discord_username, utc_now()),
+        )
+    DISCORD_LINK_CODES.pop(code, None)
+    DISCORD_LINK_COOLDOWNS.pop(account_id, None)
+    audit(account_id, "discord_linked", discord_user_id, discord_username)
+    update = json.dumps({"t": "discord_linked", "linked": True}, separators=(",", ":"))
+    for peer, peer_state in list(CONNECTIONS.items()):
+        if peer_state.get("account_id") == account_id and not peer.closed:
+            try:
+                await peer.send_str(update)
+            except Exception:
+                pass
+    return json_response({"linked": True})
+
+
 async def staff_services(request: web.Request) -> web.Response:
     session = staff_session(request)
     if not session:
@@ -1243,6 +1448,35 @@ async def handle_build_message(ws: web.WebSocketResponse, state: dict, message: 
     kind = message.get("t")
     seq = int(message.get("seq") or 0)
     account_id = state["account_id"]
+    if kind == "discord_link_start":
+        if discord_linked(account_id):
+            return await result(ws, seq, data={"linked": True})
+        if not DISCORD_CONFIG["enabled"] or not DISCORD_CONFIG["token"] or not DISCORD_CONFIG["guild_id"] or not DISCORD_CONFIG["invite_url"]:
+            return await result(ws, seq, error="Discord linking is not enabled on this server yet")
+        if not discord_bot_online():
+            return await result(ws, seq, error="The Discord bot is offline. Try again shortly.")
+        now = time.monotonic()
+        cooldown_until = DISCORD_LINK_COOLDOWNS.get(account_id, 0.0)
+        if cooldown_until > now:
+            return await result(ws, seq, error=f"Please wait {max(1, int(cooldown_until - now) + 1)} seconds before requesting another Discord code")
+        DISCORD_LINK_COOLDOWNS[account_id] = now + 8.0
+        for old_code, old_entry in list(DISCORD_LINK_CODES.items()):
+            if old_entry[1] <= now or old_entry[0] == account_id:
+                DISCORD_LINK_CODES.pop(old_code, None)
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        code = "".join(secrets.choice(alphabet) for _ in range(8))
+        while code in DISCORD_LINK_CODES:
+            code = "".join(secrets.choice(alphabet) for _ in range(8))
+        DISCORD_LINK_CODES[code] = (account_id, now + 300.0)
+        return await result(ws, seq, data={"code": code, "expires_in": 300, "invite_url": DISCORD_CONFIG["invite_url"]})
+
+    if kind == "discord_link_cancel":
+        for old_code, old_entry in list(DISCORD_LINK_CODES.items()):
+            if old_entry[0] == account_id:
+                DISCORD_LINK_CODES.pop(old_code, None)
+        DISCORD_LINK_COOLDOWNS.pop(account_id, None)
+        return await result(ws, seq, data={"cancelled": True})
+
     if kind == "build_save":
         name = safe_build_name(message.get("name"))
         data = message.get("data")
@@ -1359,7 +1593,8 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     state["watch"] = bool(message.get("watch", True))
                     with connect_db() as db:
                         role_info = db.execute("SELECT id,name FROM roles WHERE id=?", (state["role"],)).fetchone()
-                    welcome = {"t": "welcome", "online": connected_count(), "me": {"role": state["role"]}}
+                        linked = db.execute("SELECT 1 FROM discord_links WHERE account_id=?", (account_id,)).fetchone() is not None
+                    welcome = {"t": "welcome", "online": connected_count(), "me": {"role": state["role"], "discord_linked": linked}}
                     if role_info:
                         welcome["me"]["role_info"] = {"id": int(role_info["id"]), "name": role_info["name"]}
                     await ws.send_str(json.dumps(welcome, separators=(",", ":")))
@@ -1378,7 +1613,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     break
                 ban = current_ban(account_id)
                 if ban["banned"] and kind != "ban_check":
-                    if kind in {"build_save", "build_get", "build_delete", "join_random", "owner_poke", "owner_grant", "bot_ai", "bot_tts"}:
+                    if kind in {"build_save", "build_get", "build_delete", "discord_link_start", "discord_link_cancel", "join_random", "owner_poke", "owner_grant", "bot_ai", "bot_tts"}:
                         await result(ws, int(message.get("seq") or 0), error="This account is banned")
                     continue
 
@@ -1943,7 +2178,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     else:
                         state["blackhole"] = None
                     await send_blackhole(room, state, active)
-                elif kind in {"build_save", "build_get", "build_delete"}:
+                elif kind in {"build_save", "build_get", "build_delete", "discord_link_start", "discord_link_cancel"}:
                     await handle_build_message(ws, state, message)
             elif packet.type == WSMsgType.BINARY:
                 if state.get("hello") and state.get("mic_share") and state.get("mic_listeners", 0) > 0 and len(packet.data) == 640:
@@ -2839,6 +3074,10 @@ def make_app() -> web.Application:
     app.router.add_get("/staff/api/services", staff_services)
     app.router.add_post("/staff/api/services", save_staff_services)
     app.router.add_post("/staff/api/services/test-fish", test_staff_fish_voice)
+    app.router.add_get("/staff/api/discord", staff_discord)
+    app.router.add_post("/staff/api/discord", save_staff_discord)
+    app.router.add_post("/internal/discord/heartbeat", discord_bot_heartbeat)
+    app.router.add_post("/internal/discord/redeem", discord_bot_redeem)
     app.router.add_get("/staff/api/audio", staff_audio)
     app.router.add_get("/staff/api/remote-menu/{account_id}", staff_remote_menu)
     app.router.add_post("/staff/api/remote-menu/{account_id}/action", staff_remote_action)

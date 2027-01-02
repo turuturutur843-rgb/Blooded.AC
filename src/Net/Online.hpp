@@ -94,6 +94,13 @@ namespace BloodedVR::Online {
     int Count();
     int Role();
     std::string Status();
+    bool DiscordLinked();
+    std::string DiscordLinkCode();
+    int DiscordLinkRemainingSeconds();
+    std::string DiscordInvite();
+    void StartDiscordLink();
+    void CancelDiscordLink();
+    void OpenDiscord();
     bool BotAIEnabled();
     bool FishVoiceEnabled();
     void BotAI(const std::string& text, const std::string& speaker, const std::vector<BotItem>& items, const std::vector<std::string>& players, const std::vector<std::string>& mods, Found done);

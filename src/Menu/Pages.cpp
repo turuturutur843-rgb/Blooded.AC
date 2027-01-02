@@ -44,7 +44,48 @@ namespace BloodedVR::Pages {
 
         bool Contains(const std::string& text, const std::string& wanted) { return Lower(text).find(wanted) != std::string::npos; }
 
+
+        Row ActionRow(std::string label, std::string tooltip, std::function<void()> click);
+
+        bool MenuSettingGroup(const std::string& group) {
+            for (const char* name : Category::kMenuSettingGroups) {
+                if (group == name) return true;
+            }
+            return false;
+        }
+
+        bool MenuCustomizationPage(const std::string& category) {
+            if (category == kThemes) return true;
+            for (const char* name : Category::kMenuSettingGroups) {
+                if (category == std::string(name) + kSuffix) return true;
+            }
+            return false;
+        }
+
+        std::vector<Row> DiscordGateRows(const std::string& feature) {
+            std::vector<Row> rows;
+            rows.push_back(ActionRow("Discord connection required", "Connect your Discord account to unlock " + feature, {}));
+            const std::string code = Online::DiscordLinkCode();
+            if (code.empty()) {
+                rows.push_back(ActionRow("Connect Discord", "Get a one-time code that expires after five minutes", [] { Online::StartDiscordLink(); }));
+                return rows;
+            }
+            const int seconds = Online::DiscordLinkRemainingSeconds();
+            const std::string countdown = std::to_string(seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") + std::to_string(seconds % 60);
+            rows.push_back(ActionRow("Code: " + code, "Enter /link " + code + " in the Blooded.AC Discord server", {}));
+            rows.push_back(ActionRow("Expires in " + countdown, "This one-time code expires five minutes after it was requested", {}));
+            rows.push_back(ActionRow("Join Discord", "Opens the Discord invite link", [] { Online::OpenDiscord(); }));
+            rows.push_back(ActionRow("Cancel", "Cancel this link code", [] { Online::CancelDiscordLink(); }));
+            return rows;
+        }
+
         Row ModRow(Mod& mod) {
+            if (!Online::DiscordLinked() && mod.name == "Dev Mode") {
+                return ActionRow("Discord connection required: Dev Mode", "Connect Discord to enable Developer Mode", [] { Online::StartDiscordLink(); });
+            }
+            if (!Online::DiscordLinked() && mod.category == Category::kPrefabs) {
+                return ActionRow("Discord connection required: Prefabs", "Connect Discord to unlock prefab spawning", [] { Online::StartDiscordLink(); });
+            }
             Row row;
             row.label = mod.available.load() ? mod.name : mod.name + " (N/A)";
             row.tooltip = mod.available.load() ? mod.description : "Not in this game version";
@@ -281,6 +322,8 @@ namespace BloodedVR::Pages {
             RemoteRows(rows);
             Append(rows, ModsWhere([](const Mod& mod) { return mod.category == Category::kOnline; }));
             rows.push_back(SettingRow(Options::showMenuUser));
+            if (Online::DiscordLinked()) rows.push_back(ActionRow("Discord: Connected", "Your Blooded.AC account is linked to Discord", {}));
+            else Append(rows, DiscordGateRows("optional menu features"));
             return rows;
         }
 
@@ -664,6 +707,8 @@ namespace BloodedVR::Pages {
     }
 
     std::vector<Row> Rows(const std::string& category) {
+        if (!Online::DiscordLinked() && MenuCustomizationPage(category)) return DiscordGateRows("menu customization");
+        if (!Online::DiscordLinked() && (category == Category::kPrefabs || category == Category::kPrefabList)) return DiscordGateRows("prefab spawning");
         std::vector<Row> rows;
         const bool mixed = category != kMain && category != kSettings && category != kModSettings;
         for (const std::string& name : Children(category)) rows.push_back(LinkRow(name, mixed));
@@ -687,10 +732,13 @@ namespace BloodedVR::Pages {
         const std::string wanted = Lower(query);
         std::vector<Row> rows = ModsWhere([&](const Mod& mod) { return Contains(mod.name, wanted) || Contains(mod.description, wanted); });
         for (const auto& setting : Registry::Settings()) {
-            if (!setting->group.empty() && Contains(setting->label, wanted)) rows.push_back(SettingRow(*setting));
+            if (!setting->group.empty() && Contains(setting->label, wanted)) {
+                if (!Online::DiscordLinked() && MenuSettingGroup(setting->group)) rows.push_back(ActionRow("Discord connection required: Menu customization", "Connect Discord to unlock this setting", [] { Online::StartDiscordLink(); }));
+                else rows.push_back(SettingRow(*setting));
+            }
         }
         if (wanted.empty()) return rows;
-        for (Row& row : PickRows(Options::theme, "Uses this theme", wanted)) rows.push_back(std::move(row));
+        if (Online::DiscordLinked()) for (Row& row : PickRows(Options::theme, "Uses this theme", wanted)) rows.push_back(std::move(row));
         for (Row& row : PickRows(Options::item, "Picks this for Spawn Item", wanted)) rows.push_back(std::move(row));
         for (Row& row : ButtonPickRows(Options::prefab, "Picks this for the prefab mods", wanted)) rows.push_back(std::move(row));
         return rows;
