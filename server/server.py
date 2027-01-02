@@ -2424,9 +2424,6 @@ async def staff_audio(request: web.Request) -> web.StreamResponse:
                 if not matching:
                     await ws.send_json({"t": "status", "state": "unavailable", "message": "Player is offline"})
                     continue
-                if not matching:
-                    await ws.send_json({"t": "status", "state": "unavailable", "message": "Player is offline"})
-                    continue
                 target, target_state = next(((game, state) for game, state in matching if state.get("mic_share")),
                                             matching[-1])
                 if not target_state.get("mic_share"):
