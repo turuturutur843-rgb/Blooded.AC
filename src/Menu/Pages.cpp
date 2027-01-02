@@ -10,6 +10,7 @@
 #include "Music.hpp"
 #include "Message.hpp"
 #include "RoomHost.hpp"
+#include "MenuUsers.hpp"
 #include "RockStudio.hpp"
 #include "Kits.hpp"
 #include "Mods.hpp"
