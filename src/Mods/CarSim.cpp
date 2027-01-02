@@ -13,6 +13,8 @@ namespace BloodedVR::CarSim {
         constexpr float kSideways = 13.0f;
         constexpr float kFastestTurn = 150.0f;
         constexpr float kDegrees = 57.29578f;
+        constexpr float kDriftSlow = 3.5f;
+        constexpr float kDriftFast = 8.0f;
 
         float Mix(float from, float to, float amount) { return from + (to - from) * amount; }
         float Toward(float from, float to, float most) { return from + std::clamp(to - from, -most, most); }
@@ -43,7 +45,7 @@ namespace BloodedVR::CarSim {
         clock = 0.0f;
         settled = false;
         rpm = 0.0f;
-        throttle = load = boost = speed = turning = slip = flare = cut = shiftLeft = shiftWait = backing = blip = 0.0f;
+        throttle = load = boost = speed = turning = curving = slip = slide = flare = cut = shiftLeft = shiftWait = backing = blip = 0.0f;
         gear = 0;
         catchAt = kind.catches * Mix(0.82f, 1.22f, Random());
         if (setup.files.start) catchAt = std::max(EngineSound::Seconds(setup.files.start) - 0.45f, 0.05f);
@@ -58,7 +60,7 @@ namespace BloodedVR::CarSim {
         stage = Stage::Stopping;
         clock = 0.0f;
         settled = false;
-        speed = turning = 0.0f;
+        speed = turning = slide = 0.0f;
         gear = 0;
         wings.Reset();
         ++sound.clicks;
@@ -68,6 +70,7 @@ namespace BloodedVR::CarSim {
     void Car::Halt() {
         speed = 0.0f;
         turning = 0.0f;
+        slide = 0.0f;
         backing = 0.0f;
         wings.Reset();
         if (gear != 0) gear = 1;
@@ -228,6 +231,22 @@ namespace BloodedVR::CarSim {
         if (pedals.grounded && asked > 1.05f && std::fabs(speed) > 3.5f) slip = std::max(slip, std::clamp(0.25f + (asked - 1.05f) * 0.6f, 0.0f, 1.0f));
     }
 
+    void Car::Slide(const Pedals& pedals, const Setup& setup, float seconds) {
+        const float before = slide;
+        const float wheel = std::clamp(pedals.wheel * setup.steering, -1.0f, 1.0f);
+        const float pace = std::clamp((speed - kDriftSlow) / (kDriftFast - kDriftSlow), 0.0f, 1.0f);
+        const float push = std::clamp(std::max(pedals.gas, pedals.brake * 0.8f), 0.0f, 1.0f);
+        const bool sliding = setup.drift > 0.0f && pedals.grounded && gear > 0 && pace > 0.0f && (std::fabs(wheel) > 0.2f || std::fabs(slide) > 8.0f);
+        const float bend = std::copysign(std::pow(std::fabs(wheel), 0.8f), wheel);
+        const float wanted = sliding ? setup.drift * pace * bend * Mix(0.15f, 1.0f, push) : 0.0f;
+        slide += (wanted - slide) * Follow(seconds, std::fabs(wanted) > std::fabs(slide) ? 0.28f : 0.4f);
+        if (std::fabs(slide) < 0.05f && wanted == 0.0f) slide = 0.0f;
+        const float share = std::clamp(std::fabs(slide) / 30.0f, 0.0f, 1.0f);
+        if (share > 0.2f) slip = std::max(slip, share);
+        speed = Toward(speed, 0.0f, share * 2.2f * seconds);
+        turning = std::clamp(turning + (slide - before) / std::max(seconds, 0.001f), -kFastestTurn, kFastestTurn);
+    }
+
     void Car::Fly(const Pedals& pedals, const Setup& setup, float seconds) {
         const float gas = pedals.neutral ? 0.0f : std::clamp(pedals.gas, 0.0f, 1.0f);
         const float brake = pedals.neutral ? 0.0f : std::clamp(pedals.brake, 0.0f, 1.0f);
@@ -325,7 +344,10 @@ namespace BloodedVR::CarSim {
             } else {
                 if (settled) Drive(now, setup, kind, seconds);
                 Rev(now, kind, seconds);
+                turning = curving;
                 Steer(now, setup, seconds);
+                curving = turning;
+                Slide(now, setup, seconds);
             }
             if (!electric && settled && craft == Flight::Craft::None) sound.fire = cut > 0.0f || (shiftLeft > 0.0f && blip <= 0.0f && throttle > 0.3f && kind.shift < 0.2f) ? 0.12f : 1.0f;
         }
