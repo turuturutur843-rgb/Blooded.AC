@@ -1127,7 +1127,99 @@ namespace BloodedVR::Online {
 
     void SetJoinable(bool on, const std::string& room) {
         std::scoped_lock guard(lock);
+        OpenRoom next;
+        next.code = room;
+        if (on && !room.empty()) open = next;
+        else open.reset();
+        openAt = Runtime::Now();
         if (connected) outbox.push_back(json({{"t", "set_joinable"}, {"enabled", on}, {"room", room}}).dump());
+    }
+
+    std::string Mine() {
+        std::scoped_lock guard(lock);
+        return displayName;
+    }
+
+    std::string Newest() {
+        std::scoped_lock guard(lock);
+        return std::to_string(newest);
+    }
+
+    bool Locked() { return Runtime::Locked(); }
+
+    void StandIn(const std::string& room) {
+        std::scoped_lock guard(lock);
+        shield.standing = room;
+    }
+
+    bool Protected() {
+        std::scoped_lock guard(lock);
+        return !shield.room.empty() && shield.room == shield.standing && Runtime::Now() < shield.ends;
+    }
+
+    std::uint32_t Me() {
+        std::scoped_lock guard(lock);
+        return wanted.id;
+    }
+
+    std::string MyRoom() {
+        std::scoped_lock guard(lock);
+        return wanted.room;
+    }
+
+    void SetMusic(bool on) {
+        std::scoped_lock guard(lock);
+        music = on;
+    }
+
+    std::set<std::uint32_t> Music() {
+        std::scoped_lock guard(lock);
+        return players;
+    }
+
+    void SetCar(const std::optional<Car>& next) {
+        std::scoped_lock guard(lock);
+        if (car != next) car = next;
+    }
+
+    void CarLive(const std::vector<int>& numbers) {
+        std::scoped_lock guard(lock);
+        const bool heardBy = std::any_of(members.begin(), members.end(), [&](const auto& member) { return member.first != wanted.id; });
+        if (connected && car && heardBy) outbox.push_back(json({{"t", "car_live"}, {"live", numbers}}).dump());
+    }
+
+    std::map<std::uint32_t, SeenCar> Cars() {
+        std::scoped_lock guard(lock);
+        return cars;
+    }
+
+    void ProtectShow(bool on, Told done) {
+        Ask({{"t", "show_guard"}, {"on", on}}, [done = std::move(done)](const json& answer) {
+            done(Worked(answer), Worked(answer) ? "" : Problem(answer));
+        });
+    }
+
+    void PlaceShow(const Show& show) {
+        std::scoped_lock guard(lock);
+        if (connected) outbox.push_back(json({{"t", "show_here"}, {"id", show.id}, {"x", show.x}, {"y", show.y}, {"z", show.z}, {"yaw", show.yaw}}).dump());
+    }
+
+    void SendMessage(const std::string& text, const std::string& to, std::uint32_t user, Told done) {
+        Ask({{"t", "message_send"}, {"text", text.substr(0, 1000)}, {"to", to}, {"net", user}},
+            [done = std::move(done)](const json& answer) {
+                done(Worked(answer), Worked(answer) ? std::to_string(Number(Part(answer, "data"), "menus")) : Problem(answer));
+            });
+    }
+
+    void StopMessage(Told done) {
+        Ask({{"t", "message_stop"}}, [done = std::move(done)](const json& answer) {
+            done(Worked(answer), Worked(answer) ? "" : Problem(answer));
+        });
+    }
+
+    void SetMessage(std::function<void(const std::string&)> wanted) {
+        std::scoped_lock guard(lock);
+        listener = std::move(wanted);
     }
 
     void JoinRandom(Found done) {
