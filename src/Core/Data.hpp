@@ -2693,6 +2693,7 @@ namespace BloodedVR::Data {
         "EvilEyePinataController",
         "EvilEyePinataLargeController",
         "FakeGorillaController",
+        "FarmerMeatSpawner",
         "FineRig",
         "FlyingSwarmController",
         "ForestMobController",
