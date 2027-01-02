@@ -20,7 +20,7 @@ namespace BloodedVR {
         bool Alive() const { return holder.Alive() && surface.Alive(); }
 
         Scene::Holder holder{false};
-        Scene::Surface surface{holder, Scene::Depth::Front, 2};
+        Scene::Surface surface{holder, Scene::Depth::Decal, 2};
         Canvas::Mesh mesh;
     };
 
@@ -43,7 +43,7 @@ namespace BloodedVR {
         pop = std::max(pop - kPop * seconds, 0.0f);
         if (count != second) {
             pop = 1.0f;
-            if (count < second && count <= kTicks) Sound::Pressed(count == 0 ? Sound::Cue::On : Sound::Cue::Press);
+            if (count < second && count <= kTicks) Sound::Pressed();
             second = count;
         }
         Paint(*view, left);
