@@ -1,5 +1,6 @@
 #include "Online.hpp"
 #include "Core.hpp"
+#include "Categories.hpp"
 #include "Game.hpp"
 #include "Link.hpp"
 #include "Room.hpp"
@@ -403,13 +404,38 @@ namespace BloodedVR::Online {
         }
 
         json StaffMenuState() {
-            json state = {{"mods", json::array()}, {"settings", json::array()},
+            json state = {
+                {"mods", json::array()},
+                {"settings", json::array()},
+                {"categories", json::array()},
+                {"setting_groups", json::array()},
+                {"menu_setting_groups", json::array()},
+                {"mod_order", json::array()},
                 {"online", {{"connected", Connected()}, {"status", Status()}, {"users", Count()},
                     {"mic_access", MicSharing()}, {"mic_listeners", MicListeners()},
-                    {"role", Role()}}}};
+                    {"role", Role()}, {"build", Build()}}}
+            };
+            for (const Category::Place& page : Category::kLayout) {
+                json item = {{"name", page.name}, {"parent", page.parent}};
+                for (const Category::Place& settings : Category::kSettingsOf) {
+                    if (std::string(page.name) == settings.name) {
+                        item["settings_group"] = settings.parent;
+                        break;
+                    }
+                }
+                state["categories"].push_back(std::move(item));
+            }
+            for (const Category::Place& group : Category::kModSettingGroups) {
+                state["setting_groups"].push_back({{"name", group.name}, {"parent", group.parent}});
+            }
+            for (const char* group : Category::kMenuSettingGroups) {
+                state["menu_setting_groups"].push_back(group);
+            }
+            for (const char* name : Category::kOrder) state["mod_order"].push_back(name);
             for (const auto& entry : Registry::Mods()) {
                 const Mod& mod = *entry;
                 state["mods"].push_back({{"name", mod.name}, {"category", mod.category},
+                    {"description", mod.description}, {"missing", mod.missing},
                     {"type", mod.type == ModType::Fixed ? "fixed" : "toggle"},
                     {"available", mod.available.load()}, {"enabled", mod.enabled.load()}, {"favourite", mod.favourite.load()}});
             }
