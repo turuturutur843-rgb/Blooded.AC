@@ -247,7 +247,7 @@ namespace BloodedVR::Message {
             if (now) Show(*now);
         } catch (const std::exception& error) {
             __android_log_print(ANDROID_LOG_WARN, kTag, "message: %s", error.what());
-            SoundBoard::Hush();
+            SoundBoard::Stop();
             now.reset();
         }
     }
