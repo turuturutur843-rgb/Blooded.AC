@@ -739,12 +739,11 @@ namespace {
             const ImVec2 low(origin.x, origin.y + S(kRailTop));
             const ImVec2 high(origin.x + S(kRailWidth), origin.y + S(kRailTop + kRailHeight));
             Frame(d, low, high, S(16.0f));
-            const std::vector<std::string> pages = Pages::Categories();
             for (int i = 0; i < static_cast<int>(std::size(kRail)); ++i) {
                 const RailItem& item = kRail[i];
-                const std::string target = item.page[0] ? item.page : (pages.empty() ? Pages::kMain : pages.front());
+                const std::string target = item.page[0] ? item.page : Pages::kMain;  // Home lists every category, like the Classic tabs
                 const bool exists = item.page[0] == 0 || PageExists(target);
-                const bool active = item.page[0] != 0 && search.empty() && current == target;
+                const bool active = search.empty() && current == target;
                 const float x = origin.x + S(kRailWidth * 0.5f);
                 const float y = origin.y + S(kRailY[i]);
                 const ImVec2 a(low.x + S(5.0f), y - S(20.0f));
@@ -952,24 +951,6 @@ namespace {
             return search.empty() && current != Pages::kMain && current != aside && Back() == Pages::kMain;
         }
 
-        // A toggle mod followed by a slider whose label starts with the mod's name ("Fly" + "Fly Speed")
-        // becomes one row: the mod's star, title and switch, with the slider track under the title.
-        std::vector<Row> ConsoleRows() {
-            std::vector<Row> rows = CurrentRows();
-            std::vector<Row> merged;
-            for (size_t i = 0; i < rows.size(); ++i) {
-                Row& row = rows[i];
-                const bool next = i + 1 < rows.size();
-                if (next && row.mod && !row.fixed && !row.setting && rows[i + 1].Steps() && rows[i + 1].setting->kind != SettingKind::Choice && !rows[i + 1].mod &&
-                    rows[i + 1].label.rfind(row.mod->name, 0) == 0) {
-                    row.setting = rows[i + 1].setting;
-                    ++i;
-                }
-                merged.push_back(std::move(row));
-            }
-            return merged;
-        }
-
         // First row of a top-level page: icon, page name, sub text, "UI v" and "2D mode" pills.
         void DrawCategoryRow(ImVec2 low, ImVec2 high, int index) {
             using namespace ConsoleDesign;
@@ -1043,6 +1024,7 @@ namespace {
             const float height = high.y - low.y;
             const float cy = low.y + height * 0.5f;
             const bool slider = row.Steps() && row.setting->kind != SettingKind::Choice;
+            const bool sliderSwitch = slider && row.mod;  // slider + on/off switch on one row
             const bool chooser = row.Steps() && row.setting->kind == SettingKind::Choice;
             const bool toggle = !row.Steps() && !row.fixed;
             const bool link = !row.Steps() && row.fixed;
@@ -1063,12 +1045,13 @@ namespace {
                 if (Hit("star", ImVec2(badge.x - hit, cy - hit), ImVec2(badge.x + hit, cy + hit), false, starHover)) ToggleFavourite(*row.mod);
                 DrawIcon(d, Icon::Star, badge, S(starHover ? 11.5f : 10.5f), Col(favourite ? kStarOn : kText, alpha));
             } else {
-                DrawIcon(d, row.Steps() ? Icon::Gear : (link ? Icon::Grid : Icon::List), badge, S(9.5f), Col(kText, alpha));
+                bool onModPage = false;
+                for (const Chip& chip : kChips) onModPage = onModPage || Tab() == chip.page;
+                DrawIcon(d, row.Steps() ? (onModPage && slider ? Icon::Star : Icon::Gear) : (link ? Icon::Grid : Icon::List), badge, onModPage && slider ? S(10.5f) : S(9.5f), Col(kText, alpha));
             }
 
             // Right control. rightEdge is where the title must stop.
             float rightEdge = high.x - S(12.0f);
-            const bool sliderToggle = slider && row.mod && !row.fixed;
             if (toggle) {
                 const ImVec2 a(high.x - S(63.0f), cy - S(13.0f));
                 const ImVec2 b(high.x - S(11.0f), cy + S(13.0f));
@@ -1077,7 +1060,7 @@ namespace {
             } else if (slider) {
                 Setting& setting = *row.setting;
                 const float x0 = low.x + S(kTextX);
-                const float x1 = high.x - S(sliderToggle ? 146.0f : 79.0f);
+                const float x1 = high.x - S(sliderSwitch ? 146.0f : 79.0f);
                 const float ty = low.y + S(34.0f);
                 ImGui::SetCursorScreenPos(ImVec2(x0 - S(10.0f), ty - S(12.0f)));
                 ImGui::InvisibleButton("slide", ImVec2(x1 - x0 + S(20.0f), S(24.0f)));
@@ -1090,19 +1073,20 @@ namespace {
                 const float span = setting.maximum - setting.minimum;
                 const float t = span > 0.0f ? std::clamp((setting.Float() - setting.minimum) / span, 0.0f, 1.0f) : 0.0f;
                 const float half = S(2.5f);
-                if (sliderToggle) {
-                    const ImVec2 a(high.x - S(63.0f), cy - S(13.0f));
-                    const ImVec2 b(high.x - S(11.0f), cy + S(13.0f));
-                    bool pillHover = false;
-                    if (Hit("switch", ImVec2(a.x - S(4.0f), a.y - S(4.0f)), ImVec2(b.x + S(4.0f), b.y + S(4.0f)), false, pillHover) && row.click) row.click();
-                    DrawPill(d, a, b, row.active, alpha);
-                }
                 d->AddRectFilled(ImVec2(x0, ty - half), ImVec2(x1, ty + half), Col(kTrack, alpha), half);
                 d->AddRectFilled(ImVec2(x0, ty - half), ImVec2(x0 + (x1 - x0) * t, ty + half), Col(kText, alpha), half);
                 d->AddCircleFilled(ImVec2(x0 + (x1 - x0) * t, ty), S(ImGui::IsItemActive() ? 10.5f : 9.0f), Col(kKnob, alpha), 24);
                 const std::string value = setting.Text();
                 const float size = S(16.0f);
-                Bold(d, ImVec2(high.x - S(sliderToggle ? 84.0f : 22.0f) - TextWidth(size, value), ty - size * 0.5f), size, Col(kText, alpha), value.c_str());
+                Bold(d, ImVec2(high.x - S(sliderSwitch ? 79.0f : 22.0f) - TextWidth(size, value), ty - size * 0.5f), size, Col(kText, alpha), value.c_str());
+                if (sliderSwitch) {
+                    const ImVec2 pa(high.x - S(63.0f), cy - S(13.0f));
+                    const ImVec2 pb(high.x - S(11.0f), cy + S(13.0f));
+                    bool pillHover = false;
+                    const bool flip = Hit("switch", ImVec2(pa.x - S(6.0f), pa.y - S(6.0f)), ImVec2(pb.x + S(4.0f), pb.y + S(6.0f)), false, pillHover);
+                    DrawPill(d, pa, pb, row.active, alpha);
+                    if (flip && row.click) row.click();
+                }
             } else if (chooser) {
                 Setting& setting = *row.setting;
                 const bool repeat = Options::holdRepeat.On();
@@ -1218,6 +1202,12 @@ namespace {
 
             // List: rows every 32 px, first centre 75 px below the top
             ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + S(kSideListTop + 1.0f)));
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, S(6.0f));
+            ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0, 0, 0, 0));
+            ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, V(kTrack, 0.8f));
+            ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, V(kCheck));
+            ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, V(kKnob));
             ImGui::BeginChild("console-side-list", ImVec2(S(kSideWidth), S(height - kSideListTop - 4.0f)), false, ImGuiWindowFlags_NoBackground);
             ImDrawList* cd = ImGui::GetWindowDrawList();
             const float rowSize = S(17.0f);
@@ -1244,6 +1234,8 @@ namespace {
             }
             if (list.empty()) ImGui::TextDisabled("   %s", sideTab == 0 ? "Nothing enabled" : "No favorites yet");
             ImGui::EndChild();
+            ImGui::PopStyleColor(4);
+            ImGui::PopStyleVar(2);
             ImGui::End();
         }
 
@@ -1279,13 +1271,14 @@ namespace {
             ImGui::SetCursorScreenPos(ImVec2(left, y));
             // The child is wider than the rows: the thin scrollbar sits in the right margin and never shifts the rows.
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));  // row pitch comes from kRowPitch only
             ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, S(6.0f));
             ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0, 0, 0, 0));
             ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, V(kTrack, 0.8f));
             ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, V(kCheck));
             ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, V(kKnob));
-            ImGui::BeginChild("console-rows", ImVec2(right - left + S(12.0f), end.y - y - S(44.0f)), false, ImGuiWindowFlags_NoBackground);
-            std::vector<Row> rows = ConsoleRows();
+            ImGui::BeginChild("console-rows", ImVec2(right - left + S(12.0f), end.y - y - S(14.0f)), false, ImGuiWindowFlags_NoBackground);
+            std::vector<Row> rows = CurrentRows();  // same rows as the Classic layouts
             const float rowWidth = right - left;
             int slot = 0;
             if (TopLevelPage()) {
@@ -1303,8 +1296,12 @@ namespace {
             if (rows.empty()) ImGui::TextDisabled("Nothing here yet");
             ImGui::EndChild();
             ImGui::PopStyleColor(4);
-            ImGui::PopStyleVar(2);
+            ImGui::PopStyleVar(3);
 
+            // The tip line only takes space while it has something to say (hover text, search, name entry)
+            if (!hoveredTip.empty() || typing != Typing::None) {
+                d->AddRectFilled(ImVec2(panelLow.x + S(6.0f), end.y - S(46.0f)), ImVec2(end.x - S(6.0f), end.y - S(6.0f)), Col(kPanelBg), S(kRounding - 4.0f), ImDrawFlags_RoundCornersBottom);
+            }
             DrawTip(ImVec2(left, end.y - S(40.0f)), ImVec2(right, end.y - S(8.0f)));
             ImGui::End();
 

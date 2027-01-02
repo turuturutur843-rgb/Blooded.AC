@@ -99,6 +99,7 @@ namespace {
 
     void ShareMenuState() {
         MenuState::panelAllowed = !UsesHandMenu();
+        MenuState::pokeInput = Options::panelDesign.Int() == 1 && !UsesHandMenu();
         MenuState::scale = Options::menuSize.Float();
         MenuState::rightHanded = Options::rightHanded.On();
         MenuState::holdToOpen = !Options::toggleMenu.On();

@@ -760,13 +760,49 @@ void XrOverlay::UpdateImGuiIO() {
     const RayHit& active_hit   = use_right ? right_hit : left_hit;
     const bool    active_trigger = use_right ? right_trigger_down_ : left_trigger_down_;
 
-    cursor_on_panel_ = active_hit.hit;
-    active_click_    = active_trigger && cursor_on_panel_ && menu_visible_;
+    // Poke input (Console design): the hand that is NOT holding the panel presses it with its fingertip,
+    // like a touchscreen. Hover starts ~5 cm in front of the panel, a press happens ~1 cm in front of it.
+    RayHit poke_hit{};
+    bool   poke_down = false;
+    {
+        static bool poke_was_down = false;
+        if (MenuState::pokeInput.load() && menu_visible_) {
+            const bool dock_right = MenuState::rightHanded.load();
+            const bool free_valid = dock_right ? left_pose_valid_ : right_pose_valid_;
+            const XrPosef& free_pose = dock_right ? left_pose_ : right_pose_;
+            if (free_valid) {
+                const auto fwd = RotateVec(free_pose.orientation, {0.0f, 0.0f, -1.0f});
+                const float tip[3] = {free_pose.position.x + fwd[0] * 0.03f, free_pose.position.y + fwd[1] * 0.03f, free_pose.position.z + fwd[2] * 0.03f};
+                const auto pr = RotateVec(panel_pose_.orientation, {1.0f, 0.0f, 0.0f});
+                const auto pu = RotateVec(panel_pose_.orientation, {0.0f, 1.0f, 0.0f});
+                const auto pn = RotateVec(panel_pose_.orientation, {0.0f, 0.0f, 1.0f});
+                const float d[3] = {tip[0] - panel_pose_.position.x, tip[1] - panel_pose_.position.y, tip[2] - panel_pose_.position.z};
+                const float x = d[0] * pr[0] + d[1] * pr[1] + d[2] * pr[2];
+                const float y = d[0] * pu[0] + d[1] * pu[1] + d[2] * pu[2];
+                const float z = d[0] * pn[0] + d[1] * pn[1] + d[2] * pn[2];  // > 0: in front of the panel
+                const float hw = PanelWidth() * 0.5f, hh = PanelHeight() * 0.5f;
+                if (std::fabs(x) <= hw && std::fabs(y) <= hh && z < 0.05f && z > -0.04f) {
+                    poke_hit.hit   = true;
+                    poke_hit.panel = 0;
+                    poke_hit.u     = (x + hw) / PanelWidth();
+                    poke_hit.v     = 1.0f - (y + hh) / PanelHeight();
+                    poke_hit.t     = z;
+                    poke_down      = poke_was_down ? z < 0.025f : z < 0.012f;  // hysteresis so a press does not flicker
+                }
+            }
+        }
+        poke_was_down = poke_hit.hit && poke_down;
+    }
+
+    const bool poking = poke_hit.hit;
+    cursor_on_panel_ = poking || active_hit.hit;
+    active_click_    = (poking ? poke_down : active_trigger && active_hit.hit) && menu_visible_;
     MenuState::cursorOnPanel = cursor_on_panel_ && menu_visible_;
 
     if (cursor_on_panel_) {
-        cursor_px_  = active_hit.u * (float)swapchain_w_;
-        cursor_py_  = active_hit.panel == 0 ? active_hit.v * kMenuPx : kMenuPx + active_hit.v * kKbPx;
+        const RayHit& cursor_hit = poking ? poke_hit : active_hit;
+        cursor_px_  = cursor_hit.u * (float)swapchain_w_;
+        cursor_py_  = cursor_hit.panel == 0 ? cursor_hit.v * kMenuPx : kMenuPx + cursor_hit.v * kKbPx;
         io.MousePos = ImVec2(cursor_px_, cursor_py_);
     } else {
         io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
