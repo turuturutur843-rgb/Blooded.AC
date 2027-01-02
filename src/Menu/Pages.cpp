@@ -128,6 +128,7 @@ namespace BloodedVR::Pages {
             for (int i = 0; i < static_cast<int>(setting.options.size()); ++i) {
                 if (!wanted.empty() && !Contains(setting.options[i], wanted)) continue;
                 Row row = ActionRow(setting.options[i], tooltip, [&setting, i] { setting.Set(static_cast<float>(i)); });
+                row.setting = &setting;
                 row.fixed = false;
                 row.active = setting.Int() == i;
                 rows.push_back(std::move(row));
