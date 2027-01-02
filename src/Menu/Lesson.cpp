@@ -99,7 +99,7 @@ namespace BloodedVR::Lesson {
         void Styling(std::vector<Step>& steps) {
             steps.push_back({"The gear opens the settings. Touch it.", {Spot::Gear}, On(Pages::kSettings)});
             steps.push_back(Change("Now open Themes and pick the look you like best.", {Spot::Page, Pages::kThemes}, [] { return Options::theme.Int(); }, Pages::kSettings));
-            steps.push_back(Tour(kMenuSettings, "In Menu Settings you can move the menu, make it bigger, or let it float in front of you. You can pick another button for it too."));
+            steps.push_back(Tour(kMenuSettings, "In Menu Settings you can move the menu, make it bigger, or let it float in front of you. You can pick another button for it too. Panel Design switches the laser panel between Classic and Console."));
             steps.push_back({"The power button leaves the room you are in. You have to touch it twice, so it can't happen by accident.", {Spot::Power}});
         }
 

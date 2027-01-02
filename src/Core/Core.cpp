@@ -147,6 +147,7 @@ namespace BloodedVR {
         Setting& rainbow = Toggle("Color", "rainbow", "Rainbow Accent", false);
         Setting& rainbowSpeed = Decimal("Color", "rainbow_speed", "Rainbow Speed", 0.2f, 0.05f, 2, 0.05f);
         Setting& menuStyle = Choice("Menu", "menu_kind", "Menu Style", 0, {"Touch Board", "Laser Panel"});
+        Setting& panelDesign = Choice("Menu", "panel_design", "Panel Design", 0, {"Classic", "Console"});
         Setting& placement = Choice("Menu", "placement", "Menu Placement", 0, {"On Hand", "In Front"});
         Setting& menuSize = Decimal("Menu", "menu_size", "Menu Size", 1, 0.5f, 3, 0.1f);
         Setting& pointerSize = Integer("Menu", "pointer_size", "Pointer Size", 5, 1, 20);

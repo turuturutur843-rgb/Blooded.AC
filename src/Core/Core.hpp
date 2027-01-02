@@ -130,6 +130,7 @@ namespace BloodedVR {
     namespace Options {
         extern Setting& theme;
         extern Setting& menuStyle;
+        extern Setting& panelDesign;
         extern Setting& placement;
         extern Setting& pointerSize;
         extern Setting& pointerReach;

@@ -200,6 +200,16 @@ namespace {
             Options::menuStyle.Set(static_cast<float>(previousMenuStyle));
             previousMenuStyle = -1;
         }
+        {
+            // The Console design only exists on the laser panel, so picking it there switches the menu style.
+            static int lastDesign = -1;
+            const int design = Options::panelDesign.Int();
+            if (lastDesign >= 0 && design != lastDesign && design == 1 && Options::menuStyle.Int() == 0) {
+                Options::menuStyle.Set(1.0f);
+                Runtime::Notify("Console design", "Using the laser panel");
+            }
+            lastDesign = design;
+        }
         Travel::Tick();
         Emotes::Tick(handButtons.menu, newFrame);
         if (newFrame) QuickWheel::Tick();
