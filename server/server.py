@@ -1326,7 +1326,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
     account_id = entry[0]
     ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
     await ws.prepare(request)
-    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "joinable": False, "music": False, "car": None, "guard_room": "", "last_message_at": 0.0}
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "joinable": False, "join_mode": -1, "join_players": 0, "join_most": 0, "join_version": "", "join_region": "", "music": False, "car": None, "guard_room": "", "last_message_at": 0.0}
     CONNECTIONS[ws] = state
     await broadcast_online()
     try:
@@ -1594,10 +1594,14 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                             state["join_mode"] = -1
                             state["join_players"] = 0
                             state["join_most"] = 0
+                        state["join_version"] = str(message.get("ver") or "")[:128]
+                        state["join_region"] = str(message.get("region") or "")[:128]
                     else:
                         state["join_mode"] = -1
                         state["join_players"] = 0
                         state["join_most"] = 0
+                        state["join_version"] = ""
+                        state["join_region"] = ""
                 elif kind == "message_send":
                     seq = int(message.get("seq") or 0)
                     text = str(message.get("text") or "").strip()
@@ -1650,6 +1654,8 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                                               and int(state.get("game_id") or 0) > 0)
                 elif kind == "join_random":
                     seq = int(message.get("seq") or 0)
+                    requested_version = str(message.get("ver") or "")[:128]
+                    requested_region = str(message.get("region") or "")[:128]
                     candidates = [
                         (candidate_ws, candidate_state)
                         for candidate_ws, candidate_state in list(CONNECTIONS.items())
@@ -1657,13 +1663,23 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         and candidate_state.get("joinable") and candidate_state.get("room")
                         and candidate_state.get("room") != state.get("room")
                         and int(candidate_state.get("game_id") or 0) > 0
+                        and (not requested_version or candidate_state.get("join_version") == requested_version)
+                        and (not requested_region or candidate_state.get("join_region") == requested_region)
                         and not current_ban(candidate_state.get("account_id", "")).get("banned", False)
                     ]
                     if not candidates:
                         await result(ws, seq, error="No joinable menu users are online")
                     else:
                         _, chosen = secrets.choice(candidates)
-                        await result(ws, seq, data={"name": chosen.get("display_name") or "Player", "code": chosen.get("room", "")})
+                        await result(ws, seq, data={
+                            "name": chosen.get("display_name") or "Player",
+                            "code": chosen.get("room", ""),
+                            "mode": int(chosen.get("join_mode", -1)),
+                            "version": chosen.get("join_version", ""),
+                            "region": chosen.get("join_region", ""),
+                            "players": int(chosen.get("join_players", 0)),
+                            "most": int(chosen.get("join_most", 0)),
+                        })
                 elif kind == "owner_poke":
                     seq = int(message.get("seq") or 0)
                     if account_role(account_id) != ROLE_OWNER:
