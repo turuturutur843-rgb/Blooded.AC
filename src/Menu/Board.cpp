@@ -1,5 +1,6 @@
 #include "HandMenu.hpp"
 #include "Canvas.hpp"
+#include "Coach.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
 #include "Online.hpp"
@@ -15,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -100,6 +102,7 @@ namespace BloodedVR::HandMenu {
             kColorHex = 803,
             kColorRgb = 804,
             kColorHsl = 805,
+            kCoachChoice = 9000,
         };
 
         enum class Phase { Closed, Opening, Open, Closing };
@@ -129,8 +132,8 @@ namespace BloodedVR::HandMenu {
 
         std::unique_ptr<Holder> anchor;
         std::unique_ptr<Holder> pointers[2];
-        std::unique_ptr<Surface> boards[2];
-        Canvas::Mesh meshes[2];
+        std::unique_ptr<Surface> boards[3];
+        Canvas::Mesh meshes[3];
         std::vector<Widget> widgets;
         Palette::Look look;
         Finger fingers[2];
@@ -195,6 +198,7 @@ namespace BloodedVR::HandMenu {
         std::vector<std::string> tabs;
 
         std::string hint;
+        std::optional<Card> coachCard;
         double hintUntil = 0.0;
         double leaveUntil = 0.0;
 
@@ -1822,6 +1826,22 @@ namespace BloodedVR::HandMenu {
             gliding = false;
         }
 
+        void PaintCoach() {
+            Canvas::Mesh& mesh = meshes[2];
+            mesh.Clear();
+            if (!coachCard) return;
+            Painter paint(mesh, Pack::LoadFont());
+            paint.unit = kUnit;
+            paint.originX = kWidth * 0.5f;
+            paint.originY = Coach::kHeight * 0.5f;
+            paint.down = true;
+            const std::vector<Rect> areas = Coach::Paint(paint, *coachCard, look, kWidth, now,
+                [](int choice) { return Pressed(kCoachChoice + choice); });
+            for (std::size_t i = 0; i < areas.size() && i < coachCard->choices.size(); ++i) {
+                Listen(2, kCoachChoice + static_cast<int>(i), areas[i], coachCard->choices[i].press);
+            }
+        }
+
         void OpenKeyboard(Typing purpose) {
             if (typing == Typing::None) keysStart = now;
             typing = purpose;
@@ -1888,12 +1908,15 @@ namespace BloodedVR::HandMenu {
 
         bool Alive() {
             const auto alive = [](const auto& object) { return object && object->Alive(); };
-            return alive(anchor) && alive(boards[0]) && alive(boards[1]) && alive(pointers[0]) && alive(pointers[1]);
+            return alive(anchor) && std::all_of(std::begin(boards), std::end(boards), alive) && alive(pointers[0]) && alive(pointers[1]);
         }
 
+        float BoardTall(int board) { return board == 0 ? kHeight : board == 1 ? kKeysHeight : Coach::kHeight; }
+
         Vector3 BoardPlace(int board) {
-            const float drop = board == 0 ? 0.0f : (kHeight + kKeysHeight) * 0.5f + kKeysGap;
-            return {0.0f, 0.0f, -drop * kUnit};
+            if (board == 0) return {};
+            const float drop = (kHeight + BoardTall(board)) * 0.5f + kKeysGap;
+            return {0.0f, 0.0f, (board == 1 ? -drop : drop) * kUnit};
         }
 
         void Prepare() {
@@ -1942,6 +1965,7 @@ namespace BloodedVR::HandMenu {
             }
             const Quaternion facing(0.5f, 0.5f, 0.5f, 0.5f);
             for (int i = 0; i < 2; ++i) boards[i]->SetLocal(BoardPlace(i), facing, scale);
+            boards[2]->SetLocal(BoardPlace(2), facing, {1, 1, 1});
             pointers[0]->SetScale(Options::pointerSize.Float() * 0.002f * std::max(amount, kTiny));
         }
 
@@ -2024,13 +2048,14 @@ namespace BloodedVR::HandMenu {
             bool touching = false;
             bool near = false;
             int over = -1;
-            for (int board = 0; board < 2 && !touching; ++board) {
-                if (board == 1 && typing == Typing::None) break;
+            for (int board = 0; board < 3 && !touching; ++board) {
+                if (board == 1 && typing == Typing::None) continue;
+                if (board == 2 && !coachCard) continue;
                 const Scene::Matrix world = base * Scene::Matrix::From(BoardPlace(board), facing, {1, 1, 1});
                 Vector3 local;
                 if (!world.Inside(point, local)) continue;
                 const float size = std::sqrt(world.x.x * world.x.x + world.x.y * world.x.y + world.x.z * world.x.z);
-                const float tall = board == 0 ? kHeight : kKeysHeight;
+                const float tall = BoardTall(board);
                 float x = local.x / kUnit + kWidth * 0.5f;
                 float y = tall * 0.5f - local.y / kUnit;
                 const float depth = -local.z / kUnit - radius / std::max(size, 0.0001f) / kUnit;
@@ -2132,6 +2157,24 @@ namespace BloodedVR::HandMenu {
 
     bool IsOpen() { return wanted || phase != Phase::Closed; }
 
+    Screen Look() { return {phase == Phase::Open && wanted, typing != Typing::None, category, query, page, tabPage}; }
+
+    void Show(const std::string& name) {
+        if (typing == Typing::None && category != name) OpenTop(name);
+    }
+
+    void Teach(std::optional<Card> next) {
+        coachCard = std::move(next);
+        if (anchor && coachCard) {
+            anchor->SetActive(true);
+            pointers[0]->SetActive(true);
+        }
+        if (anchor && !coachCard && phase == Phase::Closed && !wanted) {
+            anchor->SetActive(false);
+            for (auto& pointer : pointers) pointer->SetActive(false);
+        }
+    }
+
     void Close() {
         if (anchor) Discard();
         wanted = false;
@@ -2180,16 +2223,21 @@ namespace BloodedVR::HandMenu {
         }
         gripHeld = buttons.menuGrip;
         ReadMenuButton(buttons.menu);
-        if (phase == Phase::Closed && !wanted) {
+        if (phase == Phase::Closed && !wanted && !coachCard) {
             if (anchor && !Alive()) Discard();
             return;
         }
         Prepare();
-        if (phase != Phase::Closed || wanted) Place(delta);
+        if (phase != Phase::Closed || wanted || coachCard) Place(delta);
         for (int i = 0; i < 2; ++i) pointers[i]->SetLocal(PointerOffset(), {0, 0, 0, 1});
         pointers[1]->SetScale(0.01f);
         StepPhase();
-        if (phase == Phase::Closed) return;
+        if (phase == Phase::Closed && !coachCard) return;
+        if (phase == Phase::Closed && coachCard) {
+            anchor->SetActive(true);
+            pointers[0]->SetActive(true);
+            Shape(1.0f, true, 1.0f);
+        }
         look = Palette::Current();
         {
             const std::string top = Pages::Top(category);
@@ -2203,13 +2251,18 @@ namespace BloodedVR::HandMenu {
         pointers[1]->SetActive(floating);
         if (now >= nextRefresh) Refresh();
         widgets.clear();
-        PaintBoard(shown);
-        PaintKeys(shown);
-        if (phase == Phase::Open) {
+        if (phase != Phase::Closed) {
+            PaintBoard(shown);
+            PaintKeys(shown);
+        }
+        PaintCoach();
+        if (phase == Phase::Open || coachCard) {
             Feel(0);
             if (floating) Feel(1);
         }
-        boards[1]->SetActive(typing != Typing::None);
-        for (int i = 0; i < 2; ++i) boards[i]->Draw(meshes[i]);
+        boards[0]->SetActive(phase != Phase::Closed);
+        boards[1]->SetActive(phase != Phase::Closed && typing != Typing::None);
+        boards[2]->SetActive(coachCard.has_value());
+        for (int i = 0; i < 3; ++i) boards[i]->Draw(meshes[i]);
     }
 }
