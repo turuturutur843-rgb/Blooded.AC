@@ -308,6 +308,7 @@ ACTIVE_MESSAGES: dict[str, list[web.WebSocketResponse]] = {}
 ACTIVE_SHOW: dict | None = None
 STAFF_REMOTE_STATE: dict[str, dict] = {}
 STAFF_AUDIO: dict[web.WebSocketResponse, str] = {}
+STAFF_TALK: dict[web.WebSocketResponse, web.WebSocketResponse] = {}
 LOGIN_ATTEMPTS: dict[str, list[float]] = {}
 REGISTER_ATTEMPTS: dict[str, list[float]] = {}
 DB_LOCK = asyncio.Lock()
@@ -2038,6 +2039,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                             if target_id == account_id:
                                 STAFF_AUDIO.pop(listener, None)
                                 await send_ws(listener, {"t": "status", "state": "unavailable", "message": "Player disabled microphone sharing"})
+                        for speaker, target in list(STAFF_TALK.items()):
+                            if target is ws:
+                                await stop_staff_talk(speaker, "system")
+                                await send_ws(speaker, {"t": "status", "state": "unavailable", "message": "Player disabled microphone sharing"})
                         state["mic_listeners"] = 0
                         await send_ws(ws, {"t": "mic_stream", "active": False, "listeners": 0})
                 if kind == "remote_menu_state":
@@ -2203,6 +2208,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
             if target_id == account_id:
                 STAFF_AUDIO.pop(listener, None)
                 await send_ws(listener, {"t": "status", "state": "unavailable", "message": "Player went offline"})
+        for speaker, target in list(STAFF_TALK.items()):
+            if target is ws:
+                await stop_staff_talk(speaker, "system")
+                await send_ws(speaker, {"t": "status", "state": "unavailable", "message": "Player went offline"})
         state["mic_share"] = False
         state["mic_listeners"] = 0
         CONNECTIONS.pop(ws, None)
@@ -2340,6 +2349,16 @@ async def stop_staff_audio(ws: web.WebSocketResponse, actor: str = "") -> None:
         await send_ws(target, {"t": "mic_stream", "active": bool(target_state.get("mic_share") and listeners), "listeners": listeners})
 
 
+async def stop_staff_talk(ws: web.WebSocketResponse, actor: str = "") -> None:
+    target = STAFF_TALK.pop(ws, None)
+    if not target:
+        return
+    if actor and actor != "system":
+        account_id = CONNECTIONS.get(target, {}).get("account_id", "")
+        audit(actor, "mic_talk_stop", account_id, "Live staff microphone session ended")
+    await send_ws(target, {"t": "staff_talk", "active": False})
+
+
 async def staff_audio(request: web.Request) -> web.StreamResponse:
     session = staff_session(request)
     if not session:
@@ -2368,13 +2387,43 @@ async def staff_audio(request: web.Request) -> web.StreamResponse:
                 action = str(message.get("action") or "")
                 if action == "stop":
                     await stop_staff_audio(ws, session["username"])
+                    await stop_staff_talk(ws, session["username"])
                     await ws.send_json({"t": "status", "state": "stopped"})
                     continue
-                if action != "listen":
+                if action == "talk_stop":
+                    await stop_staff_talk(ws, session["username"])
+                    await ws.send_json({"t": "status", "state": "talk_stopped"})
                     continue
-                account_id = str(message.get("account_id") or "")[:64]
-                matching = [(game, state) for game, state in list(CONNECTIONS.items())
-                            if not game.closed and state.get("hello") and state.get("account_id") == account_id]
+                if action in {"listen", "talk"}:
+                    account_id = str(message.get("account_id") or "")[:64]
+                    matching = [(game, state) for game, state in list(CONNECTIONS.items())
+                                if not game.closed and state.get("hello") and state.get("account_id") == account_id]
+                else:
+                    continue
+                if action == "talk":
+                    available = [(game, state) for game, state in matching if state.get("mic_share")]
+                    if not available:
+                        message_text = "Player is offline" if not matching else "Player has not enabled microphone sharing"
+                        await ws.send_json({"t": "status", "state": "unavailable", "message": message_text})
+                        continue
+                    target, target_state = available[-1]
+                    if STAFF_TALK.get(ws) is target:
+                        await ws.send_json({"t": "status", "state": "talking", "account_id": account_id,
+                                            "name": target_state.get("display_name", "Player")})
+                        continue
+                    await stop_staff_talk(ws, session["username"])
+                    if any(peer is not ws and current is target for peer, current in STAFF_TALK.items()):
+                        await ws.send_json({"t": "status", "state": "unavailable", "message": "Another staff member is already talking to this player"})
+                        continue
+                    STAFF_TALK[ws] = target
+                    await send_ws(target, {"t": "staff_talk", "active": True})
+                    audit(session["username"], "mic_talk_start", account_id, "Live staff microphone session started")
+                    await ws.send_json({"t": "status", "state": "talking", "account_id": account_id,
+                                        "name": target_state.get("display_name", "Player")})
+                    continue
+                if not matching:
+                    await ws.send_json({"t": "status", "state": "unavailable", "message": "Player is offline"})
+                    continue
                 if not matching:
                     await ws.send_json({"t": "status", "state": "unavailable", "message": "Player is offline"})
                     continue
@@ -2399,10 +2448,23 @@ async def staff_audio(request: web.Request) -> web.StreamResponse:
                 audit(session["username"], "mic_listen_start", account_id, "Live microphone session started")
                 await ws.send_json({"t": "status", "state": "listening", "account_id": account_id,
                                     "name": target_state.get("display_name", "Player")})
+            elif packet.type == WSMsgType.BINARY:
+                target = STAFF_TALK.get(ws) if authorized else None
+                if target and len(packet.data) == 640:
+                    if target.closed or target not in CONNECTIONS:
+                        await stop_staff_talk(ws, session["username"])
+                        await ws.send_json({"t": "status", "state": "unavailable", "message": "Player went offline"})
+                    else:
+                        try:
+                            await target.send_bytes(packet.data)
+                        except Exception:
+                            await stop_staff_talk(ws, session["username"])
+                            await ws.send_json({"t": "status", "state": "unavailable", "message": "Could not deliver microphone audio"})
             elif packet.type == WSMsgType.ERROR:
                 break
     finally:
         await stop_staff_audio(ws, session["username"] if authorized else "")
+        await stop_staff_talk(ws, session["username"] if authorized else "")
         await ws.close()
     return ws
 
