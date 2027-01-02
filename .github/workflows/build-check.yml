@@ -51,6 +51,17 @@ jobs:
           python -m py_compile server\server.py
           if ($LASTEXITCODE -ne 0) { throw 'The server Python file does not compile.' }
 
+      - name: Check staff panel JavaScript syntax
+        shell: pwsh
+        run: |
+          $html = Get-Content server\web\index.html -Raw
+          $match = [regex]::Match($html, '(?s)<script>(.*?)</script>')
+          if (-not $match.Success) { throw 'The staff panel script was not found.' }
+          $match.Groups[1].Value | Set-Content -NoNewline server\web\check.js
+          node --check server\web\check.js
+          if ($LASTEXITCODE -ne 0) { throw 'The staff panel JavaScript does not parse.' }
+          Remove-Item server\web\check.js
+
       - name: Build native library
         shell: pwsh
         run: |
