@@ -45,6 +45,8 @@ namespace BloodedVR::Pages {
         bool Contains(const std::string& text, const std::string& wanted) { return Lower(text).find(wanted) != std::string::npos; }
 
 
+        Row ActionRow(std::string label, std::string tooltip, std::function<void()> click);
+
         bool MenuSettingGroup(const std::string& group) {
             for (const char* name : Category::kMenuSettingGroups) {
                 if (group == name) return true;
