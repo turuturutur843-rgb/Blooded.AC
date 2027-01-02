@@ -457,6 +457,7 @@ namespace BloodedVR::Online {
                 for (std::size_t i = 0; i < rows.size() && i <= 512; ++i) {
                     const Pages::Row& row = rows[i];
                     if (row.ask) {
+                        if (!row.ask->done) continue;
                         actions.push_back({{"type", "ask"}, {"index", i}, {"label", row.label},
                             {"tooltip", row.tooltip}, {"title", row.ask->title}, {"value", row.ask->text}});
                     } else if (row.click && !row.mod && !row.setting && row.target.empty()) {
