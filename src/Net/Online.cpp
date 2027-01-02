@@ -1134,6 +1134,14 @@ namespace BloodedVR::Online {
         if (connected) outbox.push_back(json({{"t", "set_joinable"}, {"enabled", on}, {"room", room}}).dump());
     }
 
+    void SetJoinable(const std::optional<OpenRoom>& next) {
+        std::scoped_lock guard(lock);
+        if (open != next) {
+            open = next;
+            openAt = Runtime::Now();
+        }
+    }
+
     std::string Mine() {
         std::scoped_lock guard(lock);
         return displayName;
@@ -1227,6 +1235,21 @@ namespace BloodedVR::Online {
             if (Worked(answer)) done(true, Text(data, "name"), Text(data, "code"));
             else done(false, Problem(answer), "");
         });
+    }
+
+    void JoinRandom(const std::string& version, const std::string& region, Met done) {
+        Ask({{"t", "join_random"}, {"ver", version}, {"region", region}},
+            [done = std::move(done)](const json& answer) {
+                const json data = Part(answer, "data");
+                OpenRoom room;
+                room.code = Text(data, "code");
+                room.mode = static_cast<int>(Number(data, "mode", -1));
+                room.version = Text(data, "version");
+                room.region = Text(data, "region");
+                room.players = static_cast<int>(Number(data, "players"));
+                room.most = static_cast<int>(Number(data, "most"));
+                done(Worked(answer), Worked(answer) ? "" : Problem(answer), room);
+            });
     }
 
     void OwnerPoke(std::uint32_t net, const std::string& room, const std::string& payload, Told done) {
