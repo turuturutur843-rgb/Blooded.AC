@@ -281,7 +281,7 @@ namespace BloodedVR::Online {
                             Real(message, "x"), Real(message, "y"), Real(message, "z"), Real(message, "yaw")};
             }
             std::scoped_lock guard(lock);
-            if (!Yes(message, "everywhere") && Text(message, "room") != wanted.room) return;
+            if (!Text(message, "show").empty() && !Yes(message, "everywhere") && Text(message, "room") != wanted.room) return;
             if (next) next->mine = Yes(message, "mine", next->by == wanted.id);
             if (live && next && live->id == next->id) next->start = std::min(next->start, live->start);
             live = std::move(next);
