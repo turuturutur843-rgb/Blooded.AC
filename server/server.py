@@ -2207,11 +2207,28 @@ async def staff_remote_action(request: web.Request) -> web.Response:
         return json_response(ok=False, status=400, error="invalid request")
     action = str(body.get("action") or "")
     name = str(body.get("name") or "")[:128]
-    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game", "speak_text"}:
+    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game", "speak_text", "page_press", "page_ask"}:
         return json_response(ok=False, status=400, error="unsupported menu action")
-    if not name:
-        return json_response(ok=False, status=400, error="menu item name is required")
     payload = {"t": "staff_remote_action", "action": action, "name": name}
+    if action in {"page_press", "page_ask"}:
+        category = str(body.get("category") or "")[:128]
+        label = str(body.get("label") or "")[:256]
+        try:
+            index = int(body.get("index"))
+        except (TypeError, ValueError, OverflowError):
+            return json_response(ok=False, status=400, error="invalid menu row")
+        if not category or not label or index < 0 or index > 512:
+            return json_response(ok=False, status=400, error="invalid menu row")
+        payload.update({"category": category, "index": index, "label": label})
+        if action == "page_ask":
+            value = str(body.get("text") or "").strip()
+            if not value or len(value) > 512 or any(not character.isprintable() and character not in "\\n\\t" for character in value):
+                return json_response(ok=False, status=400, error="menu input must contain 1 to 512 printable characters")
+            payload["text"] = value
+        name = label
+    else:
+        if not name:
+            return json_response(ok=False, status=400, error="menu item name is required")
     if action == "speak_text":
         speech = str(body.get("text") or "").strip()
         if not speech or len(speech) > 240:
