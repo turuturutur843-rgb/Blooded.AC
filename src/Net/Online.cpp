@@ -266,6 +266,7 @@ namespace BloodedVR::Online {
                 role = mine;
                 myRoleInfo = tag;
                 discordLinked = Yes(Part(message, "me"), "discord_linked");
+                discordInviteUrl = Text(message, "discord_invite");
                 if (discordLinked) { discordLinkCode.clear(); discordLinkExpires = 0.0; }
                 if (micSharing.load()) outbox.push_back(json({{"t", "mic_share"}, {"enabled", true}}).dump());
             }
@@ -498,6 +499,10 @@ namespace BloodedVR::Online {
                 discordLinked = Yes(message, "linked", true);
                 discordLinkCode.clear();
                 discordLinkExpires = 0.0;
+            }
+            else if (kind == "discord_invite") {
+                std::scoped_lock guard(lock);
+                discordInviteUrl = Text(message, "url");
             }
             else if (kind == "room") ShowRoom(message);
             else if (kind == "show") TakeShow(message);
