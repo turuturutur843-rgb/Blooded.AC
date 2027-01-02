@@ -14,6 +14,7 @@ namespace BloodedVR::EngineVoice {
     void Other(std::uint32_t id, const EngineSound::State& state, double now, Ear ear);
     void Leave(std::uint32_t id);
     void Set(const EngineSound::State& state, float others, double now);
+    void Set(const EngineSound::State& state, float others, double now, Ear ear);
     void Stop();
     bool Quiet();
     bool Sending();
