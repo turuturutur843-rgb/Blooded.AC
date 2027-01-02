@@ -135,6 +135,8 @@ namespace BloodedVR::Online {
     std::string Newest();
     bool Locked();
     void SetHurry(bool on);
+    void Question(const std::string& text, Told done);
+    void Tell(const std::string& text);
     void StandIn(const std::string& room);
     bool Protected();
     std::uint32_t Me();
