@@ -485,7 +485,7 @@ namespace BloodedVR::Online {
             else if (kind == "car") TakeCar(message);
             else if (kind == "car_live") TakeCarLive(message);
             else if (kind == "message") TakeMessage(Text(message, "text"));
-            else if (kind == "rb" || kind.starts_with("rb_")) RoyaleWire::Take(message);
+            else if (kind == "rb" || kind.starts_with("rb_")) RoyaleWire::Receive(message.dump());
             else if (kind == "bot_services") {
                 std::scoped_lock guard(lock);
                 botAIEnabled = message.value("ai", false);
