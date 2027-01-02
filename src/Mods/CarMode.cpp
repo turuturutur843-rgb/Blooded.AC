@@ -426,7 +426,7 @@ namespace BloodedVR::CarMode {
                 }
                 const CarRoad::Body body = Measure(Scene::RigPose());
                 const bool flying = car.Wings().Flying();
-                const CarRoad::Spot next = flying ? Wind(body) : road.Drive(body, car.Speed(), car.Slip(), car.Slide(), Probe, delta);
+                const CarRoad::Spot next = flying ? Wind(body) : road.Drive(body, car.Speed(), std::max(car.Slip(), std::clamp(std::fabs(car.Slide()) / 30.0f, 0.0f, 1.0f)), Probe, delta);
                 SetVelocity({next.x, flying ? next.y - player->Gravity().y * delta : next.y, next.z});
             }
             if (!newFrame) return;
