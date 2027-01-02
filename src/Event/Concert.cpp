@@ -317,8 +317,11 @@ namespace BloodedVR::Concert {
                     Runtime::Notify(run.event.title, "Getting the scenery, this happens only once");
                 }
                 if (!run.fetch.Done(run.files)) return;
+                std::filesystem::path song;
+                const Fetch::SoundState sound = run.fetch.Sound(song);
+                if (sound == Fetch::SoundState::Waiting) return;
                 run.fetched = true;
-                if (run.song.empty()) run.song = run.files.song.string();
+                if (run.song.empty() && sound == Fetch::SoundState::Ready) run.song = song.string();
                 const bool sings = !run.song.empty() && Options::eventMusic.On();
                 Runtime::Notify(run.event.title, sings ? "Your mic plays the music. Turn that or events off in Online" : "Not now? Turn off Watch The Owner's Events in Online");
                 run.stage = std::make_unique<Stage>(run.files.scenery);
