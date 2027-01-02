@@ -56,7 +56,7 @@ namespace BloodedVR::Lesson {
 
         void Opening(std::vector<Step>& steps) {
             const bool front = Options::placement.Int() == 1;
-            steps.push_back({"Hello welcome to BloodedVR.AC I am Blood Bot and I will teach you how the menu works", {}, {}, {}, false});
+            steps.push_back({"Hello welcome to Blooded.AC I am Blood Bot and I will teach you how the menu works", {}, {}, {}, false});
             steps.push_back({"You can read along on this panel. Skip goes to the next step, and Stop ends the lesson.", {}, {}, {}, false});
             steps.push_back({"Let's open the menu. " + std::string(Options::toggleMenu.On() ? "Press" : "Hold") + " the " + MenuButton() + ".", {}, [] { return HandMenu::Look().open; }, {}, false});
             steps.push_back({front ? "This is the menu. It floats in front of you. You touch it with the little balls on your hands."
@@ -109,7 +109,7 @@ namespace BloodedVR::Lesson {
             steps.push_back(Tour(Category::kWeapons, "Weapons has powers, jutsus, and mods for the weapon in your hand."));
             steps.push_back(Tour(Category::kFun, "Fun has emotes, instruments, and the sound board. Everybody hears those sounds through your mic."));
             steps.push_back(Tour(Category::kRoom, "Room joins codes for you. Join Menu Code brings you to other people who use this menu."));
-            steps.push_back(Tour(Category::kBurgerBot, "And this tab is me! Turn me on and say, Blood Bot, spawn a banana. Other players can ask me for things too."));
+            steps.push_back(Tour(Category::kBloodBot, "And this tab is me! Turn me on and say, Blood Bot, spawn a banana. Other players can ask me for things too."));
             steps.push_back(Tour(Category::kOnline, "Online shows who else has this menu. The owner always wears a crown."));
             steps.push_back({"Sometimes the owner plays an event, like a concert. If you are in the owner's room, your mods pause until it is over."});
             steps.push_back(Tour(Category::kPlugins, "Plugins are mods that other people made. Only use them if you trust the person who made them."));
