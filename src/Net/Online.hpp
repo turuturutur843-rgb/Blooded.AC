@@ -61,6 +61,7 @@ namespace BloodedVR::Online {
     };
 
     using Told = std::function<void(bool worked, const std::string& problem)>;
+    using Met = std::function<void(bool worked, const std::string& problem, const OpenRoom& room)>;
     using BotItem = std::pair<std::string, std::string>;
     using Heard = std::function<void(const std::string& by, const std::string& payload)>;
 
@@ -127,7 +128,9 @@ namespace BloodedVR::Online {
     bool RemotePending();
     std::string RemotePeer();
     void SetJoinable(bool on, const std::string& room);
+    void SetJoinable(const std::optional<OpenRoom>& room);
     void JoinRandom(Found done);
+    void JoinRandom(const std::string& version, const std::string& region, Met done);
     std::string Mine();
     std::string Newest();
     bool Locked();
