@@ -742,7 +742,6 @@ namespace BloodedVR::Mods {
         Emotes::Register();
         BurgerBot::Register();
         Experimental::Register();
-        DevMode::Register();
         BotWalk::Register();
         Dumper::Register();
         MenuUsers::Register();
