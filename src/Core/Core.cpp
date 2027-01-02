@@ -517,12 +517,13 @@ namespace BloodedVR {
         }
 
         void SetEnabled(Mod& mod, bool enabled, bool notify) {
-            if (mod.type != ModType::Togglable || mod.enabled.load() == enabled) return;
+            if (mod.type != ModType::Togglable) return;
             if (Stopped(mod)) {
                 mod.resting = enabled;
                 Config::MarkDirty();
                 return;
             }
+            if (mod.enabled.load() == enabled) return;
             if (enabled) {
                 if (locked.load() || !mod.available.load()) return;
                 for (const auto& other : Registry::Mods()) {
