@@ -325,6 +325,11 @@ namespace BloodedVR::Game {
         return method.IsValid() && method[this]();
     }
 
+    bool Player::Held() {
+        static BNM::Method<bool> loading = BNM::Class("AnimalCompany.GameGen", "LocalRegionStreamer").GetMethod("get_isHoldingPlayer", 0);
+        return ViewLocked() || (loading.IsValid() && loading());
+    }
+
     std::optional<BodyBox> Player::Measure() {
         static BNM::Method<BodyBox> method = ::Collider::GetClass().GetMethod("get_bounds", 0);
         ::Collider* body = method.IsValid() ? Body() : nullptr;
