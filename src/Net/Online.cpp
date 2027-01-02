@@ -452,19 +452,28 @@ namespace BloodedVR::Online {
                     {"kind", setting.kind == SettingKind::Toggle ? "toggle" :
                         setting.kind == SettingKind::Choice ? "choice" :
                         setting.kind == SettingKind::Integer ? "integer" : "decimal"},
-                    {"value", setting.Float()}, {"text", setting.Text()}});
+                    {"value", setting.Float()}, {"text", setting.Text()},
+                    {"options", setting.options}});
             }
             for (const std::string& category : Pages::AllCategories()) {
                 if (category == "Remote Menu") continue;
                 const std::vector<Pages::Row> rows = Pages::Rows(category);
                 json actions = json::array();
+                std::set<std::string> pickerKeys;
+                const bool settingsPage = category == "Mod Settings" || category.ends_with(" Settings");
                 for (std::size_t i = 0; i < rows.size() && i <= 512; ++i) {
                     const Pages::Row& row = rows[i];
                     if (row.ask) {
                         if (!row.ask->done) continue;
                         actions.push_back({{"type", "ask"}, {"index", i}, {"label", row.label},
                             {"tooltip", row.tooltip}, {"title", row.ask->title}, {"value", row.ask->text}});
-                    } else if (row.click && !row.mod && !row.setting && row.target.empty()) {
+                    } else if (row.setting) {
+                        const Setting& setting = *row.setting;
+                        if (!settingsPage && setting.kind == SettingKind::Choice && pickerKeys.insert(setting.key).second) {
+                            actions.push_back({{"type", "choice"}, {"index", i}, {"label", setting.label},
+                                {"key", setting.key}, {"value", setting.Int()}});
+                        }
+                    } else if (row.click && !row.mod && row.target.empty()) {
                         actions.push_back({{"type", "press"}, {"index", i}, {"label", row.label}, {"tooltip", row.tooltip},
                             {"active", row.active}});
                     }
@@ -977,7 +986,7 @@ namespace BloodedVR::Online {
             nextStaffSnapshot = now + 1.5;
             const json snapshot = StaffMenuState();
             const std::string payload = json({{"t", "remote_menu_state"}, {"state", snapshot}}).dump(-1, ' ', false, json::error_handler_t::replace);
-            if (payload.size() <= 48000) {
+            if (payload.size() <= 220000) {
                 std::scoped_lock guard(lock);
                 if (connected) outbox.push_back(payload);
             }
