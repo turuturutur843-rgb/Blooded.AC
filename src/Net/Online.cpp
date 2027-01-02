@@ -1347,6 +1347,12 @@ namespace BloodedVR::Online {
             [done = std::move(done)](const json& answer) { done(Worked(answer), Worked(answer) ? "" : Problem(answer)); });
     }
 
+    void PlayShow(const Show& show, Told done) {
+        Ask({{"t", "show_play"}, {"show", show.name}, {"x", show.x}, {"y", show.y}, {"z", show.z}, {"yaw", show.yaw},
+             {"everywhere", show.everywhere}, {"guard", show.guard}},
+            [done = std::move(done)](const json& answer) { done(Worked(answer), Worked(answer) ? "" : Problem(answer)); });
+    }
+
     void StopShow(Told done) {
         Ask({{"t", "show_stop"}},
             [done = std::move(done)](const json& answer) { done(Worked(answer), Worked(answer) ? "" : Problem(answer)); });
