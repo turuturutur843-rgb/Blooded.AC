@@ -930,7 +930,7 @@ function renderRemoteMenu(){
   const top=topOf(remoteCategory);
   const ICON={'Settings':'⚙','Enabled Mods':'⏻','Favorite Mods':'★','Movement':'»','Teleport':'⇄','Yourself':'☻','Visual':'◉','Items':'⬢','Monsters':'☠','Weapons':'⌖','Fun':'☺','Room':'▯','Blood Bot':'☰','Online':'◍','Plugins':'⏚','Experimental':'⚗'};
   const bar=menuTree.filter(p=>p[1]==='Main'&&p[0]!=='Remote Menu'&&(p[0]!=='Favorite Mods'||mods.some(m=>m.favourite))).map(p=>p[0]);
-  const PER=9, pages=Math.max(1,Math.ceil((rows.length+children.length+(settingsTarget?1:0))/PER));
+  const PER=9, pages=Math.max(1,Math.ceil((rows.length+pageActions.length+children.length+(settingsTarget?1:0))/PER));
   if(remotePage>=pages)remotePage=pages-1;
   const onCount=mods.filter(m=>m.enabled).length;
   const tiles=[];
