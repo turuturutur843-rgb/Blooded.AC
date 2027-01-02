@@ -1560,6 +1560,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     show["guard"] = message.get("on") is True
                     await result(ws, seq, data={"guard": show["guard"]})
                     await send_show()
+                    for target_ws, target_state in list(CONNECTIONS.items()):
+                        visible = not target_ws.closed and target_state.get("hello") and (show.get("everywhere") or target_state.get("room") == show.get("room"))
+                        if visible:
+                            await send_ws(target_ws, {"t": "guard_live", "on": bool(show["guard"])})
                 elif kind == "show_here":
                     show = ACTIVE_SHOW
                     if not show or int(message.get("id") or 0) != int(show.get("id") or 0):
@@ -1868,6 +1872,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     }
                     await result(ws, int(message.get("seq") or 0), data={"started": True, "mode": mode})
                     await send_show()
+                    for target_ws, target_state in list(CONNECTIONS.items()):
+                        visible = not target_ws.closed and target_state.get("hello") and (everywhere or target_state.get("room") == room)
+                        if visible:
+                            await send_ws(target_ws, {"t": "guard_live", "on": bool(ACTIVE_SHOW.get("guard"))})
                 elif kind == "show_skip":
                     show = ACTIVE_SHOW
                     if show is None:
