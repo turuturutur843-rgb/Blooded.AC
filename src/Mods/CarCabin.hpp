@@ -9,6 +9,7 @@ namespace BloodedVR::CarCabin {
         float far = 0.4f;
         float low = 0.32f;
         float floor = 0.92f;
+        bool bodied = false;
 
         bool operator==(const Fit& other) const = default;
     };
