@@ -1,5 +1,5 @@
 #pragma once
-#include "BNMIncludes.hpp" // Add your bnm includes here
+#include "BNMIncludes.hpp" 
 #include <type_traits>
 
 using namespace BNM;
@@ -113,7 +113,7 @@ struct GL;
 struct TextMeshPro;
 struct TMP_Text;
 
-//enums
+
 enum GradientMode
 {
     Blend,
@@ -210,7 +210,7 @@ enum SpriteMeshType
     Tight
 };
 
-// idk if this is correct or not
+
 enum TextureFormat
 {
     Alpha8 = 1,
@@ -308,7 +308,7 @@ enum TextureFormat
     RGBA5551 = 123,
 };
 
-//structs
+
 struct GradientColorKey {
     Color color;
     float time;
@@ -372,7 +372,7 @@ struct Gradient : BNM::IL2CPP::Il2CppObject {
         return (GradientMode)get_mode(this);
     }
 };
-struct NamedObject : Object{ // pretty much Object but for some reason BNMDev didn't add .name for it
+struct NamedObject : Object{ 
     static Class GetClass() {
         static Class mclass = Class("UnityEngine", "Object");
         return mclass;
@@ -510,7 +510,7 @@ struct GameObject : NamedObject{
         return GetComponents[this](type);
     }
     Component* GetComponentInParent(MonoType* type, bool includeInactive){
-        static const EngineCall<Component*(MonoType*, bool)> GetComponentInParent("GameObject", "GetComponentInParent"); // consistently extern :(
+        static const EngineCall<Component*(MonoType*, bool)> GetComponentInParent("GameObject", "GetComponentInParent"); 
         return GetComponentInParent(this, type, includeInactive);
     }
     static Array<Object*>* FindObjectsOfType(MonoType * type, bool a){
@@ -1540,7 +1540,7 @@ struct LightmapSettings {
     }
 };
 
-// Structs
+
 struct LayerMask{
     int m_Mask;
 
