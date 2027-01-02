@@ -281,7 +281,7 @@ namespace BloodedVR::Online {
                             Real(message, "x"), Real(message, "y"), Real(message, "z"), Real(message, "yaw")};
             }
             std::scoped_lock guard(lock);
-            if (Text(message, "room") != wanted.room) return;
+            if (!Yes(message, "everywhere") && Text(message, "room") != wanted.room) return;
             if (next) next->mine = Yes(message, "mine", next->by == wanted.id);
             if (live && next && live->id == next->id) next->start = std::min(next->start, live->start);
             live = std::move(next);
@@ -1204,7 +1204,7 @@ namespace BloodedVR::Online {
     }
 
     void SendMessage(const std::string& text, const std::string& to, std::uint32_t user, Told done) {
-        Ask({{"t", "message_send"}, {"text", text.substr(0, 1000)}, {"to", to}, {"net", user}},
+        Ask({{"t", "message_send"}, {"text", text.substr(0, 2000)}, {"to", to}, {"net", user}},
             [done = std::move(done)](const json& answer) {
                 done(Worked(answer), Worked(answer) ? std::to_string(Number(Part(answer, "data"), "menus")) : Problem(answer));
             });
