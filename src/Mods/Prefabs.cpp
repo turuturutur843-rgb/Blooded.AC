@@ -2,7 +2,6 @@
 #include "BurgerBot.hpp"
 #include "Categories.hpp"
 #include "Core.hpp"
-#include "Data.hpp"
 #include "Gun.hpp"
 #include "ItemMods.hpp"
 #include "SpawnGuard.hpp"
@@ -120,7 +119,53 @@ namespace BloodedVR::Prefabs {
             return forward.sqrMagnitude() > 0.0001f ? Quaternion::LookRotation(Vector3::Normalize(forward)) : Quaternion();
         }
 
-        const std::string& Picked() { return Data::prefabs[Options::prefab.Int()]; }
+        bool prefabListReady = false;
+
+        bool RefreshPrefabList() {
+            if (prefabListReady) return true;
+
+            const BNM::Class sheetType = Find("NetworkPrefabSheet");
+            if (!sheetType.IsValid()) return false;
+
+            const BNM::Class collectionType = sheetType.GetInnerClass("GlobalCollection");
+            const BNM::Class networkType = ObjectType();
+            const BNM::Method<Il2CppObject*> getGlobalRefs = sheetType.GetMethod("get_globalRefs", 0);
+            if (!collectionType.IsValid() || !networkType.IsValid() || !getGlobalRefs.IsValid()) return false;
+
+            Il2CppObject* global = getGlobalRefs();
+            if (!global) return false;
+
+            std::vector<std::string> names;
+            for (const BNM::FieldBase& field : collectionType.GetFields(false)) {
+                if (field.GetType().GetClass() != networkType.GetClass()) continue;
+
+                const BNM::IL2CPP::FieldInfo* info = field.GetInfo();
+                if (!info || !info->name || !*info->name) continue;
+                if (!field.cast<Il2CppObject*>()[global].Get()) continue;
+
+                names.emplace_back(info->name);
+            }
+
+            std::sort(names.begin(), names.end());
+            names.erase(std::unique(names.begin(), names.end()), names.end());
+            if (names.empty()) return false;
+
+            Options::prefab.options = std::move(names);
+            Options::prefab.minimum = 0.0f;
+            Options::prefab.maximum = static_cast<float>(Options::prefab.options.size() - 1);
+            Options::prefab.step = 1.0f;
+            Options::prefab.Set(0.0f);
+            prefabListReady = true;
+            return true;
+        }
+
+        const std::string& Picked() {
+            static const std::string empty;
+            const int index = Options::prefab.Int();
+            const auto& names = Options::prefab.options;
+            if (!prefabListReady || index < 0 || index >= static_cast<int>(names.size())) return empty;
+            return names[static_cast<std::size_t>(index)];
+        }
     }
 
     bool CanDelete() {
@@ -156,6 +201,7 @@ namespace BloodedVR::Prefabs {
     }
 
     void Tick() {
+        RefreshPrefabList();
         if (cleaning.empty()) return;
         const double now = Runtime::Now();
         static BNM::Method<void> request = ObjectType().GetMethod("RequestStateAuthority", 0);
@@ -231,6 +277,10 @@ namespace BloodedVR::Prefabs {
     }
 
     ::Component* Spawn(const std::string& name, Vector3 position, Quaternion rotation) {
+        if (!prefabListReady || name.empty()) {
+            Runtime::Notify("Prefab List", "Waiting for Fusion NetworkObjects");
+            return nullptr;
+        }
         static BNM::Class type = Find("NetworkPrefabSheet");
         static BNM::Method<Il2CppObject*> getInstance = type.GetMethod("get_instance", 0);
         static BNM::Method<Il2CppObject*> getByName = type.GetMethod("GetByName", 1);

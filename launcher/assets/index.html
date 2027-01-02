@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blooded.AC</title>
 <style>
-/* Blooded.AC launcher, laid out on the same 392 x 248 board as the in-game menu.
-   Every "u" below is one menu unit (kWidth / 392), the same unit Board.cpp uses. */
+ 
+
 :root {
     --u: min(calc(100vw / 392), calc(100vh / 248));
-    /* "Blooded Red" theme from Data.hpp, run through Palette::Build */
+     
     --back: #090205;
     --panel: #1b0509;
     --row: #2b161a;
@@ -43,7 +43,7 @@ button, input { font: inherit; color: inherit; }
 button { border: 0; background: none; cursor: pointer; }
 svg.i { width: 100%; height: 100%; display: block; fill: currentColor; stroke: none; }
 
-/* ---------- board ---------- */
+ 
 #board {
     position: relative;
     width: calc(var(--u) * 392);
@@ -58,7 +58,7 @@ svg.i { width: 100%; height: 100%; display: block; fill: currentColor; stroke: n
 #board canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .frame { position: absolute; inset: 0; z-index: 9; border-radius: calc(var(--u) * 16); border: calc(var(--u) * 1.3) solid rgba(255, 31, 56, .45); border: calc(var(--u) * 1.3) solid color-mix(in srgb, var(--tint) 45%, transparent); pointer-events: none; }
 
-/* ---------- top bar ---------- */
+ 
 .top { position: absolute; left: 0; top: 0; width: calc(var(--u) * 392); height: calc(var(--u) * 40); z-index: 2; }
 .top .logo { position: absolute; left: calc(var(--u) * 12.5); top: calc(var(--u) * 11.9); width: calc(var(--u) * 11); height: calc(var(--u) * 16.3); color: var(--accent); }
 .top .logo.shine { left: calc(var(--u) * 14.9); top: calc(var(--u) * 18.2); width: calc(var(--u) * 3.2); height: calc(var(--u) * 4.8); color: #fff; opacity: .45; }
@@ -85,7 +85,7 @@ svg.i { width: 100%; height: 100%; display: block; fill: currentColor; stroke: n
 .pill input { width: 100%; height: 100%; padding: 0 calc(var(--u) * 8) 0 calc(var(--u) * 20); border: 0; outline: 0; background: none; font-size: calc(var(--u) * 7.8); color: var(--text); user-select: text; }
 .pill input::placeholder { color: var(--dim); opacity: 1; }
 
-/* ---------- tab strip ---------- */
+ 
 .strip {
     position: absolute; left: calc(var(--u) * 10); top: calc(var(--u) * 30); width: calc(var(--u) * 372); height: calc(var(--u) * 34); z-index: 2;
     border-radius: calc(var(--u) * 12); background: rgba(0, 0, 0, .3);
@@ -118,7 +118,7 @@ svg.i { width: 100%; height: 100%; display: block; fill: currentColor; stroke: n
 .rule::before { content: ""; position: absolute; top: 0; height: 100%; width: calc(var(--u) * 43); left: calc(var(--u) * -20); background: linear-gradient(90deg, transparent, var(--tint), transparent); opacity: 0; animation: sweep 5.5s cubic-bezier(.2, .6, .2, 1) infinite; }
 @keyframes sweep { 0% { transform: translateX(0); opacity: .75; } 22% { transform: translateX(calc(var(--u) * 380)); opacity: .1; } 23%, 100% { transform: translateX(calc(var(--u) * 380)); opacity: 0; } }
 
-/* ---------- pages ---------- */
+ 
 .screen { position: absolute; inset: 0; z-index: 1; }
 .screen[hidden] { display: none; }
 .head h2 { position: absolute; left: calc(var(--u) * 10); top: calc(var(--u) * 74); height: calc(var(--u) * 19); font: 500 calc(var(--u) * 16.5)/calc(var(--u) * 19) var(--font); white-space: nowrap; transition: left .18s; }
@@ -136,7 +136,7 @@ button.chip:disabled { opacity: .45; pointer-events: none; }
 
 .grid { position: absolute; left: calc(var(--u) * 10); top: calc(var(--u) * 106); width: calc(var(--u) * 372); height: calc(var(--u) * 115); display: grid; grid-template-columns: repeat(3, calc(var(--u) * 120)); grid-auto-rows: calc(var(--u) * 35); gap: calc(var(--u) * 5) calc(var(--u) * 6); }
 
-/* a card is one cell of the in-game 3 x 3 grid */
+ 
 .card {
     --rim: color-mix(in srgb, var(--hot) 20%, transparent);
     position: relative; min-width: 0; height: calc(var(--u) * 35); border-radius: calc(var(--u) * 8); text-align: left; overflow: hidden;
@@ -167,7 +167,7 @@ button.chip:disabled { opacity: .45; pointer-events: none; }
 .card.lit .note { color: color-mix(in srgb, var(--on-accent) 78%, transparent); }
 .card.plain { background: color-mix(in srgb, var(--card-off) 55%, transparent); box-shadow: none; }
 
-/* status cards (checks) */
+ 
 .card .tile .t-ok, .card .tile .t-bad, .card .tile .t-wait { display: none; }
 .card[data-state="ok"] { background: var(--card-on); --rim: rgba(255, 255, 255, .5); color: var(--on-accent); }
 .card[data-state="ok"] .tile { background: rgba(255, 255, 255, .2); color: var(--on-accent); }
@@ -179,7 +179,7 @@ button.chip:disabled { opacity: .45; pointer-events: none; }
 .card[data-state="wait"] .t-wait, .card:not([data-state]) .t-wait { animation: spin 3.2s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* little step button on a card, like the < > buttons of a setting row */
+ 
 .mini {
     position: absolute; right: calc(var(--u) * 6); bottom: calc(var(--u) * 5); width: calc(var(--u) * 22); height: calc(var(--u) * 14); border-radius: calc(var(--u) * 5); padding: calc(var(--u) * 1.5) calc(var(--u) * 5);
     background: rgba(0, 0, 0, .35); color: var(--text); font-size: calc(var(--u) * 6.6); line-height: calc(var(--u) * 11); text-align: center;
@@ -193,13 +193,13 @@ button.chip:disabled { opacity: .45; pointer-events: none; }
 #catalog-sound-list .card .note { right: calc(var(--u) * 34); }
 .card.lit[aria-disabled="true"] { opacity: 1; }
 
-/* empty page */
+ 
 .empty { grid-column: 1 / -1; grid-row: 1 / 4; position: relative; text-align: center; color: var(--dim); font-size: calc(var(--u) * 8.8); }
 .empty .logo { position: absolute; left: 50%; top: calc(var(--u) * 22); width: calc(var(--u) * 16); height: calc(var(--u) * 24); margin-left: calc(var(--u) * -8); color: color-mix(in srgb, var(--tint) 85%, transparent); animation: bob 2.5s ease-in-out infinite; }
 .empty span { position: absolute; left: calc(var(--u) * 20); right: calc(var(--u) * 20); top: calc(var(--u) * 64); line-height: calc(var(--u) * 10.6); }
 @keyframes bob { 50% { transform: translateY(calc(var(--u) * 2)); } }
 
-/* progress, log and footer */
+ 
 .bar { position: absolute; left: calc(var(--u) * 10); top: calc(var(--u) * 222.2); width: calc(var(--u) * 372); height: calc(var(--u) * 3.4); border-radius: calc(var(--u) * 1.7); background: rgba(0, 0, 0, .4); overflow: hidden; visibility: hidden; z-index: 2; }
 .bar.on { visibility: visible; }
 .bar div { height: 100%; width: 0; border-radius: calc(var(--u) * 1.7); background: var(--tint); transition: width .25s ease; }
@@ -267,7 +267,7 @@ button.chip:disabled { opacity: .45; pointer-events: none; }
     </nav>
     <div class="rule"></div>
 
-    <!-- Overview -->
+    
     <section class="screen" id="screen-overview">
         <div class="head">
             <h2>Overview</h2><p>Check, patch and launch</p>
@@ -288,7 +288,7 @@ button.chip:disabled { opacity: .45; pointer-events: none; }
         <div class="foot"><div class="hint" id="hint"></div></div>
     </section>
 
-    <!-- Log (a sub page, opened from Overview) -->
+    
     <section class="screen" id="screen-log" hidden>
         <div class="head sub">
             <button class="back" id="log-back" aria-label="Back"><svg class="i"><use href="#i-left"/></svg></button>
@@ -297,7 +297,7 @@ button.chip:disabled { opacity: .45; pointer-events: none; }
         <div class="log" id="log" role="log"></div>
     </section>
 
-    <!-- Inventions -->
+    
     <section class="screen" id="screen-inventions" hidden>
         <div class="head">
             <h2>Inventions</h2><p>Public BlueStar items</p>
@@ -307,7 +307,7 @@ button.chip:disabled { opacity: .45; pointer-events: none; }
         <div class="foot"><div class="hint" id="invention-hint">Tap an item to install its JSON into unityitems</div><div class="pager" id="invention-pager"></div></div>
     </section>
 
-    <!-- Sounds -->
+    
     <section class="screen" id="screen-catalog-sounds" hidden>
         <div class="head">
             <h2>Sounds</h2><p>BlueStar sounds for the Sound Board</p>
@@ -335,7 +335,7 @@ let inventionRoom = 0;
 let advanceInventions = false;
 let lastState = {};
 
-/* ---------- navigation ---------- */
+ 
 function showScreen(name) {
     for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.id !== 'screen-' + name;
     find('soundpill').hidden = name !== 'catalog-sounds';
@@ -350,7 +350,7 @@ function activateTab(tab) {
     if (tab === 'catalog-sounds') window.Native?.catalogSounds();
 }
 
-/* ---------- cards ---------- */
+ 
 const svg = (id, cls) => {
     const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     node.setAttribute('class', 'i' + (cls ? ' ' + cls : ''));
@@ -399,7 +399,7 @@ function emptyPage(text) {
     return box;
 }
 
-/* ---------- footer pager: < dots > like the in-game board ---------- */
+ 
 function pager(host, count, page, go) {
     host.replaceChildren();
     if (count <= 1) return;
@@ -423,7 +423,7 @@ function pager(host, count, page, go) {
     host.append(back, middle, step('i-right', 1));
 }
 
-/* ---------- Inventions ---------- */
+ 
 function renderInventions(state) {
     const entries = Array.isArray(state.inventions) ? state.inventions : [];
     const signature = JSON.stringify([entries, state.inventionsHasMore, state.inventionsLoaded, state.busy, inventionPage]);
@@ -452,7 +452,7 @@ function renderInventions(state) {
     });
 }
 
-/* ---------- Sounds ---------- */
+ 
 function renderSounds(state) {
     const entries = Array.isArray(state.catalogSounds) ? state.catalogSounds : [];
     allCatalogSounds = entries;
@@ -489,7 +489,7 @@ function renderSounds(state) {
     });
 }
 
-/* ---------- Overview ---------- */
+ 
 function check(id, part) {
     const row = find(id);
     row.dataset.state = part.state;
@@ -539,7 +539,7 @@ find('refresh-inventions').onclick = () => { inventionPage = 0; renderedInventio
 find('refresh-catalog-sounds').onclick = () => { soundPage = 0; renderedSounds = ''; window.Native?.catalogSounds(); };
 find('sound-search').oninput = () => { soundPage = 0; renderedSounds = ''; renderSounds({ ...lastState, catalogSounds: allCatalogSounds, catalogSoundsLoaded: true }); };
 
-/* ---------- board background: the same vignette + constellation sky as PaintShell ---------- */
+ 
 const vig = find('vig');
 const sky = find('sky');
 const vctx = vig.getContext('2d');
