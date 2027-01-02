@@ -289,6 +289,36 @@ add_library(BloodedAC SHARED
         src/Overlay/XrHook.cpp
         src/Overlay/XrMenuBridge.cpp
         src/Overlay/XrOverlay.cpp
+        src/Event/Countdown.cpp
+        src/Event/Guard.cpp
+        src/Event/Message.cpp
+        src/Game/NetObject.cpp
+        src/Menu/Coach.cpp
+        src/Menu/Lesson.cpp
+        src/Menu/Tutorial.cpp
+        src/Mods/Arms.cpp
+        src/Mods/BodyCraft.cpp
+        src/Mods/BodyShell.cpp
+        src/Mods/BodyTrim.cpp
+        src/Mods/CarBody.cpp
+        src/Mods/CarCrowd.cpp
+        src/Mods/CarDash.cpp
+        src/Mods/CarDoor.cpp
+        src/Mods/CarItems.cpp
+        src/Mods/CarModel.cpp
+        src/Mods/CarNote.cpp
+        src/Mods/CarParts.cpp
+        src/Mods/CarPlace.cpp
+        src/Mods/DevMode.cpp
+        src/Mods/Missiles.cpp
+        src/Mods/MobAccess.cpp
+        src/Mods/MonsterGrab.cpp
+        src/Mods/Monsters.cpp
+        src/Mods/PetShow.cpp
+        src/Mods/Rockets.cpp
+        src/Mods/RoomHost.cpp
+        src/Mods/Strike.cpp
+        src/Mods/Survival.cpp
         assets/Assets.S
         extern/imgui/imgui.cpp
         extern/imgui/imgui_draw.cpp
