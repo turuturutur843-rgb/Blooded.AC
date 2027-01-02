@@ -49,6 +49,8 @@ namespace BloodedVR::Online {
         constexpr double kRefusedWait = 900.0;
         constexpr double kPingGap = 25.0;
         constexpr double kSilence = 70.0;
+        constexpr int kCalmWait = 250;
+        constexpr int kQuickWait = 40;
         constexpr double kCarGap = 0.8;
         constexpr double kAsleep = 15.0;
         constexpr double kOpenGap = 3.0;
@@ -74,6 +76,7 @@ namespace BloodedVR::Online {
         std::mutex lock;
         std::condition_variable changed;
         std::string status = "Off";
+        std::atomic<bool> hurry{false};
         bool connected = false;
         bool botAIEnabled = false;
         bool fishVoiceEnabled = false;
@@ -787,7 +790,12 @@ namespace BloodedVR::Online {
             double nextPing = Runtime::Now() + kPingGap;
             double nextBanCheck = Runtime::Now() + 5.0;
             double nextRoomRefresh = Runtime::Now() + 5.0;
+            bool quick = false;
             while (true) {
+                if (quick != hurry.load()) {
+                    quick = hurry.load();
+                    link.SetWait(quick ? kQuickWait : kCalmWait);
+                }
                 for (const std::string& text : link.Receive()) {
                     Handle(text, claimed);
                     if (!Connected()) continue;
@@ -1209,6 +1217,8 @@ namespace BloodedVR::Online {
     }
 
     bool Locked() { return Runtime::Locked(); }
+
+    void SetHurry(bool on) { hurry = on; }
 
     void StandIn(const std::string& room) {
         std::scoped_lock guard(lock);
