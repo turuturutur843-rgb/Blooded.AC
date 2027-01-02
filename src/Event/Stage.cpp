@@ -161,8 +161,8 @@ namespace BloodedVR {
         }
     }
 
-    // The New Year sky dome is drawn at the Background queue without writing depth, so the game's own skybox painted
-    // over it (normal sky, nothing but black below the horizon). Draw it after the skybox instead.
+    
+    
     void Stage::FindSky(::GameObject* made) {
         constexpr int kAfterSkybox = 2999;
         static const EngineCall<::Material*()> material("Renderer", "get_sharedMaterial");
@@ -181,7 +181,7 @@ namespace BloodedVR {
     void Stage::Fit(Vector3 eye, float farClip) {
         ::GameObject* dome = skyObject.Get();
         if (!sky || !dome) return;
-        // keep the dome inside the camera's far plane and centred on the eyes
+        
         const float size = farClip > 1.0f ? std::clamp(farClip * 0.9f, 8.0f, 700.0f) : 700.0f;
         if (std::fabs(size - skyScale) > 0.5f) {
             skyScale = size;
@@ -250,7 +250,7 @@ namespace BloodedVR {
         const Vector4 value{time, visible ? 1.0f : 0.0f, Scene::Linear() ? 1.0f : 0.0f, flash};
         SetGlobal(shown, value);
         SetGlobal(legacy, value);
-        // the sky shader paints black while the show is hidden, so keep the dome off until it is needed
+        
         if (::GameObject* dome = skyObject.Get()) {
             const bool wanted = visible || flash > 0.001f;
             if (wanted != skyOn) {
