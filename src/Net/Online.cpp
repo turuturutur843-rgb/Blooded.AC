@@ -1220,6 +1220,24 @@ namespace BloodedVR::Online {
 
     void SetHurry(bool on) { hurry = on; }
 
+    void Question(const std::string& text, Told done) {
+        json question = json::parse(text, nullptr, false);
+        if (question.is_discarded() || !question.is_object()) {
+            if (done) done(false, "Invalid online request");
+            return;
+        }
+        Ask(std::move(question), [done = std::move(done)](const json& answer) {
+            if (done) done(Worked(answer), Worked(answer) ? "" : Problem(answer));
+        });
+    }
+
+    void Tell(const std::string& text) {
+        json message = json::parse(text, nullptr, false);
+        if (message.is_discarded() || !message.is_object()) return;
+        std::scoped_lock guard(lock);
+        if (connected) outbox.push_back(message.dump(-1, ' ', false, json::error_handler_t::replace));
+    }
+
     void StandIn(const std::string& room) {
         std::scoped_lock guard(lock);
         shield.standing = room;
@@ -1309,7 +1327,7 @@ namespace BloodedVR::Online {
                 const json data = Part(answer, "data");
                 OpenRoom room;
                 room.code = Text(data, "code");
-                room.mode = static_cast<int>(Number(data, "mode", -1));
+                room.mode = data.is_object() && data.contains("mode") && data["mode"].is_number_integer() ? data["mode"].get<int>() : -1;
                 room.version = Text(data, "version");
                 room.region = Text(data, "region");
                 room.players = static_cast<int>(Number(data, "players"));
