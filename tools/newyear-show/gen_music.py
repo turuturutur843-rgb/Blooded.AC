@@ -27,8 +27,8 @@ from pathlib import Path
 import numpy as np
 
 SR = 44100
-MIDNIGHT = 150.0   # must match NewYearBuild.Midnight
-DUR = 214.0        # must match the show end (NewYearBuild: Midnight + 64)
+MIDNIGHT = 150.0   
+DUR = 214.0        
 N = int(SR * DUR)
 M = MIDNIGHT
 BAR = 2.0
@@ -38,17 +38,17 @@ OUT = Path(__file__).resolve().parents[2] / "server" / "events" / "newyear"
 OUT.mkdir(parents=True, exist_ok=True)
 WAV = Path(__file__).resolve().parent / "sound.wav"
 
-# The edit after midnight. Must match NewYearBuild.cs (SlideStart, SlideLength, FastStart, TitleStart, OwnerStart)
-# and the beat flashes in Sky.shader. Every cut is on the 0.5 s beat grid.
-SLIDE_START, SLIDE_LEN, SLIDE_COUNT = MIDNIGHT + 10.0, 2.0, 8      # round 1: 8 slides, 2 s each (160-176)
-FAST_START, FAST_LEN = SLIDE_START + SLIDE_COUNT * SLIDE_LEN, 1.0  # round 2: same 8 slides, 1 s each (176-184)
-TITLE_START = FAST_START + SLIDE_COUNT * FAST_LEN                  # 184 title slam
-OWNER_START = MIDNIGHT + 40.5                                      # 190.5 THE OWNER OF BLOODED.AC
+
+
+SLIDE_START, SLIDE_LEN, SLIDE_COUNT = MIDNIGHT + 10.0, 2.0, 8      
+FAST_START, FAST_LEN = SLIDE_START + SLIDE_COUNT * SLIDE_LEN, 1.0  
+TITLE_START = FAST_START + SLIDE_COUNT * FAST_LEN                  
+OWNER_START = MIDNIGHT + 40.5                                      
 SLIDE_STARTS = [SLIDE_START + i * SLIDE_LEN for i in range(SLIDE_COUNT)]
 FAST_STARTS = [FAST_START + i * FAST_LEN for i in range(SLIDE_COUNT)]
 
-# Volleys, copied from Sky.shader: (name, start, spacing, count, level).
-# The burst happens at start + k*spacing; the rocket launches 0.75 s earlier.
+
+
 VOLLEYS = [
     ("quiet", 7.0, 4.5, 14, 0.55),
     ("warm", 69.0, 2.5, 16, 0.65),
@@ -63,7 +63,7 @@ VOLLEYS = [
 LAUNCH = 0.75
 
 
-# ----------------------------------------------------------------------- buses
+
 class Bus:
     def __init__(self):
         self.l = np.zeros(N, dtype=np.float32)
@@ -71,10 +71,10 @@ class Bus:
 
 
 BUS = {k: Bus() for k in ("drums", "mus", "bass", "lead", "fx")}
-SEND_HALL = Bus()    # long reverb send
-SEND_PLATE = Bus()   # short reverb send
-SEND_DELAY = Bus()   # ping-pong delay send
-KICKS = []           # (time, depth) for the sidechain
+SEND_HALL = Bus()    
+SEND_PLATE = Bus()   
+SEND_DELAY = Bus()   
+KICKS = []           
 
 
 def _pan(pan):
@@ -151,7 +151,7 @@ def noise(n):
     return rng.standard_normal(n)
 
 
-# --------------------------------------------------------------------- drums
+
 @lru_cache(maxsize=None)
 def kick(hard=1):
     n = int(0.5 * SR)
@@ -187,7 +187,7 @@ def clap():
 
 @lru_cache(maxsize=None)
 def hat(kind=0):
-    # 0 closed, 1 open, 2 ghost
+    
     n = int((0.28 if kind == 1 else 0.07) * SR)
     t = tt(n)
     x = highpass(noise(n), 3) * np.exp(-t * (16.0 if kind == 1 else 90.0))
@@ -247,7 +247,7 @@ def impact(big=1):
     return np.tanh((boom_ + sub + body + tail) * 0.9).astype(np.float32)
 
 
-# ---------------------------------------------------------------- fireworks
+
 @lru_cache(maxsize=None)
 def whoosh(variant):
     n = int(LAUNCH * SR)
@@ -284,7 +284,7 @@ def fountain(dur, gain=1.0):
     return ((base + cr) * env_ar(n, min(1.5, dur / 3), dur * 0.35) * gain).astype(np.float32)
 
 
-# ---------------------------------------------------------------- pitched
+
 @lru_cache(maxsize=None)
 def bell(freq, dur=1.6, decay=3.2, bright=1.0):
     n = int(dur * SR)
@@ -295,7 +295,7 @@ def bell(freq, dur=1.6, decay=3.2, bright=1.0):
         if freq * ratio > 12000.0:
             continue
         w += amp * np.sin(2 * np.pi * freq * ratio * t + ratio) * np.exp(-t * decay * dm)
-    w += 0.25 * np.sin(2 * np.pi * freq * 1.003 * t) * np.exp(-t * decay * 0.8)   # beating
+    w += 0.25 * np.sin(2 * np.pi * freq * 1.003 * t) * np.exp(-t * decay * 0.8)   
     atk = int(0.003 * SR)
     w[:atk] *= np.linspace(0, 1, atk)
     w *= env_ar(n, 0.0, 0.05)
@@ -407,9 +407,9 @@ def tick(freq=1500.0):
     return (w * 0.6).astype(np.float32)
 
 
-# --------------------------------------------------------------------- music
+
 CHORDS = {
-    # name: (bass midi, chord tones around C4)
+    
     "C": (36, [60, 64, 67]),
     "G": (43, [59, 62, 67]),
     "Am": (45, [57, 60, 64]),
@@ -421,7 +421,7 @@ def bar_chords(start, end, names):
     return [(start + i * BAR, names[i % len(names)]) for i in range(int(round((end - start) / BAR)))]
 
 
-ALS_CHORDS = ["C", "G", "C", "F", "C", "G", "F", "C"]   # one per bar of Auld Lang Syne
+ALS_CHORDS = ["C", "G", "C", "F", "C", "G", "F", "C"]   
 
 PLAN = []
 PLAN += bar_chords(0.0, 8.0, ["C", "G", "Am", "F"])
@@ -436,11 +436,11 @@ PLAN += bar_chords(192.0, 200.0, ["C", "F", "C", "F"])
 PLAN += [(200.0, "G"), (202.0, "C"), (204.0, "C"), (206.0, "C"), (208.0, "G"), (210.0, "F"), (212.0, "C")]
 PLAN.sort()
 
-# Auld Lang Syne (traditional, public domain) in C major: (midi, beats), 4/4, one-beat pickup first.
-# A: Should auld acquaintance be forgot / and never brought to mind
+
+
 PH_A = [(67, 1), (72, 1.5), (72, .5), (72, 1), (76, 1), (74, 1.5), (72, .5), (74, 1), (76, 1),
         (72, 1.5), (72, .5), (76, 1), (79, 1), (81, 4)]
-# B: Should auld acquaintance be forgot / and days of auld lang syne
+
 PH_B = [(81, 1), (79, 1.5), (76, .5), (76, 1), (72, 1), (74, 1.5), (72, .5), (74, 1), (76, 1),
         (72, 1.5), (69, .5), (69, 1), (67, 1), (72, 4)]
 
@@ -458,7 +458,7 @@ def melody_events(notes, start, speed=1.0, trim_last=0.0):
     return ev, t
 
 
-# ----------------------------------------------------------- arrangement helpers
+
 def kick_at(t, gain=1.0, hard=1, depth=0.55):
     add("drums", t, kick(hard), gain * 0.95, 0.0)
     KICKS.append((t, depth))
@@ -498,7 +498,7 @@ def drum_bar(start, level, style):
 
 
 BASS_PATTERNS = {
-    # (offset in beats, semitones above root, length in beats)
+    
     "sub": [(0.0, 0, 3.8)],
     "pulse": [(i * 0.5, 12 if i == 7 else 0, 0.45) for i in range(8)],
     "off": [(0.25 + i * 0.5, [0, 12, 0, 7][i % 4], 0.22) for i in range(8)],
@@ -564,16 +564,16 @@ def offbeat_stabs(t, chord, level, offsets, octave=12, hall=0.2):
         add("mus", t + off, st, level, 0.0, hall=hall)
 
 
-# ---------------------------------------------------------------------- build
+
 def build_music():
-    # --- intro 0-8: pad swell and a rising bell arpeggio
+    
     add("mus", 0.0, pad([60, 67, 72, 76, 79], 8.6, 3.0, 0.6, 0.7, 0.1), 0.12, hall=0.6)
     for i, m in enumerate([72, 76, 79, 84, 88, 91, 96, 91]):
         add("lead", 0.5 + i * 0.7, bell(hz(m), 2.0, 2.6), 0.09, (-0.5 if i % 2 else 0.5), hall=0.8, delay=0.35)
     for i, semis in enumerate([0, 7, 12, 7, 4, 7, 12]):
         add("mus", 1.0 + i, pluck(hz(48 + semis), 0.9, 0.5), 0.07, 0.0, hall=0.5)
 
-    # --- 8-150: bar-by-bar arrangement
+    
     for bi, (t, name) in enumerate(PLAN):
         if t < 8.0 or t >= M:
             continue
@@ -609,12 +609,12 @@ def build_music():
                     motif_bar(t, name, bi + 3, 0.05, "bell")
             if t >= 98.0:
                 offbeat_stabs(t, name, 0.14, (0.25, 0.75, 1.25, 1.75), hall=0.15)
-            if t >= 120.0:   # snare build over the last four bars of the slides
+            if t >= 120.0:   
                 k = int((t - 120.0) / BAR)
                 hits = [8, 8, 12, 16][min(k, 3)]
                 for i in range(hits):
                     add("drums", t + i * (BAR / hits), snare(1), 0.16 + 0.06 * (k + i / hits), 0.1 * np.sin(i), plate=0.3)
-        elif t < 140.0:   # GET READY: drums thin out, suspended pads
+        elif t < 140.0:   
             lv = (t - 128.0) / 12.0
             pad_bar(t, name, 0.14, atk=0.5, rel=0.5, bright=0.7)
             bass_bar(t, name, 0.18 + 0.05 * lv, "sub")
@@ -625,17 +625,17 @@ def build_music():
                 add("drums", t + 1.5, clap(), 0.2, 0.0, plate=0.3)
             arp_bar(t, name, 0.07, 16, hall=0.4, delay=0.35)
             motif_bar(t, name, bi, 0.08, "bell", sparse=True)
-        else:             # 140-150: tense countdown, tremolo-ish pad on Am / F / G
+        else:             
             lv = (t - 140.0) / 10.0
             notes = CHORDS[name][1]
             add("mus", t, pad([notes[0] - 12, notes[0], notes[1], notes[2]], BAR + 0.1, 0.6, 0.3, 0.8, 0.5), 0.12 + 0.05 * lv, hall=0.3)
             bass_bar(t, name, 0.20, "sub")
 
-    # tension pieces for 140-150
+    
     add("fx", M - 14.0, riser(14.0), 0.34, 0.0, hall=0.15)
     add("fx", M - 38.0, riser(8.0, 150.0, 1400.0), 0.13, 0.0)
     add("fx", M - 8.0, riser(8.0, 400.0, 3200.0), 0.22, 0.0)
-    for k in range(10):   # one tick per digit 10..1 (digits show at M-10+k)
+    for k in range(10):   
         t = M - 10.0 + k
         add("lead", t, tick(1300.0 + k * 70.0), 0.38 + 0.035 * k, -0.25 if k % 2 else 0.25, plate=0.15)
         add("lead", t + 0.5, tick(900.0 + k * 40.0), 0.15, 0.0)
@@ -643,7 +643,7 @@ def build_music():
             kick_at(t, 0.55 + 0.05 * k, 1, 0.4)
         if k >= 5:
             kick_at(t + 0.5, 0.35 + 0.05 * (k - 5), 0, 0.3)
-    t, gap, i = M - 4.0, 0.25, 0   # snare roll that speeds up into midnight
+    t, gap, i = M - 4.0, 0.25, 0   
     while t < M - 0.05:
         add("drums", t, snare(1), 0.16 + 0.34 * (1.0 - (M - t) / 4.0), 0.12 * np.sin(i), plate=0.3, hall=0.1)
         t += gap
@@ -652,7 +652,7 @@ def build_music():
     for i, f in enumerate([140.0, 120.0, 100.0, 90.0]):
         add("drums", M - 1.0 + i * 0.25, tom(f), 0.35, [-0.4, -0.1, 0.1, 0.4][i], hall=0.2)
 
-    # --- the big midnight hit at exactly M (a 0.22 s vacuum in master() precedes it)
+    
     add("fx", M, impact(1), 0.9, 0.0, hall=0.12)
     add("fx", M, crash(3.2), 0.55, 0.0, hall=0.25)
     kick_at(M, 1.0, 1, 0.75)
@@ -663,7 +663,7 @@ def build_music():
         add("lead", M, bell(hz(mm), 4.0, 1.2), g, 0.0, hall=0.6)
     for mm in (72, 76, 79, 84):
         add("lead", M, saw_lead(hz(mm), 1.8), 0.12, 0.0, hall=0.4, plate=0.1)
-    # twelve strokes, one per beat (150, 150.5 ... 155.5): the first is a big layered bell
+    
     add("lead", M, big_bell(hz(48), 8.0, 0.45), 0.85, 0.0, hall=0.35)
     for k in range(12):
         tk = M + k * 0.5
@@ -673,7 +673,7 @@ def build_music():
     add("bass", M, bass_note(36, 1.8), 0.55, 0.0)
     add("bass", M + 2.0, bass_note(43, 1.8), 0.40, 0.0)
 
-    # --- 150-160: celebration
+    
     for bi, (t, name) in enumerate(PLAN):
         if t < M or t >= 160.0:
             continue
@@ -687,8 +687,8 @@ def build_music():
         if t > M and bi % 2 == 0:
             add("fx", t - 1.0, reverse_crash(1.0), 0.18, 0.0)
             add("fx", t, crash(2.5), 0.28, 0.0, hall=0.2)
-    # '2027' written in the sky (Year2027 in Sky.shader): the digits wipe in from M+2.2 to M+3.8,
-    # hold, then fade out M+8.2 .. M+10.7. One rising bell per digit, then a shimmer.
+    
+    
     for i, mm in enumerate([84, 88, 91, 96]):
         add("lead", M + 2.2 + i * 0.4, bell(hz(mm), 2.0, 2.4), 0.14, (-0.6 + 0.4 * i), hall=0.7, delay=0.4)
     for i, mm in enumerate([79, 83, 86, 91, 95, 98, 103, 107]):
@@ -701,17 +701,17 @@ def build_music():
         tc += r2.uniform(0.12, 0.35)
     add("fx", M + 9.8, reverse_crash(0.9), 0.22, 0.0, hall=0.2)
 
-    # "BLOODED.AC" written in the sky (BloodedWrite in Sky.shader) at M+11.5 and M+43.5: the letters wipe in over 2.2 s,
-    # one soft rising bell per letter (pentatonic, fits the tune), and a small shimmer at the end.
+    
+    
     for ts, lvl in ((M + 11.5, 0.06), (M + 43.5, 0.08)):
         for i, mm in enumerate([84, 86, 88, 91, 93, 96, 98, 100, 103, 108]):
             add("lead", ts + i * 0.22, bell(hz(mm), 1.4, 3.0), lvl, -0.7 + 0.15 * i, hall=0.7, delay=0.4)
         add("fx", ts + 2.4, reverse_crash(0.6), 0.10, 0.0, hall=0.2)
 
-    # --- 160-192 Auld Lang Syne. Pickup at 159.5; bar 1 at 160; phrase B pickup at 167.5; next verse pickup at 175.5.
+    
     for v in range(2):
         vs = 160.0 + 16.0 * v
-        ev_a, end_a = melody_events(PH_A, vs - 0.5, 1.0, trim_last=1.0)   # last note 3 beats, then the pickup of B
+        ev_a, end_a = melody_events(PH_A, vs - 0.5, 1.0, trim_last=1.0)   
         ev_b, _ = melody_events(PH_B, end_a, 1.0, trim_last=(1.0 if v == 0 else 0.0))
         for m, tn, d in ev_a + ev_b:
             f = hz(m)
@@ -728,21 +728,21 @@ def build_music():
             arp_bar(bt, c, 0.07 if v == 0 else 0.08, 8 if v == 0 else 16, hall=0.45, delay=0.35, octave=0)
             if v == 0:
                 bass_bar(bt, c, 0.24, "pulse")
-                drum_bar(bt, 0.8, "four")      # four on the floor from 160, the edit needs a beat
+                drum_bar(bt, 0.8, "four")      
             else:
                 bass_bar(bt, c, 0.28, "pulse")
                 drum_bar(bt, 0.9, "full")
-        add("bass", vs + 13.5, bass_note(43, 0.5), 0.2, 0.0)   # bar 7: F, then G on beat 4
-    add("fx", 176.0 - 2.0, reverse_crash(2.0), 0.28, 0.0, hall=0.2)   # lift into verse 2
+        add("bass", vs + 13.5, bass_note(43, 0.5), 0.2, 0.0)   
+    add("fx", 176.0 - 2.0, reverse_crash(2.0), 0.28, 0.0, hall=0.2)   
     add("fx", 176.0, crash(3.0), 0.35, 0.0, hall=0.25)
     add("fx", 160.0 - 0.6, reverse_crash(0.6), 0.15, 0.0, hall=0.2)
-    r3 = np.random.default_rng(77)   # lantern chimes, sparse
+    r3 = np.random.default_rng(77)   
     tc = M + 12.0
     while tc < M + 40.0:
         add("lead", tc, bell(hz(int(r3.choice([84, 88, 91, 93, 96]))), 1.4, 3.6), 0.035, r3.uniform(-0.8, 0.8), hall=0.8, delay=0.4)
         tc += r3.uniform(0.7, 1.6)
 
-    # --- 192-204 finale. The M+42 volley runs 192 .. 201.2.
+    
     fs = M + 42.0
     for bi, (t, name) in enumerate(PLAN):
         if t < fs or t >= 202.0:
@@ -755,7 +755,7 @@ def build_music():
         if int((t - fs) / BAR) % 2 == 0:
             add("fx", t, crash(2.8), 0.34, 0.0, hall=0.2)
         add("fx", t - 0.5, reverse_crash(0.5), 0.12, 0.0)
-    # the tune at double speed: A then B (191.75 .. 200.0)
+    
     ev_a, end_a = melody_events(PH_A, fs - 0.25, 2.0, trim_last=1.0)
     ev_b, _ = melody_events(PH_B, end_a, 2.0)
     for m, tn, d in ev_a + ev_b:
@@ -764,12 +764,12 @@ def build_music():
         add("lead", tn, saw_lead(f, dd * 0.95 + 0.05), 0.22, 0.0, hall=0.3, plate=0.1, delay=0.15)
         add("lead", tn, bell(f * 2.0, 1.2, 3.4), 0.08, 0.3, hall=0.4)
         add("lead", tn, flute(f / 2.0, dd * 0.95 + 0.05), 0.10, -0.3, hall=0.3)
-    for i, m in enumerate([72, 76, 79, 84, 88, 91, 96, 100]):   # run up to the last burst
+    for i, m in enumerate([72, 76, 79, 84, 88, 91, 96, 100]):   
         add("lead", 200.0 + i * 0.125, bell(hz(m), 1.4, 3.0), 0.12, (-0.5 if i % 2 else 0.5), hall=0.6)
     add("fx", 200.0, riser(2.0, 600.0, 3600.0), 0.25, 0.0)
     for i in range(16):
         add("drums", 200.0 + i * 0.125, snare(1), 0.16 + 0.016 * i, 0.1 * np.sin(i), plate=0.3)
-    # final chord at 202
+    
     add("fx", 202.0, impact(1), 0.8, 0.0, hall=0.2)
     add("fx", 202.0, crash(4.0), 0.55, 0.0, hall=0.3)
     kick_at(202.0, 1.0, 1, 0.7)
@@ -781,7 +781,7 @@ def build_music():
         add("lead", 202.0, saw_lead(hz(mm), 2.0), 0.12, 0.0, hall=0.4, plate=0.1)
     add("bass", 202.0, bass_note(36, 2.0), 0.5, 0.0)
 
-    # --- outro 204-214: music-box ALS phrase B (pickup A at 205.5, final C held 212 -> 214)
+    
     add("mus", 204.0, pad([48, 55, 60, 64, 67], 10.0, 1.2, 4.0, 0.5, 0.1), 0.11, hall=0.7)
     ev, _ = melody_events(PH_B, 205.5, 1.0)
     for m, tn, d in ev:
@@ -797,8 +797,8 @@ def build_music():
     for i, m in enumerate([96, 100, 103, 108]):
         add("lead", 212.0 + i * 0.3, bell(hz(m), 2.0, 3.0), 0.04, (-0.6 + 0.4 * i), hall=0.9)
 
-    # --- slide cues: reverse crash into each start, bell and soft crash on it
-    # Cut cues for the edit: a hit on every cut (whoosh into the 2 s cuts), bigger on the title slam and the owner card
+    
+    
     for i, t0 in enumerate(SLIDE_STARTS):
         add("fx", t0 - 0.3, whoosh(i % 6), 0.08, 0.5 * np.sin(i * 1.7), hall=0.1)
         add("fx", t0, impact(0), 0.10, 0.0, hall=0.1)
@@ -809,18 +809,18 @@ def build_music():
     add("fx", TITLE_START - 0.8, reverse_crash(0.8), 0.18, 0.0, hall=0.2)
     add("fx", TITLE_START, crash(2.4), 0.26, 0.0, hall=0.2)
     add("fx", TITLE_START, impact(1), 0.30, 0.0, hall=0.2)
-    for i in range(16):   # snare run-up into the finale, 188 to 192
+    for i in range(16):   
         add("drums", 188.0 + i * 0.25, snare(1), 0.07 + 0.012 * i, 0.1 * np.sin(i), plate=0.3)
     add("fx", OWNER_START - 1.0, reverse_crash(1.0), 0.12, 0.0, hall=0.2)
     add("fx", OWNER_START, crash(2.0), 0.12, 0.0, hall=0.2)
     add("lead", OWNER_START, bell(hz(88), 1.8, 2.8), 0.09, 0.0, hall=0.6)
     add("lead", OWNER_START + 0.12, bell(hz(95), 1.4, 3.2), 0.05, 0.2, hall=0.6)
-    add("fx", 128.0 - 1.0, reverse_crash(1.0), 0.18, 0.0)   # GET READY card
+    add("fx", 128.0 - 1.0, reverse_crash(1.0), 0.18, 0.0)   
     add("fx", 128.0, crash(2.4), 0.20, 0.0, hall=0.3)
     add("lead", 128.0, bell(hz(84), 2.0, 2.4), 0.10, 0.0, hall=0.6)
-    add("fx", 140.0 - 0.4, reverse_crash(0.4), 0.10, 0.0)   # digit 10
+    add("fx", 140.0 - 0.4, reverse_crash(0.4), 0.10, 0.0)   
 
-    # --- fireworks: launch whoosh at burst - 0.75, boom at the burst
+    
     for vi, (name, s0, dt, count, level) in enumerate(VOLLEYS):
         for k in range(count):
             tb = s0 + k * dt
@@ -836,19 +836,19 @@ def build_music():
                 add("fx", tb - LAUNCH, whoosh(var), 0.20 * level, pan, hall=0.1)
             add("fx", tb, boom(var, size), 0.30 * level, pan, hall=0.35 if size > 0 else 0.2)
 
-    # --- fountains ignite at M-10 (half strength), M and M+42 (Fountains() in Sky.shader)
-    add("fx", 110.0, fountain(29.5, 0.3), 0.08, 0.0, hall=0.1)   # build-up fountains (110 to M-10.5)
+    
+    add("fx", 110.0, fountain(29.5, 0.3), 0.08, 0.0, hall=0.1)   
     add("fx", M - 10.0, fountain(9.7, 0.5), 0.12, 0.0, hall=0.1)
     add("fx", M, fountain(24.0, 0.9), 0.14, 0.0, hall=0.1)
     add("fx", M + 42.0, fountain(15.0, 0.9), 0.13, 0.0, hall=0.1)
-    # party volley and finale openers
+    
     add("fx", M + 8.0, crash(2.4), 0.25, 0.0, hall=0.25)
     add("fx", M + 42.0, crash(3.0), 0.30, 0.0, hall=0.3)
     add("fx", M + 42.0, impact(0), 0.5, 0.0, hall=0.2)
     kick_at(M + 42.0, 1.0, 1, 0.7)
 
 
-# ------------------------------------------------------------- processing
+
 def convolve_block(x, h, block=1 << 17):
     nfft = 1
     while nfft < block + len(h):
@@ -874,7 +874,7 @@ def make_ir(seconds, seed, predelay=0.02):
         x = r.standard_normal(n)
         mid, dark = smooth(x, 5), smooth(x, 14)
         mv = np.clip(t / (seconds * 0.7), 0.0, 1.0)
-        y = x * (1 - mv) ** 2 + mid * 2 * mv * (1 - mv) + dark * mv ** 2 * 1.4   # tail darkens over time
+        y = x * (1 - mv) ** 2 + mid * 2 * mv * (1 - mv) + dark * mv ** 2 * 1.4   
         y *= np.exp(-t * (6.9 / seconds)) * np.minimum(t * 40.0, 1.0)
         chans.append(np.concatenate([np.zeros(int(predelay * SR) + ch * 40), y]))
     size = max(len(c) for c in chans)
@@ -931,7 +931,7 @@ def master():
     out_l += convolve_block(SEND_PLATE.l, plate_ir[0]) * 0.55
     out_r += convolve_block(SEND_PLATE.r, plate_ir[1]) * 0.55
 
-    # 0.22 s vacuum right before midnight so the hit lands from near silence; M itself is untouched
+    
     a, b = int((M - 0.22) * SR), int(round(M * SR))
     ramp = int(0.02 * SR)
     vac = np.full(b - a, 0.04, dtype=np.float32)
@@ -939,19 +939,19 @@ def master():
     out_l[a:b] *= vac
     out_r[a:b] *= vac
 
-    # a touch of extra stereo width
+    
     mid = (out_l + out_r) * 0.5
     side = (out_l - out_r) * 0.5 * 1.25
     out_l, out_r = mid + side, mid - side
 
-    # dynamics plan (dB): calm intro, building slides, countdown, midnight, party, finale, outro
+    
     pts = [(0.0, -3.0), (8.0, -3.5), (38.0, -3.5), (98.0, -1.0), (128.0, -1.5), (140.0, -1.5), (149.0, 0.0),
            (150.0, 2.0), (160.0, 0.0), (176.0, 0.0), (192.0, 2.0), (202.0, 2.0), (204.0, -1.0), (214.0, -3.0)]
     cur = (10.0 ** (np.interp(np.arange(N) / SR, [p[0] for p in pts], [p[1] for p in pts]) / 20.0)).astype(np.float32)
     out_l *= cur
     out_r *= cur
 
-    # limiter: 10 ms peak blocks, fast attack (min over neighbours), slow release
+    
     thr = 0.80
     pk = np.maximum(np.abs(out_l), np.abs(out_r))
     blk = SR // 100
@@ -970,7 +970,7 @@ def master():
     out_l = np.tanh(out_l * 1.05) / np.tanh(1.05)
     out_r = np.tanh(out_r * 1.05) / np.tanh(1.05)
 
-    s = 0.708 / max(np.max(np.abs(out_l)), np.max(np.abs(out_r)), 1e-6)   # peak -3 dBFS (leaves room for mp3 overshoot)
+    s = 0.708 / max(np.max(np.abs(out_l)), np.max(np.abs(out_r)), 1e-6)   
     out_l *= s
     out_r *= s
     fi = int(0.05 * SR)
