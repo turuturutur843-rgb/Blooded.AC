@@ -5,6 +5,14 @@
 #include <cstdint>
 
 namespace BloodedVR::EngineVoice {
+    struct Ear {
+        float left = 1.0f;
+        float right = 1.0f;
+    };
+
+    Ear From(float right, float distance, float volume = 1.0f);
+    void Other(std::uint32_t id, const EngineSound::State& state, double now, Ear ear);
+    void Leave(std::uint32_t id);
     void Set(const EngineSound::State& state, float others, double now);
     void Stop();
     bool Quiet();
