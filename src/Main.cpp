@@ -25,6 +25,7 @@
 #include "Mods.hpp"
 #include "CarMode.hpp"
 #include "Concert.hpp"
+#include "Royale.hpp"
 #include "EndlessGuns.hpp"
 #include "Holding.hpp"
 #include "ItemLock.hpp"
@@ -236,6 +237,7 @@ namespace {
         Experimental::Tick();
         MenuUsers::Tick();
         Concert::Tick();
+        Royale::Tick();
         Game::TickEffects();
         Labels::Tick();
         const double menuStart = Runtime::Now();
