@@ -136,6 +136,18 @@ namespace BloodedVR::Pages {
             return rows;
         }
 
+        std::vector<Row> ButtonPickRows(Setting& setting, const std::string& tooltip, const std::string& wanted = "") {
+            std::vector<Row> rows;
+            for (int i = 0; i < static_cast<int>(setting.options.size()); ++i) {
+                if (!wanted.empty() && !Contains(setting.options[i], wanted)) continue;
+                Row row = ActionRow(setting.options[i], tooltip, [&setting, i] { setting.Set(static_cast<float>(i)); });
+                row.fixed = false;
+                row.active = setting.Int() == i;
+                rows.push_back(std::move(row));
+            }
+            return rows;
+        }
+
         std::string RoleMark(int role) {
             if (role < 0) return "";
             return role == Online::kOwner ? " [Owner]" : role == Online::kAdmin ? " [Admin]" : " [Menu]";
@@ -606,7 +618,7 @@ namespace BloodedVR::Pages {
                 rows.push_back(ActionRow("Save Item Names With Display Names", "Saves item IDs and readable display names to Blooded.AC/item_names.txt", ItemMods::LogItemNames));
                 return rows;
             }
-            if (category == Category::kPrefabList) return PickRows(Options::prefab, "Picks this for the prefab mods");
+            if (category == Category::kPrefabList) return ButtonPickRows(Options::prefab, "Picks this for the prefab mods");
             if (category == kThemes) return PickRows(Options::theme, "Uses this theme");
             if (category == Category::kWaypoints) return WaypointRows();
             if (category == Category::kKit) return KitRows();
@@ -681,7 +693,7 @@ namespace BloodedVR::Pages {
         if (wanted.empty()) return rows;
         for (Row& row : PickRows(Options::theme, "Uses this theme", wanted)) rows.push_back(std::move(row));
         for (Row& row : PickRows(Options::item, "Picks this for Spawn Item", wanted)) rows.push_back(std::move(row));
-        for (Row& row : PickRows(Options::prefab, "Picks this for the prefab mods", wanted)) rows.push_back(std::move(row));
+        for (Row& row : ButtonPickRows(Options::prefab, "Picks this for the prefab mods", wanted)) rows.push_back(std::move(row));
         return rows;
     }
 
