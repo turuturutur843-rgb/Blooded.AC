@@ -16,6 +16,7 @@ namespace BloodedVR::CarWheel {
     };
 
     inline constexpr float kTravel = 0.12f;
+    inline constexpr float kRadius = 0.17f;
 
     struct Rim {
         float radius = 0.17f;
