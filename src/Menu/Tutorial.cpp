@@ -6,6 +6,7 @@
 #include "Pages.hpp"
 #include "RobotVoice.hpp"
 #include "Room.hpp"
+#include "Online.hpp"
 #include "Sound.hpp"
 
 #include <algorithm>
@@ -57,7 +58,7 @@ namespace BloodedVR::Tutorial {
         double passed = 0.0;
 
         std::string Spoken(std::string text) {
-            constexpr std::pair<std::string_view, std::string_view> kSaid[] = {{"BloodedVR.AC", "BloodedVR A C,"}, {"N/A", "N A"}};
+            constexpr std::pair<std::string_view, std::string_view> kSaid[] = {{"Blooded.AC", "BloodedVR A C,"}, {"N/A", "N A"}};
             for (const auto& [written, said] : kSaid) {
                 for (std::size_t place = text.find(written); place != std::string::npos; place = text.find(written, place + said.size())) text.replace(place, written.size(), said);
             }
@@ -232,7 +233,7 @@ namespace BloodedVR::Tutorial {
         if (stage == Stage::Off) return;
         if (Runtime::Locked() || Runtime::Paused() || Options::menuStyle.Int() == 1) return Stop();
         if (stage == Stage::Asking) {
-            HandMenu::Teach(Question("Welcome to BloodedVR.AC! Is this your first time here? I can take you to your own room and show you how the menu works.",
+            HandMenu::Teach(Question("Welcome to Blooded.AC! Is this your first time here? I can take you to your own room and show you how the menu works.",
                                      {Button("No Thanks", false, Refuse), Button("Yes, Teach Me", true, Start)}));
         } else if (stage == Stage::Travelling) {
             Travel(now);
@@ -242,7 +243,13 @@ namespace BloodedVR::Tutorial {
             HandMenu::Teach(Question("That was the tutorial. Do you want to go to a public room and play with other people?",
                                      {Button("Stay Here", false, Leave), Button("Public Room", true, [] {
                                           Leave();
-                                          Room::JoinPublic();
+                                          Online::JoinRandom([](bool worked, const std::string& name, const std::string& code) {
+                                              if (!worked || code.empty()) {
+                                                  Runtime::Notify("Tutorial", name.empty() ? "No public room was found" : name);
+                                                  return;
+                                              }
+                                              Room::Join(code);
+                                          });
                                       })}));
         }
     }
