@@ -65,6 +65,8 @@ namespace BloodedVR {
 
         std::mutex taskLock;
         std::vector<std::function<void()>> tasks;
+        std::atomic<bool> locked{false};
+        std::atomic<bool> paused{false};
         std::mutex toastLock;
         std::deque<Toast> toasts;
         std::mutex playerLock;
@@ -545,6 +547,32 @@ namespace BloodedVR {
         void CheckSupport() {
             for (const auto& mod : Registry::Mods()) {
                 if (mod->supported) mod->available = Guard(mod->name, [&mod] { mod->available = mod->supported(); }) && mod->available.load();
+            }
+        }
+
+        bool Locked() { return locked.load(); }
+
+        void SetLocked(bool next) {
+            if (next) for (const auto& mod : Registry::Mods()) SetEnabled(*mod, false, false);
+            locked = next;
+        }
+
+        bool Paused() { return paused.load(); }
+
+        void SetPaused(bool next) {
+            if (paused.load() == next) return;
+            if (next) {
+                for (const auto& mod : Registry::Mods()) {
+                    const bool wasEnabled = mod->enabled.load();
+                    SetEnabled(*mod, false, false);
+                    mod->resting = wasEnabled;
+                }
+                paused = true;
+                return;
+            }
+            paused = false;
+            for (const auto& mod : Registry::Mods()) {
+                if (mod->resting.exchange(false)) SetEnabled(*mod, true, false);
             }
         }
 
