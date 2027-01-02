@@ -211,6 +211,8 @@ namespace BloodedVR::MenuUsers {
         return found == users.end() ? -1 : found->role;
     }
 
+    std::uint32_t NumberOf(NetPlayer* other) { return Id(other); }
+
     std::vector<std::pair<std::uint32_t, std::string>> InRoom() {
         std::vector<std::pair<std::uint32_t, std::string>> people;
         for (const User& user : users) {
