@@ -6,6 +6,11 @@
 #include <vector>
 
 namespace BloodedVR::Data {
+    struct Place {
+        const char* name;
+        float position[3];
+    };
+
     struct Theme {
         const char* name;
         float main[3];
