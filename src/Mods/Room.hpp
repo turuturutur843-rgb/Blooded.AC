@@ -3,7 +3,7 @@
 #include <string>
 
 namespace BloodedVR::Room {
-    inline constexpr const char* kMenuCode = "BLOODED.AC";
+    inline constexpr const char* kMenuCode = "BLOODEDAC";
 
     struct Place {
         std::string code;
