@@ -584,12 +584,16 @@ namespace BloodedVR::Online {
                             else if (action == "mod_press" && mod.type == ModType::Fixed) Runtime::Press(mod);
                             break;
                         }
-                    } else if (action == "setting_toggle" || action == "setting_step") {
+                    } else if (action == "setting_toggle" || action == "setting_step" || action == "setting_set") {
                         for (const auto& entry : Registry::Settings()) {
                             Setting& setting = *entry;
                             if (setting.key != name) continue;
                             if (action == "setting_toggle" && setting.kind == SettingKind::Toggle) setting.Set(setting.On() ? 0.0f : 1.0f);
                             else if (action == "setting_step") setting.Step(message.value("direction", 0));
+                            else if (action == "setting_set" && setting.kind == SettingKind::Choice) {
+                                const int value = message.value("value", -1);
+                                if (value >= 0 && value < static_cast<int>(setting.options.size())) setting.Set(static_cast<float>(value));
+                            }
                             break;
                         }
                     }
