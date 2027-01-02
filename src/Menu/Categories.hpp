@@ -125,7 +125,7 @@ namespace BloodedVR::Category {
             "Spider Walk", "Wall Assist", "No Slip", "Car Mode", "Teleport Gun", "Ender Pearl",
             "Home Trip", "Go Back", "Rewind", "Unstuck", "Void Rescue", "Show Waypoints",
             "Menu User Markers", "Join Menu Code", "Join Random Room", "Joinable", "Join Random Menu User", "Go To Last Room", "Leave Room", "Accept Room Teleports", "Titanic Concert", "New Year 2027", "Travis Concert", "Stickman Fight", "Skip 10 Seconds",
-            "RPC Blocker", "Size Changer", "Voice Changer", "Long Arms", "Unlock All Cosmetics", "Anti Mute", "Anti Voice Chat Ban", "Clean Mic", "Quick Wheel",
+            "RPC Blocker", "Size Changer", "Voice Changer", "Long Arms", "Unlock All Cosmetics", "Anti Mute", "Anti Voice Chat Ban", "Dev Mode", "Clean Mic", "Quick Wheel",
             "Punch Mod", "Powers Hurt Players", "Give Self Money", "Ghost Monkey", "Invisible", "Rig Gun", "Grab Rig",
             "Fake Lag", "Spin Bot", "Head Trick", "Night Vision", "Head Lamp", "Wrist Info",
             "Performance Mode", "Radar", "Player Names", "Player Boxes", "Player Tracers", "Show Whitelist Target", "Whitelist Spawn Picked Item At Hand", "Whitelist Spawn Picked Prefab At Hand", "Whitelist Play Picked Effect At Hand", "Whitelist Light Fire At Hand", "Whitelist Blast At Hand", "Whitelist Splash At Hand", "Whitelist Smoke Puff At Hand", "Whitelist Smoke Burst At Hand", "Whitelist Fire Projectile From Hand", "Loot Names",
