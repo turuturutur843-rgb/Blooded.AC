@@ -27,6 +27,7 @@ namespace BloodedVR::CarSim {
         float grip = 1.0f;
         float idle = 0.0f;
         float redline = 0.0f;
+        float drift = 0.0f;
         int speeds = 0;
         int kind = 0;
         Flight::Limits air;
@@ -53,6 +54,7 @@ namespace BloodedVR::CarSim {
         float Rpm() const { return rpm; }
         float Redline() const { return redline; }
         float Slip() const { return slip; }
+        float Slide() const { return slide; }
         int Gear() const { return gear; }
         bool Shifting() const { return shiftLeft > 0.0f; }
         float Shake() const { return craft == Flight::Craft::None ? slip : wings.Stall() * (wings.Flying() ? 1.0f : 0.0f); }
@@ -68,6 +70,7 @@ namespace BloodedVR::CarSim {
         void Drive(const Pedals& pedals, const Setup& setup, const EngineSound::Kind& kind, float seconds);
         void Rev(const Pedals& pedals, const EngineSound::Kind& kind, float seconds);
         void Steer(const Pedals& pedals, const Setup& setup, float seconds);
+        void Slide(const Pedals& pedals, const Setup& setup, float seconds);
         void Fly(const Pedals& pedals, const Setup& setup, float seconds);
 
         EngineSound::State sound;
@@ -89,7 +92,9 @@ namespace BloodedVR::CarSim {
         float boost = 0.0f;
         float speed = 0.0f;
         float turning = 0.0f;
+        float curving = 0.0f;
         float slip = 0.0f;
+        float slide = 0.0f;
         float flare = 0.0f;
         float cut = 0.0f;
         float shiftLeft = 0.0f;
