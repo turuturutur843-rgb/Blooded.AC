@@ -12,6 +12,7 @@
 #include "Monsters.hpp"
 #include "PetShow.hpp"
 #include "RoomHost.hpp"
+#include "Royale.hpp"
 #include "Tutorial.hpp"
 #include "BagInBag.hpp"
 #include "StashDupe.hpp"
@@ -782,6 +783,7 @@ namespace BloodedVR::Mods {
 
         OwnerControl::Register();
         MonsterGrab::Register();
+        Royale::Register();
 
         const auto needs = [](std::initializer_list<const char*> names, std::function<bool()> test) {
             for (const auto& mod : Registry::Mods()) {
