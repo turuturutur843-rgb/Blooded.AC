@@ -358,7 +358,7 @@ namespace BloodedVR::Royale {
 
         void Wait(Round& round) {
             if (round.throne != Sits(round.match) && Time(round) < -kEarly) Join(round);
-            if (!round.me.number || Time(round) < -kEarly || player->Held() || player->Dead()) return;
+            if (!round.me.number || Time(round) < -kEarly || !player || !player->Alive() || player->Held()) return;
             Enter(round);
         }
 
