@@ -156,6 +156,7 @@ namespace BloodedVR::Online {
     void DeleteBuild(const std::string& code);
     std::optional<Show> CurrentShow();
     void PlayShow(const std::string& name, float x, float y, float z, float yaw, Told done);
+    void PlayShow(const Show& show, Told done);
     void StopShow(Told done);
     void SkipShow(Told done);
     std::string EventText(const std::string& show, const std::string& file);
