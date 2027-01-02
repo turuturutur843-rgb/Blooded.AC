@@ -123,7 +123,7 @@ namespace BloodedVR::Category {
 
     inline constexpr const char* kOrder[] = {
             "Join Blooded.AC Discord", "Stick Walk", "Jump Button", "Glider", "Soft Landing", "Hover", "Web Shooters",
-            "Noclip", "Gravity Modifier", "Joystick Fly", "Head Fly", "Velo Fly", "Iron Man",
+            "Lock Room", "Make Host", "No Monster Grab", "Pet Show", "Missiles", "Noclip", "Gravity Modifier", "Joystick Fly", "Head Fly", "Velo Fly", "Iron Man",
             "Up & Down", "Fly Towards Gun", "Speed Boost", "Grip Speed Boost", "No Item Weight", "Dash",
             "Pull Mod", "Slow Time", "Time Changer", "Climb Anywhere", "Platforms", "Frozone",
             "Spider Walk", "Wall Assist", "No Slip", "Car Mode", "Teleport Gun", "Ender Pearl",
@@ -149,7 +149,7 @@ namespace BloodedVR::Category {
             "Projectile Gun", "Spawn Projectiles",
             "Infinite Ammo", "Rapid Fire", "No Gun Cooldown", "No Shotgun Cooldown", "No Recoil", "No Laser Overheat",
             "Infinite Laser Range", "Get Arena Guns", "Arena Guns", "Endless Flare Gun", "Endless Revolver", "Air Strike",
-            "Hollow Purple", "Item Domain", "Item Black Hole", "Rasengan", "Rasenshuriken", "Chidori",
+            "Missiles", "Hollow Purple", "Item Domain", "Item Black Hole", "Rasengan", "Rasenshuriken", "Chidori",
             "Fireball Jutsu", "Water Dragon", "Shadow Clones", "Substitution", "Almighty Push", "Susanoo",
             "Planetary Devastation", "Super Saiyan", "Kamehameha", "Ki Blasts", "Spirit Bomb", "Destructo Disc",
             "Instant Transmission", "Item Wings", "Hand Effects", "Effect Gun", "Sound Button", "Laser Pointer",
