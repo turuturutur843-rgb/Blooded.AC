@@ -524,7 +524,7 @@ namespace BloodedVR {
                 return;
             }
             if (enabled) {
-                if (!mod.available.load()) return;
+                if (locked.load() || !mod.available.load()) return;
                 for (const auto& other : Registry::Mods()) {
                     if (other.get() == &mod || !other->enabled.load()) continue;
                     const auto lists = [](const Mod& owner, const std::string& name) {
@@ -544,6 +544,7 @@ namespace BloodedVR {
 
         void Press(Mod& mod) {
             Post([&mod] {
+                if (locked.load()) return;
                 if (Stopped(mod) && !mod.always) {
                     Notify(mod.name, "Paused until the event is over");
                     return;
