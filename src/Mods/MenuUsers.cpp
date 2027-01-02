@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <list>
+#include <map>
 #include <set>
 #include <string>
 
@@ -219,6 +220,14 @@ namespace BloodedVR::MenuUsers {
             if (id) people.emplace_back(id, other->DisplayName());
         }
         return people;
+    }
+
+    std::map<std::uint32_t, Vector3> Heads() {
+        std::map<std::uint32_t, Vector3> positions;
+        for (const User& user : users) {
+            if (::Transform* head = HeadOf(user)) positions[Id(user.player.Get())] = head->GetPosition();
+        }
+        return positions;
     }
 
     std::string RoomKey() { return Room::Code(); }
