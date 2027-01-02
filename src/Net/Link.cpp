@@ -240,6 +240,7 @@ namespace BloodedVR::Net {
     void Link::SendBinary(const std::string& data) { Write(kBinary, data); }
 
     void Link::Ping() { Write(kPing, ""); }
+    void Link::SetWait(int milliseconds) { socket.SetReadWait(milliseconds); }
 
     bool Link::Take(std::vector<std::string>& messages) {
         const auto byte = [this](std::size_t at) { return static_cast<unsigned char>(inbox[at]); };
