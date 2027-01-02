@@ -71,6 +71,7 @@
 #include "QuickWheel.hpp"
 #include "Rig.hpp"
 #include "Size.hpp"
+#include "Survival.hpp"
 #include "Tags.hpp"
 #include "Travel.hpp"
 #include "VoiceChanger.hpp"
@@ -742,6 +743,7 @@ namespace BloodedVR::Mods {
         Emotes::Register();
         BurgerBot::Register();
         Experimental::Register();
+        Survival::Register();
         BotWalk::Register();
         Dumper::Register();
         MenuUsers::Register();
