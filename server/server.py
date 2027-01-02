@@ -1218,6 +1218,7 @@ async def save_staff_discord(request: web.Request) -> web.Response:
         return json_response(ok=False, status=500, error="Could not save Discord settings")
     DISCORD_CONFIG.clear()
     DISCORD_CONFIG.update(next_config)
+    await broadcast({"t": "discord_invite", "url": invite_url})
     if not enabled:
         DISCORD_LINK_CODES.clear()
         DISCORD_LINK_COOLDOWNS.clear()
@@ -1594,7 +1595,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     with connect_db() as db:
                         role_info = db.execute("SELECT id,name FROM roles WHERE id=?", (state["role"],)).fetchone()
                         linked = db.execute("SELECT 1 FROM discord_links WHERE account_id=?", (account_id,)).fetchone() is not None
-                    welcome = {"t": "welcome", "online": connected_count(), "me": {"role": state["role"], "discord_linked": linked}}
+                    welcome = {"t": "welcome", "online": connected_count(), "me": {"role": state["role"], "discord_linked": linked}, "discord_invite": DISCORD_CONFIG["invite_url"]}
                     if role_info:
                         welcome["me"]["role_info"] = {"id": int(role_info["id"]), "name": role_info["name"]}
                     await ws.send_str(json.dumps(welcome, separators=(",", ":")))
