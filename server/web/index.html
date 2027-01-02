@@ -892,6 +892,7 @@ function remoteMenuTree(data,mods){
  };
  (Array.isArray(data.categories)?data.categories:[]).forEach(item=>add(item.name,item.parent));
  (Array.isArray(mods)?mods:[]).forEach(mod=>add(mod.category,'Main'));
+ Object.keys(data.page_actions||{}).forEach(category=>add(category,'Main'));
  (Array.isArray(data.setting_groups)?data.setting_groups:[]).forEach(group=>{
   const name=String(group.name||'').trim();
   if(name)add(name+' Settings',group.parent?String(group.parent)+' Settings':'Mod Settings');
@@ -911,6 +912,7 @@ function renderRemoteMenu(){
   const children=menuTree.filter(p=>p[1]===remoteCategory && (p[0]!=='Favorite Mods'||mods.some(m=>m.favourite))).map(p=>p[0]);
   const categoryInfo=(Array.isArray(data.categories)?data.categories:[]).find(p=>p.name===remoteCategory);
   const settingsTarget=categoryInfo&&categoryInfo.settings_group?String(categoryInfo.settings_group)+' Settings':'';
+  const pageActions=data.page_actions&&Array.isArray(data.page_actions[remoteCategory])?data.page_actions[remoteCategory]:[];
   const isSettingsPage=remoteCategory.endsWith(' Settings')||remoteCategory==='Mod Settings';
   let rows=[];
   const modOrder=Array.isArray(data.mod_order)?data.mod_order:REMOTE_MOD_ORDER;
@@ -942,6 +944,16 @@ function renderRemoteMenu(){
       else tiles.push('<div class="rb-tile rb-set"><b>'+esc(row.label||row.key)+'</b><div class="rb-step"><button data-rm="setting_step" data-dir="-1" data-name="'+esc(row.key)+'">‹</button><span>'+esc(row.text!=null?row.text:row.value)+'</span><button data-rm="setting_step" data-dir="1" data-name="'+esc(row.key)+'">›</button></div></div>');
     }else if(row.type==='toggle')tiles.push('<button class="rb-tile'+(row.enabled?' on':'')+'" data-rm="mod_toggle" data-enabled="'+(!row.enabled)+'" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'><span class="rb-ic">✲</span><span class="rb-txt"><b>'+esc(row.name)+'</b>'+(row.description?'<small>'+esc(row.description)+'</small>':'')+'</span>'+(row.favourite?'<span class="rb-star">★</span>':'')+'</button>');
     else tiles.push('<button class="rb-tile" data-rm="mod_press" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'><span class="rb-arrow">➔</span><span class="rb-txt"><b>'+esc(row.name)+'</b>'+(row.description?'<small>'+esc(row.description)+'</small>':'')+'</span>'+(row.favourite?'<span class="rb-star">★</span>':'')+'</button>');
+  });
+  if(!q)pageActions.forEach(row=>{
+    const index=Number(row.index), label=String(row.label||'');
+    if(!Number.isInteger(index)||index<0||index>512||!label)return;
+    const attrs=' data-category="'+esc(remoteCategory)+'" data-index="'+index+'" data-label="'+esc(label)+'"';
+    if(row.type==='ask'){
+      tiles.push('<div class="rb-tile rb-set"><b>'+esc(label)+'</b>'+(row.tooltip?'<small>'+esc(row.tooltip)+'</small>':'')+'<input data-page-input="'+index+'" maxlength="512" value="'+esc(row.value||'')+'" placeholder="'+esc(row.title||'Enter a value')+'"><button data-rm="page_ask"'+attrs+'>Submit</button></div>');
+    }else if(row.type==='press'){
+      tiles.push('<button class="rb-tile" data-rm="page_press"'+attrs+(row.active?' data-active="true"':'')+'><span class="rb-arrow">➔</span><span class="rb-txt"><b>'+esc(label)+'</b>'+(row.tooltip?'<small>'+esc(row.tooltip)+'</small>':'')+'</span></button>');
+    }
   });
   if(settingsTarget&&!q)tiles.push('<button class="rb-tile" data-rm-nav="'+esc(settingsTarget)+'"><span class="rb-arrow">➔</span><span class="rb-txt"><b>Settings &gt;</b></span></button>');
   const shown=tiles.slice(remotePage*PER,remotePage*PER+PER);
@@ -999,7 +1011,14 @@ $('remoteMenuContent').addEventListener('click',async e=>{
     if(!payload.text){toast('Type something for Blood Bot to say');return}
     if(payload.text.length>240){toast('Keep it under 240 characters');return}
   }
-  if(payload.action==='page_press'){payload.category=button.dataset.category;payload.index=Number(button.dataset.index)}
+  if(payload.action==='page_press'||payload.action==='page_ask'){
+    payload.category=button.dataset.category;payload.index=Number(button.dataset.index);payload.label=button.dataset.label;
+    if(payload.action==='page_ask'){
+      payload.text=($('[data-page-input="'+payload.index+'"]')?.value||'').trim();
+      if(!payload.text){toast('Enter a value first');return}
+      if(payload.text.length>512){toast('Keep the value under 512 characters');return}
+    }
+  }
   if(payload.action==='mod_toggle')payload.enabled=button.dataset.enabled==='true';
   if(payload.action==='setting_step')payload.direction=Number(button.dataset.dir);
   button.disabled=true;
