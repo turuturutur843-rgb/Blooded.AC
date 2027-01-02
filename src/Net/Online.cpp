@@ -723,6 +723,13 @@ namespace BloodedVR::Online {
             }
             bool claimed = !key.empty();
             Place told;
+            bool toldMusic = false;
+            std::optional<Car> toldCar;
+            double nextCar = 0.0;
+            std::optional<OpenRoom> toldOpen;
+            double nextOpen = 0.0;
+            std::string askedRoom;
+            double nextGuard = 0.0;
             double nextPing = Runtime::Now() + kPingGap;
             double nextBanCheck = Runtime::Now() + 5.0;
             double nextRoomRefresh = Runtime::Now() + 5.0;
@@ -766,11 +773,15 @@ namespace BloodedVR::Online {
                 {
                     std::scoped_lock guard(lock);
                     messages.swap(outbox);
-                    if (!(wanted == told)) {
+                    const bool moved = !(wanted == told);
+                    if (moved) {
                         told = wanted;
+                        toldCar.reset();
                         members.clear();
                         memberRoleInfos.clear();
                         myRoleInfo = {};
+                        players.clear();
+                        cars.clear();
                         json message = {{"t", "room"}, {"room", told.room}, {"id", told.id}};
                         if (hasPosition) {
                             message["px"] = positionX;
@@ -779,6 +790,33 @@ namespace BloodedVR::Online {
                             message["yaw"] = positionYaw;
                         }
                         messages.push_front(message.dump());
+                    }
+                    if (music != toldMusic || (moved && toldMusic)) {
+                        toldMusic = music;
+                        messages.push_back(json({{"t", "show_music"}, {"on", music}}).dump());
+                    }
+                    if (car != toldCar && now >= nextCar && !told.room.empty()) {
+                        toldCar = car;
+                        nextCar = now + kCarGap;
+                        const Car mine = car.value_or(Car{});
+                        messages.push_back(json({{"t", "car_set"}, {"on", car.has_value()}, {"look", mine.look}, {"items", mine.items}})
+                                               .dump(-1, ' ', false, json::error_handler_t::replace));
+                    }
+                    if (!shield.live) {
+                        askedRoom.clear();
+                    } else if (!shield.standing.empty() && (shield.standing != askedRoom || now >= nextGuard)) {
+                        askedRoom = shield.standing;
+                        nextGuard = now + kGuardGap;
+                        messages.push_back(json({{"t", "guard_ask"}, {"room", askedRoom}}).dump());
+                    }
+                    const std::optional<OpenRoom> here = now - openAt < kAsleep ? open : std::nullopt;
+                    if (here != toldOpen || (here && now >= nextOpen)) {
+                        toldOpen = here;
+                        nextOpen = now + kOpenGap;
+                        const OpenRoom room = here.value_or(OpenRoom{});
+                        messages.push_back(json({{"t", "join_set"}, {"on", here.has_value()}, {"code", room.code}, {"mode", room.mode},
+                                                 {"ver", room.version}, {"region", room.region}, {"players", room.players}, {"most", room.most}})
+                                               .dump(-1, ' ', false, json::error_handler_t::replace));
                     }
                 }
                 for (const std::string& message : messages) link.Send(message);
