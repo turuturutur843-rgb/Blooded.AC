@@ -32,6 +32,7 @@
 #include "Dumper.hpp"
 #include "Emotes.hpp"
 #include "Experimental.hpp"
+#include "DevMode.hpp"
 #include "Giveaway.hpp"
 #include "Goop.hpp"
 #include "Gun.hpp"
@@ -672,6 +673,7 @@ namespace BloodedVR::Mods {
         Emotes::Register();
         BurgerBot::Register();
         Experimental::Register();
+        DevMode::Register();
         BotWalk::Register();
         Dumper::Register();
         MenuUsers::Register();
