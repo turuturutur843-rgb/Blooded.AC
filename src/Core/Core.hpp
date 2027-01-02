@@ -57,6 +57,8 @@ namespace BloodedVR {
         std::atomic<bool> enabled{false};
         std::atomic<bool> favourite{false};
         std::atomic<bool> resting{false};
+        bool always = false;
+        bool spared = false;
         bool remembered = true;
 
         bool Shown() const { return !shown || shown(); }
@@ -107,6 +109,7 @@ namespace BloodedVR {
         void SetLocked(bool locked);
         bool Paused();
         void SetPaused(bool paused);
+        void SetPaused(bool paused, bool spare);
     }
 
     namespace Config {
@@ -396,6 +399,7 @@ namespace BloodedVR {
         extern Setting& engineFileRpm;
         extern Setting& menuOnline;
         extern Setting& watchEvents;
+        extern Setting& royalePlay;
         extern Setting& petKind;
         extern Setting& petRarity;
         extern Setting& petColour;
