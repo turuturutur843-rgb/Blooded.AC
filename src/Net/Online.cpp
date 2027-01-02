@@ -276,10 +276,9 @@ namespace BloodedVR::Online {
             if (const std::string name = Text(message, "show"); !name.empty()) {
                 next = Show{name, static_cast<int>(Number(message, "id")), Text(message, "room"),
                             static_cast<std::uint32_t>(Number(message, "by")), false,
-                            Yes(message, "everywhere"), Yes(message, "placed", true),
+                            Yes(message, "everywhere"), Yes(message, "placed", true), Yes(message, "guard"),
                             Runtime::Now() - static_cast<double>(Number(message, "at")) / 1000.0,
-                            Real(message, "x"), Real(message, "y"), Real(message, "z"), Real(message, "yaw"),
-                            Yes(message, "guard")};
+                            Real(message, "x"), Real(message, "y"), Real(message, "z"), Real(message, "yaw")};
             }
             std::scoped_lock guard(lock);
             if (Text(message, "room") != wanted.room) return;
