@@ -12,6 +12,7 @@ namespace BloodedVR::Pages {
     inline const std::string kSettings = "Settings";
     inline const std::string kThemes = "Themes";
     inline const std::string kFavourites = "Favorite Mods";
+    inline const std::string kEnabled = "Enabled Mods";
     inline const std::string kSoundBoard = "Sound Board";
 
     struct Ask {
