@@ -593,6 +593,7 @@ namespace BloodedVR {
             for (int i = 0; i < count; ++i) {
                 if (!samples->Push(data[i])) break;
             }
+            if (!running.load()) EnsureOutput();
         }
 
         void TalkStop() {
