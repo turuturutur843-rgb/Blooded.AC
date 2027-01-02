@@ -42,6 +42,7 @@ namespace BloodedVR::Category {
     inline constexpr const char* kPrefabs = "Prefabs";
     inline constexpr const char* kPrefabList = "Prefab List";
 
+    inline constexpr const char* kMonsters = "Monsters";
     inline constexpr const char* kMomBoss = "Mom Boss";
 
     inline constexpr const char* kWeapons = "Weapons";
@@ -100,6 +101,7 @@ namespace BloodedVR::Category {
             {kPrefabs, kItems},
             {kPrefabList, kPrefabs},
             {kMomBoss, kItems},
+            {kMonsters, kTop},
             {kWeapons, kTop},
             {kHeldWeapons, kWeapons},
             {kPowers, kWeapons},
