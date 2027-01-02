@@ -391,6 +391,31 @@ namespace BloodedVR {
         extern Setting& engineFileRpm;
         extern Setting& menuOnline;
         extern Setting& watchEvents;
+        extern Setting& petKind;
+        extern Setting& petRarity;
+        extern Setting& petColour;
+        extern Setting& petEyes;
+        extern Setting& petSize;
+        extern Setting& rainLightning;
+        extern Setting& swapAuto;
+        extern Setting& missileKind;
+        extern Setting& missileCount;
+        extern Setting& missileSpeed;
+        extern Setting& missileRange;
+        extern Setting& carBody;
+        extern Setting& carOthers;
+        extern Setting& carExit;
+        extern Setting& carDrift;
+        extern Setting& carAngle;
+        extern Setting& engineFrom;
+        extern Setting& carsVolume;
+        extern Setting& eventMusic;
+        extern Setting& eventScope;
+        extern Setting& protectEvents;
+        extern Setting& messageScope;
+        extern Setting& joinable;
+        extern Setting& botHurt;
+        extern Setting& lastPage;
         extern Setting& lastCategory;
     }
 }
