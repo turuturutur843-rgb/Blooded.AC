@@ -69,6 +69,7 @@ namespace BloodedVR::Game {
         void Turn(float degrees);
         bool Climbing();
         bool ViewLocked();
+        bool Held();
         std::optional<BodyBox> Measure();
     };
 
