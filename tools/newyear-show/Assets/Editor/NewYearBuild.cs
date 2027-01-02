@@ -17,7 +17,7 @@ public static class NewYearBuild
     static readonly List<Buzz> buzzes = new List<Buzz>();
     static readonly List<string> nodeNames = new List<string>();
 
-    // Second of the show that lands on real midnight. Must match NEWYEAR_PRE_SECONDS in server/server.py
+    
     public const float Midnight = 150.0f;
 
     static Mesh quadMesh;
@@ -49,8 +49,8 @@ public static class NewYearBuild
         ConfigureTextures();
         EnsureMeshes();
 
-        // Show clock (seconds). The server starts the show so that second `Midnight` lands on real
-        // midnight, so everything before it is the pre-show and everything after it is the party.
+        
+        
         const float end = Midnight + 64.0f;
         const float hideFrom = 0.2f;
         const float hideTo = end - 1.4f;
@@ -58,7 +58,7 @@ public static class NewYearBuild
         var root = new GameObject("show");
         nodeNames.Add("show");
 
-        // Night sky dome (stars, galaxy, moon, lake, skyline and all the fireworks)
+        
         var skyMat = MakeMaterial("NewYearSky", "Blooded/NewYearSky");
         skyMat.SetFloat("_Exposure", 1.0f);
         skyMat.SetFloat("_Midnight", Midnight);
@@ -68,7 +68,7 @@ public static class NewYearBuild
         sky.transform.localScale = new Vector3(700f, 700f, 700f);
         nodeNames.Add("sky");
 
-        // Confetti dome: a small transparent sphere around the player, only active after midnight
+        
         var confMat = MakeMaterial("NewYearConfetti", "Blooded/NewYearConfetti");
         confMat.SetFloat("_Midnight", Midnight);
         confMat.SetFloat("_Stop", end - 2.0f);
@@ -80,7 +80,7 @@ public static class NewYearBuild
         nodeNames.Add("confetti");
         spans.Add(new Span { node = nodeNames.Count - 1, from = Midnight - 0.2f, to = end - 1.6f });
 
-        // Countdown digits 10..1, the last ten seconds before midnight
+        
         for (int n = 10; n >= 1; n--)
         {
             float start = Midnight - 10.0f + (10 - n);
@@ -90,36 +90,36 @@ public static class NewYearBuild
 
         foreach (var c in CardList()) MakeCard(root.transform, c);
 
-        // Live clock: label above, MM:SS below, both pinned to the real countdown
+        
         MakeCard(root.transform, new CardDef { node = "clocklabel", tex = "card_clocklabel", w = 4.6f, h = 0.66f, pos = new Vector3(0f, 3.55f, 10.8f), start = 0.3f, end = Midnight + 2.4f, fadeIn = 0.9f, fadeOut = 1.2f, rise = 0.12f });
         MakeClock(root.transform);
 
-        // Haptics
+        
         for (int k = 0; k < 10; k++)
             buzzes.Add(new Buzz { time = Midnight - 10.0f + k, strength = 0.15f + 0.03f * k, seconds = 0.08f });
         foreach (float t in HighlightStarts())
             buzzes.Add(new Buzz { time = t, strength = 0.30f, seconds = 0.10f });
-        buzzes.Add(new Buzz { time = OwnerStart, strength = 0.45f, seconds = 0.18f });   // the owner card
-        buzzes.Add(new Buzz { time = ThanksStart, strength = 0.35f, seconds = 0.15f });  // thanks to the community
+        buzzes.Add(new Buzz { time = OwnerStart, strength = 0.45f, seconds = 0.18f });   
+        buzzes.Add(new Buzz { time = ThanksStart, strength = 0.35f, seconds = 0.15f });  
         buzzes.Add(new Buzz { time = Midnight, strength = 1.0f, seconds = 0.45f });
-        // Midnight chime: strokes 2..12 of the bell on every beat (gen_music.py), fading out
+        
         for (int k = 1; k < 12; k++)
             buzzes.Add(new Buzz { time = Midnight + 0.5f * k, strength = 0.55f - 0.03f * k, seconds = 0.08f });
-        buzzes.Add(new Buzz { time = Midnight + 2.2f, strength = 0.35f, seconds = 0.20f }); // 2027 written in the sky
+        buzzes.Add(new Buzz { time = Midnight + 2.2f, strength = 0.35f, seconds = 0.20f }); 
         buzzes.Add(new Buzz { time = Midnight + 8.0f, strength = 0.4f, seconds = 0.15f });
-        buzzes.Add(new Buzz { time = Midnight + 10.0f, strength = 0.25f, seconds = 0.12f }); // Auld Lang Syne, verse 1
-        buzzes.Add(new Buzz { time = Midnight + 26.0f, strength = 0.35f, seconds = 0.15f }); // verse 2, full band
-        buzzes.Add(new Buzz { time = Midnight + 42.0f, strength = 0.7f, seconds = 0.25f });  // finale
-        buzzes.Add(new Buzz { time = Midnight + 52.0f, strength = 0.8f, seconds = 0.30f });  // final chord (last burst is at +51.2)
+        buzzes.Add(new Buzz { time = Midnight + 10.0f, strength = 0.25f, seconds = 0.12f }); 
+        buzzes.Add(new Buzz { time = Midnight + 26.0f, strength = 0.35f, seconds = 0.15f }); 
+        buzzes.Add(new Buzz { time = Midnight + 42.0f, strength = 0.7f, seconds = 0.25f });  
+        buzzes.Add(new Buzz { time = Midnight + 52.0f, strength = 0.8f, seconds = 0.30f });  
         buzzes.Add(new Buzz { time = Midnight + 60.0f, strength = 0.3f, seconds = 0.15f });
         buzzes.Sort((x, y) => x.time.CompareTo(y.time));
 
-        // Timeline bytes
+        
         byte[] timeline = BuildTimeline(end, hideFrom, hideTo);
         File.WriteAllBytes("Assets/timeline.bytes", timeline);
         AssetDatabase.ImportAsset("Assets/timeline.bytes", ImportAssetOptions.ForceUpdate);
 
-        // Save prefab
+        
         PrefabUtility.SaveAsPrefabAsset(root, "Assets/Show.prefab");
         Object.DestroyImmediate(root);
         AssetDatabase.SaveAssets();
@@ -139,7 +139,7 @@ public static class NewYearBuild
         }
         Debug.Log("NEWYEAR_BUILD_OK target=" + target + " " + string.Join(",", manifest.GetAllAssetBundles()) + " size=" + new FileInfo(Path.Combine(outDir, "quest-1.bundle")).Length);
 
-        // Verify the bundle loads and has the expected assets
+        
         var ab = AssetBundle.LoadFromFile(Path.Combine(outDir, "quest-1.bundle"));
         if (ab == null)
         {
@@ -165,45 +165,45 @@ public static class NewYearBuild
         ExitIfBatch(0);
     }
 
-    // Cards of the show: intro, countdown, midnight, best of Blooded.AC, owner, thanks. Edit this list to change the show.
+    
     static List<CardDef> CardList()
     {
         var list = new List<CardDef>();
-        // Intro with the live clock while the sky warms up, then GET READY, then the countdown digits (added in Run)
+        
         list.Add(Card("intro", "card_intro", 7.4f, 3.17f, new Vector3(0f, 5.2f, 8.5f), 0.15f, 12.0f, 0.5f, 0.4f));
         list.Add(Card("year2027", "card_2027", 9.8f, 5.62f, new Vector3(0f, 6.6f, 12.0f), GetReadyStart, Midnight - 10.5f, 0.7f, 0.6f));
-        // Midnight, hard cut into the edit at 160
+        
         list.Add(Card("happy", "card_happy", 12.6f, 6.63f, new Vector3(0f, 6.9f, 13.0f), Midnight, SlideStart, 0.35f, 0.08f, 0.18f));
-        // The edit, all cuts on the 120 BPM beat grid (0.5 s). Round 1: eight slides, 2 s each, 160 to 176.
+        
         string[] names = { "fly", "items", "themes", "emotes", "plugins", "search", "bot", "more" };
         for (int i = 0; i < SlideCount; i++)
         {
             float t0 = SlideStart + i * SlideLength;
             list.Add(Card("slide" + (i + 1), "card_s" + (i + 1) + "_" + names[i], 8.9f, 5.0f, new Vector3(0f, 6.65f, 11.5f), t0, t0 + SlideLength, 0.05f, 0.05f, 0.0f, (i % 2 == 0) ? 1f : -1f));
         }
-        // Round 2: the same eight again, 1 s each, 176 to 184 (rapid-fire recap)
+        
         for (int i = 0; i < SlideCount; i++)
         {
             float t0 = FastStart + i * FastLength;
             list.Add(Card("fast" + (i + 1), "card_s" + (i + 1) + "_" + names[i], 8.9f, 5.0f, new Vector3(0f, 6.65f, 11.5f), t0, t0 + FastLength, 0.04f, 0.04f, 0.0f, (i % 2 == 0) ? -1.3f : 1.3f));
         }
-        // Title slam, 184 to 190.5
+        
         list.Add(Card("title", "card_title", 12.0f, 6.32f, new Vector3(0f, 6.9f, 12.5f), TitleStart, OwnerStart, 0.05f, 0.05f, 0.0f, 1.6f));
-        // THE OWNER OF BLOODED.AC with BLOODEDVR under it, then the thanks to the community
+        
         list.Add(Card("owner", "card_owner", 11.4f, 6.0f, new Vector3(0f, 6.8f, 12.5f), OwnerStart, ThanksStart + 0.4f, 0.08f, 0.8f, 0.0f, 1.6f));
         list.Add(Card("thanks", "card_thanks", 12.0f, 6.32f, new Vector3(0f, 6.9f, 12.5f), ThanksStart, Midnight + 62.5f, 0.12f, 0.9f, 0.0f, 1.2f));
         return list;
     }
 
-    // The edit after midnight (keep in sync with gen_music.py and the beat flashes in Sky.shader)
+    
     const int SlideCount = 8;
     const float SlideLength = 2.0f;
     const float FastLength = 1.0f;
-    const float SlideStart = Midnight + 10.0f;                      // 160
-    const float FastStart = SlideStart + SlideCount * SlideLength;  // 176
-    const float TitleStart = FastStart + SlideCount * FastLength;   // 184
-    const float OwnerStart = Midnight + 40.5f;                      // 190.5
-    const float ThanksStart = OwnerStart + 13.0f;                   // 203.5
+    const float SlideStart = Midnight + 10.0f;                      
+    const float FastStart = SlideStart + SlideCount * SlideLength;  
+    const float TitleStart = FastStart + SlideCount * FastLength;   
+    const float OwnerStart = Midnight + 40.5f;                      
+    const float ThanksStart = OwnerStart + 13.0f;                   
     const float GetReadyStart = 128.0f;
 
     static float[] HighlightStarts()
@@ -397,23 +397,23 @@ public static class NewYearBuild
         {
             bw.Write(Encoding.ASCII.GetBytes("SSHW"));
             bw.Write((uint)1);
-            bw.Write(0f);          // begin
-            bw.Write(end);         // end
+            bw.Write(0f);          
+            bw.Write(end);         
             bw.Write(hideFrom);
             bw.Write(hideTo);
-            bw.Write(0f);          // skipped
-            bw.Write(1.0f);        // gravity
+            bw.Write(0f);          
+            bw.Write(1.0f);        
             bw.Write((int)count);
             bw.Write(names);
-            bw.Write((uint)0);     // tracks
+            bw.Write((uint)0);     
             bw.Write((uint)spans.Count);
             bw.Write((uint)buzzes.Count);
             bw.Write((uint)start);
             bw.Write((uint)0);
             bw.Write((uint)0);
-            // words block at offset 64 (no lyrics, board stays hidden)
-            bw.Write(2.0f);        // wordsFrom
-            bw.Write(2.0f);        // wordsTo
+            
+            bw.Write(2.0f);        
+            bw.Write(2.0f);        
             bw.Write(0f); bw.Write(0f); bw.Write(4f);
             bw.Write(14.45f);
             while (ms.Position < 128) bw.Write((byte)0);

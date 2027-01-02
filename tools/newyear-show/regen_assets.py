@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "Assets"
 
-# ------------------------------------------------------------------ the show (mirror of NewYearBuild.cs)
+
 MIDNIGHT = 150.0
 END = MIDNIGHT + 64.0
 HIDE_FROM = 0.2
@@ -28,11 +28,11 @@ HIDE_TO = END - 1.4
 SLIDE_COUNT = 8
 SLIDE_LEN = 2.0
 FAST_LEN = 1.0
-SLIDE_START = MIDNIGHT + 10.0                     # 160
-FAST_START = SLIDE_START + SLIDE_COUNT * SLIDE_LEN   # 176
-TITLE_START = FAST_START + SLIDE_COUNT * FAST_LEN    # 184
-OWNER_START = MIDNIGHT + 40.5                     # 190.5
-THANKS_START = OWNER_START + 13.0                 # 203.5
+SLIDE_START = MIDNIGHT + 10.0                     
+FAST_START = SLIDE_START + SLIDE_COUNT * SLIDE_LEN   
+TITLE_START = FAST_START + SLIDE_COUNT * FAST_LEN    
+OWNER_START = MIDNIGHT + 40.5                     
+THANKS_START = OWNER_START + 13.0                 
 GET_READY_START = 128.0
 SLIDE_NAMES = ["fly", "items", "themes", "emotes", "plugins", "search", "bot", "more"]
 
@@ -103,7 +103,7 @@ def build_buzzes():
     return b
 
 
-# ------------------------------------------------------------------ timeline.bytes
+
 def fnv_names(names):
     h = 2166136261
     for name in names:
@@ -159,7 +159,7 @@ def read_timeline(data):
     return count, spans, buzzes
 
 
-# ------------------------------------------------------------------ prefab and materials
+
 def fmt(v):
     s = f"{v:.6g}"
     return s
@@ -189,7 +189,7 @@ def main():
     prefab_path = ASSETS / "Show.prefab"
     header, docs = parse_docs(prefab_path.read_text(encoding="utf-8"))
 
-    # index existing nodes by name
+    
     nodes = {}
     byid = {}
     for d in docs:
@@ -205,7 +205,7 @@ def main():
     root_tr = root["comps"][0]
     keep = {"Show", "sky", "confetti", "clock"}
 
-    # template: a card made from slide5
+    
     tmpl = nodes["slide5"]
     t_docs = [byid[tmpl["go"]], byid[tmpl["comps"][0]], byid[tmpl["comps"][1]], byid[tmpl["comps"][2]]]
     t_ids = [tmpl["go"]] + tmpl["comps"]
@@ -220,7 +220,7 @@ def main():
     node_order = ["show", "sky", "confetti"] + [c["node"] for c in cards[:10]] + [c["node"] for c in cards[10:-1]] + ["clocklabel", "clock"]
     assert node_order[3] == "digit10" and node_order[-2] == "clocklabel"
 
-    # --- materials
+    
     mat_template = (ASSETS / "Materials" / "slide1.mat").read_text(encoding="utf-8")
     mat_meta_template = (ASSETS / "Materials" / "slide1.mat.meta").read_text(encoding="utf-8")
     tex_guid_old = re.search(r"_MainTex:\n        m_Texture: \{fileID: 2800000, guid: ([0-9a-f]{32})", mat_template).group(1)
@@ -228,7 +228,7 @@ def main():
     child_ids = {}
     for c in cards:
         name = c["node"]
-        # texture guid (create a meta for textures that have none yet, e.g. the new owner card)
+        
         tex_png = ASSETS / "Textures" / (c["tex"] + ".png")
         tex_meta = tex_png.with_suffix(".png.meta")
         if not tex_meta.exists():
@@ -254,7 +254,7 @@ def main():
         assert card_shader_guid in body
         mat_path.write_text(body, encoding="utf-8")
 
-        # --- prefab documents
+        
         if name in nodes:
             go, tr, mf, mr = nodes[name]["go"], *nodes[name]["comps"]
         else:
@@ -272,14 +272,14 @@ def main():
             t = t.replace(t_pos, pos).replace(t_scale, scale).replace(t_mat_guid, mat_guid)
             new_docs.append(t)
 
-    # --- keep root, sky, confetti, clock; rebuild the root's child list
+    
     kept_docs = []
     for nm in keep:
         for fid in [nodes[nm]["go"]] + nodes[nm]["comps"]:
             d = byid[fid]
             if nm == "Show" and fid == root_tr:
                 child_order = ["sky", "confetti"] + [c["node"] for c in cards[:-1]] + ["clocklabel", "clock"]
-                # cards[:-1] ends before clocklabel; clocklabel is cards[-1]
+                
                 child_order = ["sky", "confetti"] + [c["node"] for c in cards] + ["clock"]
                 lines = []
                 for nmc in child_order:
@@ -288,21 +288,21 @@ def main():
                 d = re.sub(r"  m_Children:\n(?:  - \{fileID: \d+\}\n)+", "  m_Children:\n" + "".join(lines), d)
             kept_docs.append(d)
 
-    # --- node order must be: show, sky, confetti, digits, card list, clocklabel, clock
+    
     order_check = ["show", "sky", "confetti"] + [c["node"] for c in cards] + ["clock"]
     assert order_check == node_order, (order_check[:6], node_order[:6])
 
     prefab = header + "".join(kept_docs + new_docs)
     prefab_path.write_text(prefab, encoding="utf-8")
 
-    # --- timeline
+    
     spans = []
     idx = {n: i for i, n in enumerate(node_order)}
     spans.append((idx["confetti"], MIDNIGHT - 0.2, END - 1.6))
     for c in cards:
         spans.append((idx[c["node"]], c["start"], c["end"]))
     spans.append((idx["clock"], 0.3, MIDNIGHT + 2.6))
-    # C# adds spans in creation order: confetti, digits, card list, clocklabel, clock
+    
     data = write_timeline(node_order, spans, build_buzzes())
     (ASSETS / "timeline.bytes").write_bytes(data)
     print(f"nodes={len(node_order)} spans={len(spans)} buzzes={len(build_buzzes())} timeline={len(data)} bytes")

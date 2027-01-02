@@ -436,7 +436,7 @@ namespace BloodedVR::Canvas {
 
     void Painter::Crown(float x, float y, float size, const Colour& colour) {
         const float side = down ? -1.0f : 1.0f;
-        // drawn from a 1000 wide sketch: five spikes with round tips and a separate band underneath
+        
         const auto at = [&](float px, float py) { return std::array<float, 2>{x + (px - 500.0f) / 800.0f * size, y + (485.0f - py) / 800.0f * size * side}; };
         Poly({at(235, 650), at(157, 437), at(245, 497), at(262, 505), at(278, 497), at(283, 485), at(285, 325),
               at(395, 460), at(412, 470), at(430, 466), at(500, 275), at(570, 466), at(588, 470), at(605, 460),
@@ -452,7 +452,7 @@ namespace BloodedVR::Canvas {
         constexpr float kLean = 0.70710678f;
         const bool lit = grow <= 0.0f;
         const float pad = grow;
-        // along runs from the box end up to the open jaw (up and to the right), across is sideways
+        
         const auto at = [&](float along, float across) {
             const float rightward = (along - across) * kLean;
             const float upward = (along + across) * kLean;
@@ -468,7 +468,7 @@ namespace BloodedVR::Canvas {
         const float slot = std::max(0.095f - pad, 0.02f);
         const float slotFloor = kHeadAt + 0.01f + pad;
         const Colour steel{0.74f, 0.75f, 0.79f, colour[3]};
-        // head: a solid disc with a square slot cut in, made from three convex pieces
+        
         const auto solidHead = [&](float reach, float gap, float floorAt, const Colour& ink) {
             const float wall = std::asin(std::min(gap / reach, 0.95f));
             const float cut = std::acos(std::clamp((floorAt - kHeadAt) / reach, -0.95f, 0.95f));
@@ -488,13 +488,13 @@ namespace BloodedVR::Canvas {
         };
         const auto ring = at(kRingAt, 0.0f);
         if (!lit) {
-            // flat silhouette used as the outline behind the real icon
+            
             Shape({at(kRingAt, -(kHalf + pad)), at(kHeadAt, -(kHalf + pad)), at(kHeadAt, kHalf + pad), at(kRingAt, kHalf + pad)}, colour);
             Disc(ring[0], ring[1], (kRingSize + pad) * size, colour);
             solidHead(kHeadSize + pad, slot, slotFloor, colour);
             return;
         }
-        // wide handle with a darker lower edge and a raised panel down the middle
+        
         const Colour edge = black(colour, 0.3f);
         const Colour panel = black(colour, 0.2f);
         Shape({at(kRingAt, -kHalf), at(kHeadAt, -kHalf), at(kHeadAt, kHalf), at(kRingAt, kHalf)}, colour);
@@ -506,7 +506,7 @@ namespace BloodedVR::Canvas {
         const auto shineFrom = at(-0.25f, kHalf * 0.8f);
         const auto shineTo = at(0.2f, kHalf * 0.8f);
         Line(shineFrom[0], shineFrom[1], shineTo[0], shineTo[1], size * 0.022f, white(colour, 0.8f));
-        // round box end with a hexagon hole
+        
         Disc(ring[0], ring[1], kRingSize * size, colour);
         Arc(ring[0], ring[1], kRingSize * size * 0.72f, kRingSize * size, -2.35f, 0.3f, edge);
         Points outer;
@@ -518,7 +518,7 @@ namespace BloodedVR::Canvas {
         }
         Shape(outer, black(steel, 0.55f));
         Shape(inner, white(steel, 0.75f));
-        // steel open-end head
+        
         solidHead(kHeadSize, slot, slotFloor, black(steel, 0.4f));
         solidHead(kHeadSize - 0.04f, slot + 0.04f, slotFloor + 0.04f, steel);
         const auto glint = at(kHeadAt, 0.0f);

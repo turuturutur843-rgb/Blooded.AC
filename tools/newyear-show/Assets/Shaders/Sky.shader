@@ -4,9 +4,9 @@ Shader "Blooded/NewYearSky" {
         _Midnight ("Midnight (show seconds)", Float) = 150
     }
     SubShader {
-        // The dome is drawn last among the opaques and writes a depth just in front of the far plane (see vert).
-        // That way the game's own skybox, which is drawn after the opaques and only where no depth was written, can no
-        // longer paint over the sky, fireworks and lake, and the camera's far clip plane can no longer cut the dome away.
+        
+        
+        
         Tags { "Queue"="Geometry+499" "RenderType"="Opaque" "IgnoreProjector"="True" }
         Cull Off
         ZWrite On
@@ -30,21 +30,21 @@ Shader "Blooded/NewYearSky" {
             v2f vert (appdata_base v) {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
-                // Pin the dome to the far plane: it never gets clipped by the camera's far distance and it only shows
-                // where nothing nearer (players, items, the cards) was drawn.
+                
+                
                 #if defined(UNITY_REVERSED_Z)
                 o.pos.z = o.pos.w * 1.0e-5;
                 #else
                 o.pos.z = o.pos.w * (1.0 - 1.0e-5);
                 #endif
-                // While the show is not visible and not flashing (waiting for the start, after the end) draw nothing:
-                // the dome now covers the game's own sky, so it must not stay on screen as a black ball.
+                
+                
                 if (_SillyShow.y < 0.001 && _SillyShow.w < 0.001) o.pos = float4(2.0, 2.0, 2.0, 1.0);
                 o.dir = normalize(v.vertex.xyz);
                 return o;
             }
 
-            // ------------------------------------------------------------ hashes and noise
+            
             float hash11(float p) {
                 p = frac(p * 0.1031);
                 p *= p + 33.33;
@@ -99,7 +99,7 @@ Shader "Blooded/NewYearSky" {
                 return c;
             }
 
-            // ------------------------------------------------------------ stars, galaxy, moon, meteors
+            
             float3 StarLayer(float3 dir, float scale, float density, float size, float t, float seed) {
                 float3 p = dir * scale;
                 float3 cell = floor(p);
@@ -180,12 +180,12 @@ Shader "Blooded/NewYearSky" {
                 return sum;
             }
 
-            // ------------------------------------------------------------ fireworks
-            // kind: 0 peony, 1 willow (gold, long droop), 2 double ring, 3 crackle, 4 palm, 5 heart, 6 tilted ring
+            
+            
             float3 burst(float3 dir, float3 center, float age, float3 col, float seed, float size, float kind) {
                 float3 o = float3(0.0, 0.0, 0.0);
                 if (age < 0.0) {
-                    // launch trail rising from the horizon
+                    
                     float rise = saturate((age + 0.75) / 0.75);
                     float e = rise * rise * (3.0 - 2.0 * rise);
                     float3 launch = normalize(float3(center.x, 0.02, center.z));
@@ -218,7 +218,7 @@ Shader "Blooded/NewYearSky" {
                 float spark = 0.0;
                 float3 tint = col;
                 if (kind < 2.5) {
-                    // peony, willow, double ring
+                    
                     float ring = exp(-pow((theta - reach) / width, 2.0));
                     float inner = exp(-pow((theta - reach * 0.56) / (width * 0.8), 2.0)) * (kind > 1.5 ? 1.0 : 0.0);
                     float rays = 0.45 + 0.55 * sin(phi * (33.0 + kind * 13.0) + seed * 21.0 + age * 1.5);
@@ -227,7 +227,7 @@ Shader "Blooded/NewYearSky" {
                     spark = pow(fine, 6.0) * shape * fade;
                     if (kind > 0.5 && kind < 1.5) tint = lerp(col, float3(1.0, 0.78, 0.36), 0.6);
                 } else if (kind < 3.5) {
-                    // crackle: a thin shell that breaks into flickering white-gold sparks
+                    
                     float ring = exp(-pow((theta - reach) / (width * 0.8), 2.0));
                     float wide = exp(-pow((theta - reach * 0.94) / (width * 2.4), 2.0));
                     float cell = hash21(floor(float2(phi * 46.0, theta * 120.0)) + floor(age * 13.0) * 7.31 + seed);
@@ -236,7 +236,7 @@ Shader "Blooded/NewYearSky" {
                     spark = wide * crack * fade * 2.4;
                     tint = lerp(col, float3(1.0, 0.86, 0.55), 0.5);
                 } else if (kind < 4.5) {
-                    // palm: eight heavy arms with bright tips
+                    
                     float arms = pow(abs(cos(phi * 4.0 + seed * 6.28)), 9.0);
                     float tip = exp(-pow((theta - reach) / (width * 1.3), 2.0));
                     float shaft = smoothstep(reach * 0.15, reach, theta) * (1.0 - smoothstep(reach, reach + width, theta));
@@ -244,7 +244,7 @@ Shader "Blooded/NewYearSky" {
                     spark = arms * tip * fade;
                     tint = lerp(col, float3(1.0, 0.8, 0.4), 0.5);
                 } else if (kind < 5.5) {
-                    // heart, drawn in the plane facing the viewer
+                    
                     float s = max(reach * 0.58, 0.01);
                     float u = qa / s;
                     float v = qs / s + 0.12;
@@ -260,7 +260,7 @@ Shader "Blooded/NewYearSky" {
                     spark = ringLine * pow(tw, 4.0) * fade;
                     tint = lerp(float3(1.0, 0.28, 0.45), col, 0.25);
                 } else {
-                    // ring tilted by a random angle
+                    
                     float s = max(reach * 0.92, 0.01);
                     float ang = seed * 6.28;
                     float ca = cos(ang);
@@ -307,7 +307,7 @@ Shader "Blooded/NewYearSky" {
                 return smoothstep(a, a + fin, t) * (1.0 - smoothstep(b - fout, b, t));
             }
 
-            // Ground fountains: nine sparkler plumes standing behind the skyline
+            
             float3 Fountains(float3 dir, float t, float M) {
                 float act = 0.30 * Win(t, 110.0, M - 10.5, 4.0, 1.0)
                           + 0.5 * Win(t, M - 10.0, M - 0.3, 2.5, 0.3)
@@ -336,7 +336,7 @@ Shader "Blooded/NewYearSky" {
                 return warm * (dot1 * tw * h * h * 2.4 + cone * h * h * 0.16 + base * 1.2) * act;
             }
 
-            // Distance helpers for the seven-segment "2027" written in the sky
+            
             float Seg2(float2 p, float2 a, float2 b) {
                 float2 ab = b - a;
                 float h = saturate(dot(p - a, ab) / dot(ab, ab));
@@ -385,39 +385,39 @@ Shader "Blooded/NewYearSky" {
                 return colr * ringLine * tw * reveal * life;
             }
 
-            // Letters of "BLOODED.AC" as line strokes in a [-1,1] cell (same style as the digits above)
+            
             float Poly3(float2 p, float2 a, float2 b, float2 c) {
                 return min(Seg2(p, a, b), Seg2(p, b, c));
             }
 
             float Letter(int idx, float2 p) {
                 float d = 9.0;
-                if (idx == 0) {          // B
+                if (idx == 0) {          
                     d = Seg2(p, float2(-1.0, -1.0), float2(-1.0, 1.0));
                     d = min(d, Poly3(p, float2(-1.0, 1.0), float2(0.7, 1.0), float2(1.0, 0.6)));
                     d = min(d, Poly3(p, float2(1.0, 0.6), float2(1.0, 0.15), float2(0.7, 0.0)));
                     d = min(d, Seg2(p, float2(0.7, 0.0), float2(-1.0, 0.0)));
                     d = min(d, Poly3(p, float2(0.7, 0.0), float2(1.0, -0.15), float2(1.0, -0.6)));
                     d = min(d, Poly3(p, float2(1.0, -0.6), float2(0.7, -1.0), float2(-1.0, -1.0)));
-                } else if (idx == 1) {   // L
+                } else if (idx == 1) {   
                     d = Poly3(p, float2(-1.0, 1.0), float2(-1.0, -1.0), float2(1.0, -1.0));
-                } else if (idx == 2 || idx == 3) {   // O
+                } else if (idx == 2 || idx == 3) {   
                     d = Digit0(p);
-                } else if (idx == 4 || idx == 6) {   // D
+                } else if (idx == 4 || idx == 6) {   
                     d = Seg2(p, float2(-1.0, -1.0), float2(-1.0, 1.0));
                     d = min(d, Poly3(p, float2(-1.0, 1.0), float2(0.5, 1.0), float2(1.0, 0.5)));
                     d = min(d, Poly3(p, float2(1.0, 0.5), float2(1.0, -0.5), float2(0.5, -1.0)));
                     d = min(d, Seg2(p, float2(0.5, -1.0), float2(-1.0, -1.0)));
-                } else if (idx == 5) {   // E
+                } else if (idx == 5) {   
                     d = Poly3(p, float2(1.0, 1.0), float2(-1.0, 1.0), float2(-1.0, -1.0));
                     d = min(d, Seg2(p, float2(-1.0, -1.0), float2(1.0, -1.0)));
                     d = min(d, Seg2(p, float2(-1.0, 0.0), float2(0.6, 0.0)));
-                } else if (idx == 7) {   // .
+                } else if (idx == 7) {   
                     d = Seg2(p, float2(0.0, -1.0), float2(0.0, -0.92));
-                } else if (idx == 8) {   // A
+                } else if (idx == 8) {   
                     d = Poly3(p, float2(-1.0, -1.0), float2(0.0, 1.0), float2(1.0, -1.0));
                     d = min(d, Seg2(p, float2(-0.5, -0.2), float2(0.5, -0.2)));
-                } else {                 // C
+                } else {                 
                     d = Poly3(p, float2(1.0, 0.7), float2(0.6, 1.0), float2(-0.6, 1.0));
                     d = min(d, Poly3(p, float2(-0.6, 1.0), float2(-1.0, 0.6), float2(-1.0, -0.6)));
                     d = min(d, Poly3(p, float2(-1.0, -0.6), float2(-0.6, -1.0), float2(0.6, -1.0)));
@@ -426,7 +426,7 @@ Shader "Blooded/NewYearSky" {
                 return d;
             }
 
-            // "BLOODED.AC" written in the sky, wiped in from the left in red-gold. start = show second it begins.
+            
             float3 BloodedWrite(float3 dir, float t, float start) {
                 float a = t - start;
                 if (a < 0.0 || a > 8.5) return float3(0.0, 0.0, 0.0);
@@ -449,7 +449,7 @@ Shader "Blooded/NewYearSky" {
                 return colr * ringLine * tw * reveal * life;
             }
 
-            // Aurora: slow green-to-violet curtains while we wait, gone by the countdown
+            
             float3 Aurora(float3 dir, float t, float M) {
                 float act = Win(t, 18.0, M - 4.0, 8.0, 3.0);
                 if (act < 0.01 || dir.y < 0.06 || dir.y > 0.9) return float3(0.0, 0.0, 0.0);
@@ -463,7 +463,7 @@ Shader "Blooded/NewYearSky" {
                 return colr * curtain * rays * mask * 0.20 * act;
             }
 
-            // Shooting stars: two staggered slots, a streak every few seconds while we wait
+            
             float3 ShootingStars(float3 dir, float t, float M) {
                 float act = Win(t, 10.0, M - 9.0, 3.0, 2.0);
                 if (act < 0.01 || dir.y < 0.12) return float3(0.0, 0.0, 0.0);
@@ -496,8 +496,8 @@ Shader "Blooded/NewYearSky" {
                 return sum * act;
             }
 
-            // The wait builds up in four phases. They never overlap, so one Volley call with picked parameters
-            // serves all of them (keeps the shader small). Keep in sync with VOLLEYS in gen_music.py.
+            
+            
             float3 PreVolley(float3 dir, float t) {
                 if (t < 7.0 - 0.75 || t > 142.0) return float3(0.0, 0.0, 0.0);
                 if (t < 68.25) return Volley(dir, t, 7.0, 4.5, 14.0, 100.0, 0.30, 3.6, 2, 4.0);
@@ -508,28 +508,28 @@ Shader "Blooded/NewYearSky" {
 
             float3 Fireworks(float3 dir, float t, float M) {
                 float3 fw = float3(0.0, 0.0, 0.0);
-                // the wait builds up: calm bursts, then more often, then a steady rise, then "get ready"
+                
                 fw += PreVolley(dir, t);
-                // the last ten seconds speed up
+                
                 fw += Volley(dir, t, M - 10.0, 0.9, 11.0, 200.0, 0.38, 4.2, 5, 5.0);
-                // midnight volley
+                
                 fw += Volley(dir, t, M, 0.28, 26.0, 300.0, 0.74, 5.4, 14, 7.0);
-                // celebration
+                
                 fw += Volley(dir, t, M + 8.0, 0.9, 42.0, 400.0, 0.48, 4.6, 5, 7.0);
-                // grand finale
+                
                 fw += Volley(dir, t, M + 42.0, 0.18, 52.0, 500.0, 0.56, 6.28, 14, 7.0);
-                // gentle outro
+                
                 fw += Volley(dir, t, M + 55.0, 2.4, 6.0, 600.0, 0.40, 4.0, 3, 3.0);
                 fw += Fountains(dir, t, M);
                 fw += ShootingStars(dir, t, M);
                 fw += Aurora(dir, t, M);
-                // after 2027 has faded (above the best-of slides), and again over the finale
+                
                 fw += BloodedWrite(dir, t, t < M + 30.0 ? M + 11.5 : M + 43.5);
                 fw += Year2027(dir, t, M);
                 return fw;
             }
 
-            // Sky lanterns rising after midnight: two columns-and-rows layers, one lookup each
+            
             float3 Lanterns(float3 dir, float t, float M) {
                 float act = max(0.55 * Win(t, 30.0, M - 8.0, 10.0, 3.0), Win(t, M + 4.0, M + 62.0, 8.0, 4.0));
                 float y = dir.y;
@@ -558,7 +558,7 @@ Shader "Blooded/NewYearSky" {
                 return sum * act * smoothstep(0.02, 0.18, y) * (1.0 - smoothstep(0.7, 1.0, y));
             }
 
-            // ------------------------------------------------------------ the scene above the horizon
+            
             float3 NightSky(float3 dir, float t) {
                 float el = dir.y;
                 float3 top = float3(0.004, 0.008, 0.030);
@@ -582,11 +582,11 @@ Shader "Blooded/NewYearSky" {
             float3 Skyline(float3 dir, float3 col) {
                 float el = dir.y;
                 float az = atan2(dir.x, dir.z);
-                // far hills
+                
                 float hills = 0.018 + 0.030 * fbm3(float3(az * 2.4, 3.3, 1.1)) + 0.010 * sin(az * 5.0);
                 float hillMask = 1.0 - smoothstep(hills - 0.003, hills + 0.003, el + 0.012);
                 col = lerp(col, float3(0.018, 0.022, 0.050), hillMask);
-                // city blocks
+                
                 float sector = az / 0.085;
                 float bid = floor(sector);
                 float within = frac(sector);
@@ -621,9 +621,9 @@ Shader "Blooded/NewYearSky" {
                 float vis = saturate(_SillyShow.y);
                 float flash = saturate(_SillyShow.w);
                 float el = dir.y;
-                // Sky and lake share one Scene call (a second copy would double the shader): below the
-                // horizon we look at the mirrored, rippled sky instead. In the finale the reflections are
-                // brighter and ripple more.
+                
+                
+                
                 float fin = Win(t, _Midnight + 40.0, _Midnight + 58.0, 1.0, 3.0);
                 float rip = 0.012 * (1.0 + 1.5 * fin);
                 float3 sdir = dir;
@@ -640,7 +640,7 @@ Shader "Blooded/NewYearSky" {
                     col = water + col * fres + float3(1.0, 0.6, 0.3) * exp(-depth * 6.0) * fin * 0.04;
                 }
                 col *= _Exposure;
-                // Midnight: a quick warm flash and two shockwave rings expanding from the front of the sky
+                
                 float m = t - _Midnight;
                 if (m > 0.0 && m < 2.6) {
                     float3 c0 = normalize(float3(0.0, 0.55, 1.0));
@@ -653,7 +653,7 @@ Shader "Blooded/NewYearSky" {
                     col += float3(1.0, 0.82, 0.55) * ring * life * 1.3 * side;
                     col += float3(1.0, 0.92, 0.75) * exp(-m * 9.0) * 0.55;
                 }
-                // Edit flashes on the beat: every cut of the best-of slides (2 s, then 1 s) and every beat of the finale
+                
                 float since = -1.0;
                 float amp = 0.0;
                 float s1 = t - (_Midnight + 10.0);
@@ -663,7 +663,7 @@ Shader "Blooded/NewYearSky" {
                 if (s2 >= 0.0 && s2 < 12.0) { since = fmod(s2, 0.5); amp = 0.10; }
                 if (since >= 0.0) col += float3(1.0, 0.88, 0.72) * exp(-since * 10.0) * amp;
                 col = col * vis + float3(1.0, 0.94, 0.82) * flash * 0.55;
-                // _SillyShow.z is 1 in a linear colour space: the colours above are authored as display colours
+                
                 if (_SillyShow.z > 0.5) col = GammaToLinearSpace(max(col, 0.0));
                 return fixed4(col, 1.0);
             }

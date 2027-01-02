@@ -428,7 +428,7 @@ void XrOverlay::SyncInput(XrTime display_time) {
     };
 
     // the game's OpenXR bindings mislabel hands across controller profiles, so the
-    // Unity-side values from the game thread are the only hand-accurate source
+    
     (void)readFloatMax;
     right_trigger_value_ = GameInputState::right_trigger.load();
     right_trigger_down_  = right_trigger_value_ > 0.6f;
@@ -515,8 +515,8 @@ void XrOverlay::SyncInput(XrTime display_time) {
         if (std::find(spaces.begin(), spaces.end(), fallback) == spaces.end() && tryOne(fallback)) return true;
         return false;
     };
-    // aim-pose spaces point where the player points; grip spaces are tilted along
-    // the handle, so only use them when no aim space tracks
+    
+    
     left_pose_valid_  = locateBest(left_aim_spaces_,  XR_NULL_HANDLE, left_pose_)
                      || locateBest(left_spaces_,  left_space_,  left_pose_);
     right_pose_valid_ = locateBest(right_aim_spaces_, XR_NULL_HANDLE, right_pose_)
@@ -931,7 +931,7 @@ void XrOverlay::OnFrame(XrTime display_time,
         quad_layer_.size = {0.9f, 0.9f * kMenuPx / 1280.0f};
     }
 
-    // while the physical holdable menu is out, the overlay quads stay hidden
+    
     const bool holdable_hidden = g_holdableMenu.load(std::memory_order_relaxed);
     layers_cache_.clear();
     for (uint32_t i=0;i<src->layerCount;++i) layers_cache_.push_back(src->layers[i]);

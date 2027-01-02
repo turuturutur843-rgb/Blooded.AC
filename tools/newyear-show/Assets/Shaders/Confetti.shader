@@ -49,9 +49,9 @@ Shader "Blooded/NewYearConfetti" {
                 return lerp(float3(1.0, 1.0, 1.0), saturate(c), 0.82);
             }
 
-            // One layer of falling pieces. The sky is cut into N columns; inside each column pieces repeat
-            // every P radians of height and fall with the show clock. Every piece stays inside its own
-            // cell, so one lookup is enough. ribbon > 0.5 makes long wavy streamers instead of confetti.
+            
+            
+            
             float4 Layer(float az, float el, float t, float N, float P, float speed, float size, float ribbon, float seed) {
                 float u = az / 6.2831853 * N;
                 float col = floor(u);
@@ -93,7 +93,7 @@ Shader "Blooded/NewYearConfetti" {
                 float3 dir = normalize(i.dir);
                 float az = atan2(dir.x, dir.z) + 3.14159265;
                 float el = atan2(dir.y, length(dir.xz));
-                // pieces vanish as they land near the ground and thin out straight overhead
+                
                 float ground = smoothstep(-0.95, -0.55, el);
                 float top = 1.0 - smoothstep(1.25, 1.5, el);
                 float mask = ground * top * act;
@@ -106,7 +106,7 @@ Shader "Blooded/NewYearConfetti" {
                 if (c.a > best.a) best = c;
                 float alpha = best.a * mask * vis;
                 float3 rgb = best.rgb;
-                // _SillyShow.z is 1 in a linear colour space: the colours above are authored as display colours
+                
                 if (_SillyShow.z > 0.5) rgb = GammaToLinearSpace(max(rgb, 0.0));
                 return fixed4(rgb, alpha * 0.96);
             }

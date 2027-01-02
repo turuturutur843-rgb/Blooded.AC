@@ -51,7 +51,7 @@ Shader "Blooded/NewYearCard" {
                 a *= 1.0 - b * b * (3.0 - 2.0 * b);
                 float4 vp = v.vertex;
                 float pop = 0.88 + 0.12 * a + 0.025 * sin(a * 3.14159);
-                // edit-style cut: slam in 18% too big, settle in a quarter of a second with a small shake
+                
                 float age = max(t - _Start, 0.0);
                 float kick = exp(-age * 12.0) * step(_Start, t);
                 pop *= 1.0 + abs(_Punch) * 0.18 * kick;

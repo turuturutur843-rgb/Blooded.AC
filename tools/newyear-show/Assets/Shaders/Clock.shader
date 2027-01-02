@@ -71,7 +71,7 @@ Shader "Blooded/NewYearClock" {
                 float v = 1.0 - (row + (1.0 - i.uv.y)) * 0.5;
                 fixed4 c = tex2Dlod(_MainTex, float4(u, v, 0.0, 0.4));
 
-                // warm gold, turning hot in the last ten seconds
+                
                 float urgent = saturate((12.0 - remaining) / 4.0) * step(0.0001, remaining);
                 float beat = exp(-frac(remaining) * 5.0);
                 float3 gold = float3(1.0, 0.88, 0.55);
@@ -80,7 +80,7 @@ Shader "Blooded/NewYearClock" {
                 float after = step(_Midnight, t);
                 tone = lerp(tone, float3(1.0, 1.0, 0.92), after);
 
-                // the colon blinks until midnight
+                
                 float blink = (slot > 1.5 && slot < 2.5) ? lerp(1.0, 0.25, step(0.5, frac(t)) * (1.0 - after)) : 1.0;
                 c.rgb *= tone * _Tint.rgb;
                 c.a *= i.alpha * blink;

@@ -181,8 +181,8 @@ private:
     XrAction game_left_pose_ = XR_NULL_HANDLE;
     XrAction game_right_pose_ = XR_NULL_HANDLE;
     XrAction game_right_thumbstick_ = XR_NULL_HANDLE;
-    // every action the game ever bound to each input: the one bound in the ACTIVE
-    // interaction profile reports isActive, the rest read dead
+    
+    
     std::vector<XrAction> trigger_right_actions_;
     std::vector<XrAction> trigger_left_actions_;
     std::vector<XrAction> grip_right_actions_;
