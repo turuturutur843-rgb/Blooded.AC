@@ -147,6 +147,11 @@ namespace BloodedVR::RoyaleWire {
         else if (kind == "rb_end") Add(Ending{Whole(message, "n"), Text(message, "name"), Whole(message, "kills"), Whole(message, "of")});
     }
 
+    void Receive(const std::string& text) {
+        const json message = json::parse(text, nullptr, false);
+        if (!message.is_discarded() && message.is_object()) Take(message);
+    }
+
     std::vector<News> Drain() {
         std::scoped_lock guard(lock);
         std::vector<News> all(std::make_move_iterator(news.begin()), std::make_move_iterator(news.end()));
