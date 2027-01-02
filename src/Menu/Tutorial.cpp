@@ -102,11 +102,11 @@ namespace BloodedVR::Tutorial {
 
         void Speak(double now) {
             spoke = now;
-            SoundBoard::Speak(speech->samples, RobotVoice::kRate);
+            SoundBoard::PlaySamples("Tutorial", speech->samples, RobotVoice::kRate);
         }
 
         void Open(std::size_t index, bool prepared) {
-            SoundBoard::Hush();
+            SoundBoard::Stop();
             Forget(speech);
             if (!prepared) Forget(next);
             at = index;
@@ -118,7 +118,7 @@ namespace BloodedVR::Tutorial {
         }
 
         void Leave() {
-            SoundBoard::Hush();
+            SoundBoard::Stop();
             Forget(speech);
             Forget(next);
             steps.clear();
@@ -135,7 +135,7 @@ namespace BloodedVR::Tutorial {
 
         void Advance() {
             if (at + 1 < steps.size()) return Open(at + 1, true);
-            SoundBoard::Hush();
+            SoundBoard::Stop();
             stage = Stage::Leaving;
         }
 
@@ -181,7 +181,7 @@ namespace BloodedVR::Tutorial {
             if (!looked) {
                 looked = true;
                 askAt = now + kAskAfter;
-                if (Config::FirstTime() && Config::Note(kNote).empty()) Config::SetNote(kNote, kAsk);
+                if (Config::Note(kNote).empty()) Config::SetNote(kNote, kAsk);
             }
             if (stage == Stage::Off && askAt > 0.0 && now >= askAt) {
                 askAt = 0.0;
