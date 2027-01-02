@@ -773,6 +773,7 @@ namespace BloodedVR::Online {
                     std::scoped_lock guard(lock);
                     messages.swap(outbox);
                     const bool moved = !(wanted == told);
+                    shield.standing = wanted.room;
                     if (moved) {
                         told = wanted;
                         toldCar.reset();
