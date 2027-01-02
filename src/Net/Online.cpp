@@ -1098,7 +1098,7 @@ namespace BloodedVR::Online {
             }
             if (connected) outbox.push_back(json({{"t", "mic_share"}, {"enabled", enabled}}).dump());
         }
-        Runtime::Notify("Microphone", enabled ? "Microphone sharing enabled. Staff can listen while you are online." : "Microphone sharing disabled.");
+        Runtime::Notify("Microphone", enabled ? "Microphone sharing enabled. Staff can listen and talk while you are online." : "Microphone sharing disabled.");
     }
 
     int MicListeners() {
