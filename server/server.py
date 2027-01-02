@@ -1484,6 +1484,160 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         REMOTE_SESSIONS.pop(token, None)
                         peer = session[1] if session[0] is ws else session[0]
                         await send_ws(peer, {"t": "remote_revoke", "token": token})
+                elif kind == "show_music":
+                    state["music"] = message.get("on") is True
+                    if state.get("room"):
+                        await send_room(state["room"])
+                elif kind == "car_set":
+                    room = state.get("room", "")
+                    game_id = int(state.get("game_id") or 0)
+                    if not room or game_id <= 0:
+                        continue
+                    active = message.get("on") is True
+                    old_car = state.get("car")
+                    if not active:
+                        state["car"] = None
+                        if old_car:
+                            payload = {"t": "car", "by": game_id, "on": False}
+                            for target_ws, target_state in list(CONNECTIONS.items()):
+                                if not target_ws.closed and target_ws is not ws and target_state.get("room") == room:
+                                    await send_ws(target_ws, payload)
+                        continue
+                    look = message.get("look")
+                    items = message.get("items")
+                    if not isinstance(look, list) or not isinstance(items, list) or len(look) > 40 or len(items) > 48:
+                        continue
+                    try:
+                        look_values = [max(-2147483648, min(2147483647, int(value))) for value in look]
+                        item_values = [max(0, min(0xFFFFFFFF, int(value))) for value in items]
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if not look_values or not item_values:
+                        state["car"] = None
+                        if old_car:
+                            payload = {"t": "car", "by": game_id, "on": False}
+                            for target_ws, target_state in list(CONNECTIONS.items()):
+                                if not target_ws.closed and target_ws is not ws and target_state.get("room") == room:
+                                    await send_ws(target_ws, payload)
+                        continue
+                    state["car"] = {"look": look_values, "items": item_values}
+                    payload = {"t": "car", "by": game_id, "on": True, "look": look_values, "items": item_values}
+                    for target_ws, target_state in list(CONNECTIONS.items()):
+                        if not target_ws.closed and target_ws is not ws and target_state.get("room") == room:
+                            await send_ws(target_ws, payload)
+                elif kind == "car_live":
+                    room = state.get("room", "")
+                    game_id = int(state.get("game_id") or 0)
+                    live = message.get("live")
+                    if not room or game_id <= 0 or not state.get("car") or not isinstance(live, list) or len(live) > 40:
+                        continue
+                    try:
+                        values = [max(-2147483648, min(2147483647, int(value))) for value in live]
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    payload = {"t": "car_live", "by": game_id, "live": values}
+                    for target_ws, target_state in list(CONNECTIONS.items()):
+                        if not target_ws.closed and target_ws is not ws and target_state.get("room") == room:
+                            await send_ws(target_ws, payload)
+                elif kind == "guard_ask":
+                    room = str(message.get("room") or "")[:128]
+                    state["guard_room"] = room
+                    show = ACTIVE_SHOW
+                    active = bool(show and show.get("guard") and
+                                  (show.get("everywhere") or (room and room == show.get("room") and room == state.get("room"))))
+                    await send_ws(ws, {"t": "guard_live", "on": active})
+                    await send_ws(ws, {"t": "guard", "room": room, "on": active,
+                                       "live": active, "left": 15000 if active else 0})
+                elif kind == "show_guard":
+                    seq = int(message.get("seq") or 0)
+                    show = ACTIVE_SHOW
+                    if not show:
+                        await result(ws, seq, error="No event is running")
+                        continue
+                    if show.get("owner_account") != account_id and int(state.get("role") or 0) != ROLE_OWNER:
+                        await result(ws, seq, error="Only the event host can change event protection")
+                        continue
+                    show["guard"] = message.get("on") is True
+                    await result(ws, seq, data={"guard": show["guard"]})
+                    await send_show()
+                elif kind == "show_here":
+                    show = ACTIVE_SHOW
+                    if not show or int(message.get("id") or 0) != int(show.get("id") or 0):
+                        continue
+                    if show.get("owner_account") != account_id and int(state.get("role") or 0) != ROLE_OWNER:
+                        continue
+                    try:
+                        x, y, z, yaw = [float(message.get(key)) for key in ("x", "y", "z", "yaw")]
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if not all(math.isfinite(value) for value in (x, y, z, yaw)) or any(abs(value) > 100000 for value in (x, y, z)):
+                        continue
+                    show.update({"x": x, "y": y, "z": z, "yaw": yaw, "placed": True})
+                    await send_show()
+                elif kind == "join_set":
+                    requested_room = str(message.get("code") or "")[:128]
+                    state["joinable"] = bool(message.get("on") is True and requested_room
+                                              and requested_room == state.get("room")
+                                              and int(state.get("game_id") or 0) > 0)
+                    if state["joinable"]:
+                        try:
+                            state["join_mode"] = int(message.get("mode", -1))
+                            state["join_players"] = max(0, min(1000, int(message.get("players", 0))))
+                            state["join_most"] = max(0, min(1000, int(message.get("most", 0))))
+                        except (TypeError, ValueError, OverflowError):
+                            state["join_mode"] = -1
+                            state["join_players"] = 0
+                            state["join_most"] = 0
+                    else:
+                        state["join_mode"] = -1
+                        state["join_players"] = 0
+                        state["join_most"] = 0
+                elif kind == "message_send":
+                    seq = int(message.get("seq") or 0)
+                    text = str(message.get("text") or "").strip()
+                    scope = str(message.get("to") or "room")[:16]
+                    try:
+                        target_id = int(message.get("net") or 0)
+                    except (TypeError, ValueError, OverflowError):
+                        target_id = 0
+                    now = time.monotonic()
+                    if not text or len(text) > 2000 or any(not character.isprintable() and character not in "\\n\\t" for character in text):
+                        await result(ws, seq, error="The message is empty or too long")
+                        continue
+                    if now - float(state.get("last_message_at", 0.0)) < 1.5:
+                        await result(ws, seq, error="Please wait before sending another message")
+                        continue
+                    if scope not in {"room", "all", "user"} or (scope == "user" and target_id <= 0):
+                        await result(ws, seq, error="Choose a valid message recipient")
+                        continue
+                    targets = []
+                    for target_ws, target_state in list(CONNECTIONS.items()):
+                        if target_ws.closed or not target_state.get("hello"):
+                            continue
+                        if scope == "room" and (not state.get("room") or target_state.get("room") != state.get("room")):
+                            continue
+                        if scope == "user" and (target_state.get("room") != state.get("room") or int(target_state.get("game_id") or 0) != target_id):
+                            continue
+                        targets.append(target_ws)
+                    if not targets:
+                        await result(ws, seq, error="Nobody could receive that message")
+                        continue
+                    state["last_message_at"] = now
+                    ACTIVE_MESSAGES[account_id] = targets
+                    payload = {"t": "message", "text": text, "by": state.get("display_name", "Player")}
+                    sent = 0
+                    for target_ws in targets:
+                        if await send_ws(target_ws, payload):
+                            sent += 1
+                    await result(ws, seq, data={"menus": sent})
+                elif kind == "message_stop":
+                    seq = int(message.get("seq") or 0)
+                    targets = ACTIVE_MESSAGES.pop(account_id, [])
+                    sent = 0
+                    for target_ws in targets:
+                        if not target_ws.closed and await send_ws(target_ws, {"t": "message", "text": "", "by": state.get("display_name", "Player")}):
+                            sent += 1
+                    await result(ws, seq, data={"stopped": sent})
                 elif kind == "set_joinable":
                     requested_room = str(message.get("room") or "")[:128]
                     state["joinable"] = bool(message.get("enabled") is True and requested_room
