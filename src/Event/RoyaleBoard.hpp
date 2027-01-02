@@ -68,7 +68,7 @@ namespace BloodedVR::Royale {
 
     private:
         struct Panel {
-            explicit Panel(int layer) : surface(holder, Scene::Depth::Front, layer) {}
+            explicit Panel(int layer) : surface(holder, Scene::Depth::Decal, layer) {}
             bool Alive() const { return holder.Alive() && surface.Alive(); }
 
             Scene::Holder holder{false};
