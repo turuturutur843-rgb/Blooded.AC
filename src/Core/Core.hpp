@@ -56,6 +56,7 @@ namespace BloodedVR {
         std::atomic<bool> available{true};
         std::atomic<bool> enabled{false};
         std::atomic<bool> favourite{false};
+        std::atomic<bool> resting{false};
         bool remembered = true;
 
         bool Shown() const { return !shown || shown(); }
@@ -102,6 +103,10 @@ namespace BloodedVR {
         void SetPlayers(std::vector<PlayerEntry> players);
         std::vector<PlayerEntry> Players();
         double Now();
+        bool Locked();
+        void SetLocked(bool locked);
+        bool Paused();
+        void SetPaused(bool paused);
     }
 
     namespace Config {
