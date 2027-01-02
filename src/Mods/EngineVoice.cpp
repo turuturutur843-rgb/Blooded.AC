@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <memory>
+#include <map>
 #include <mutex>
 #include <type_traits>
 
@@ -33,6 +34,11 @@ namespace BloodedVR::EngineVoice {
         constexpr float kAboveEcho = 8.0f;
         constexpr float kSofterThanVoice = 5e-7f;
         constexpr float kVoiceBand = 400.0f;
+        constexpr float kNearby = 3.0f;
+        constexpr float kFading = 55.0f;
+        constexpr float kSilent = 95.0f;
+        constexpr float kMostPan = 0.8f;
+        constexpr float kRemoteFade = 0.05f;
 
         std::mutex lock;
         EngineSound::State shared;
@@ -78,6 +84,79 @@ namespace BloodedVR::EngineVoice {
             Band band;
         };
         Speaker speaker;
+
+        struct RemoteSource {
+            EngineSound::State state;
+            std::shared_ptr<EngineSound::Synth> synth;
+            Ear ear;
+            double updated = -10.0;
+        };
+        std::map<std::uint32_t, RemoteSource> others;
+
+        struct RemoteSpeaker {
+            RemoteSource source;
+            std::array<float, kPart> left{};
+            std::array<float, kPart> right{};
+            std::array<float, 2> before{};
+            double place = 0.0;
+            float level = 0.0f;
+            float wanted = 0.0f;
+            Ear ear;
+
+            void Take(const RemoteSource& next) {
+                if (source.synth != next.synth) {
+                    left = right = {};
+                    before = {};
+                    place = kPart;
+                    level = 0.0f;
+                    ear = next.ear;
+                }
+                source = next;
+            }
+
+            void Render() {
+                before = {left.back(), right.back()};
+                source.synth->Render(source.state, left.data(), right.data(), kPart);
+                for (int i = 0; i < kPart; ++i) {
+                    level += (wanted - level) * 0.002f;
+                    left[static_cast<std::size_t>(i)] *= level;
+                    right[static_cast<std::size_t>(i)] *= level;
+                }
+            }
+
+            std::array<float, 2> Next(double step) {
+                while (place >= kPart) {
+                    place -= kPart;
+                    Render();
+                }
+                const auto index = static_cast<std::size_t>(place);
+                const auto part = static_cast<float>(place - static_cast<double>(index));
+                const float first = index > 0 ? left[index - 1] : before[0];
+                const float second = index > 0 ? right[index - 1] : before[1];
+                place += step;
+                return {first + (left[index] - first) * part, second + (right[index] - second) * part};
+            }
+
+            void Play(float* out, int frames, int channels, int rate, double now) {
+                wanted = now - source.updated < kStale ? 1.0f : 0.0f;
+                const double step = static_cast<double>(kRate) / rate;
+                const float follow = 1.0f - std::exp(-1.0f / (kRemoteFade * static_cast<float>(rate)));
+                for (int frame = 0; frame < frames; ++frame, out += channels) {
+                    const std::array<float, 2> sides = Next(step);
+                    ear.left += (source.ear.left - ear.left) * follow;
+                    ear.right += (source.ear.right - ear.right) * follow;
+                    const float leftSide = sides[0] * ear.left;
+                    const float rightSide = sides[1] * ear.right;
+                    if (channels == 1) {
+                        out[0] = std::clamp(out[0] + (leftSide + rightSide) * 0.5f, -1.0f, 1.0f);
+                        continue;
+                    }
+                    out[0] = std::clamp(out[0] + leftSide, -1.0f, 1.0f);
+                    out[1] = std::clamp(out[1] + rightSide, -1.0f, 1.0f);
+                }
+            }
+        };
+        std::map<std::uint32_t, RemoteSpeaker> crowd;
 
         struct Reader {
             double at = 0.0;
@@ -288,6 +367,27 @@ namespace BloodedVR::EngineVoice {
         gain.store(others, std::memory_order_relaxed);
     }
 
+    Ear From(float right, float distance, float volume) {
+        const float fade = std::clamp((kSilent - distance) / (kSilent - kFading), 0.0f, 1.0f);
+        const float loud = volume * fade * kNearby / std::max(distance, kNearby);
+        const float pan = std::clamp(right, -1.0f, 1.0f) * kMostPan * std::clamp(distance / kNearby, 0.0f, 1.0f);
+        return {loud * std::sqrt(1.0f - pan), loud * std::sqrt(1.0f + pan)};
+    }
+
+    void Other(std::uint32_t id, const EngineSound::State& state, double now, Ear ear) {
+        std::scoped_lock guard(lock);
+        RemoteSource& source = others[id];
+        if (!source.synth) source.synth = std::make_shared<EngineSound::Synth>(id | 1u);
+        source.state = state;
+        source.updated = now;
+        source.ear = ear;
+    }
+
+    void Leave(std::uint32_t id) {
+        std::scoped_lock guard(lock);
+        others.erase(id);
+    }
+
     void Stop() {
         gain.store(0.0f);
         playing.store(0.0f);
@@ -322,7 +422,16 @@ namespace BloodedVR::EngineVoice {
                 speaker.updated = updated;
             }
         }
-        if (!speaker.synth || channels <= 0 || rate <= 0) return false;
+        if (channels <= 0 || rate <= 0) return false;
+        {
+            std::unique_lock guard(lock, std::try_to_lock);
+            if (guard.owns_lock()) {
+                std::erase_if(crowd, [](const auto& entry) { return !others.contains(entry.first); });
+                for (const auto& [id, source] : others) crowd[id].Take(source);
+            }
+        }
+        for (auto& [id, other] : crowd) other.Play(out, frames, channels, rate, now);
+        if (!speaker.synth) return !crowd.empty();
         speaker.wanted = now - speaker.updated < kStale ? 1.0f : 0.0f;
         const double step = static_cast<double>(kRate) / rate;
         for (int frame = 0; frame < frames; ++frame, out += channels) {
