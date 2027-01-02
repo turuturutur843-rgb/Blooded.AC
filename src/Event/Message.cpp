@@ -52,11 +52,11 @@ namespace BloodedVR::Message {
         };
 
         struct View {
-            explicit View(const std::string& lines) : words(lines, kWide, true) {}
+            explicit View(const std::string& lines) : words(lines, kWide) {}
             bool Alive() const { return holder.Alive() && dim.Alive() && words.Alive(); }
 
             Scene::Holder holder{false};
-            Scene::Surface dim{holder, Scene::Depth::Front, 0};
+            Scene::Surface dim{holder, Scene::Depth::Decal, 0};
             Canvas::Mesh mesh;
             WordBoard words;
         };
@@ -129,7 +129,7 @@ namespace BloodedVR::Message {
             }
             if (!now) return;
             now->ends = std::min(now->ends, Runtime::Now());
-            SoundBoard::Hush();
+            SoundBoard::Stop();
         }
 
         void Take(const std::string& text) {
@@ -154,7 +154,7 @@ namespace BloodedVR::Message {
             now->words = std::move(talk->words);
             now->started = now->frame = Runtime::Now();
             now->ends = now->started + static_cast<double>(talk->samples.size()) / RobotVoice::kRate;
-            SoundBoard::Speak(talk->samples, RobotVoice::kRate);
+            SoundBoard::PlaySamples("Message", talk->samples, RobotVoice::kRate);
             __android_log_print(ANDROID_LOG_INFO, kTag, "message: %.1f s", now->ends - now->started);
         }
 
