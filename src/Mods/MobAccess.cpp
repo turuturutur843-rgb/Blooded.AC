@@ -79,7 +79,6 @@ namespace BloodedVR::MobAccess {
             return;
         }
         unlocked.store(false);
-        Monsters::Forget();
         Runtime::Notify("Mob Access", "Locked");
     }
 
@@ -114,7 +113,7 @@ namespace BloodedVR::MobAccess {
         Mod& cancel = Registry::AddButton(Category::kMonsters, "Cancel Mob Access Unlock",
                                           "Stops a Mob Access unlock in progress", CancelUnlock);
         Mod& relock = Registry::AddButton(Category::kMonsters, "Relock Mob Access",
-                                          "Locks Mob Access again and clears your one monster", Relock);
+                                          "Locks Mob Access again for future interactions", Relock);
         start.shown = [] { return !Unlocked(); };
         cancel.shown = [] { return Arming(); };
         relock.shown = [] { return Unlocked(); };
