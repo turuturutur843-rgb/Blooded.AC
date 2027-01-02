@@ -62,10 +62,13 @@ namespace BloodedVR::Game {
         void Set(const char* field, float value);
         bool Contact(bool left, Vector3& normal);
         Vector3 Gravity();
+        Vector3 Pull();
         void SetGravity(Vector3 value);
         float Scale();
         void SetScale(float value);
         void Teleport(Vector3 position);
+        void Place(Vector3 feet, Vector3 facing);
+        void Shift(Vector3 way);
         void Turn(float degrees);
         bool Climbing();
         bool ViewLocked();
