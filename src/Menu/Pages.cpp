@@ -8,6 +8,8 @@
 #include "Inventions.hpp"
 #include "ItemMods.hpp"
 #include "Music.hpp"
+#include "Message.hpp"
+#include "RoomHost.hpp"
 #include "RockStudio.hpp"
 #include "Kits.hpp"
 #include "Mods.hpp"
@@ -393,11 +395,50 @@ namespace BloodedVR::Pages {
             return rows;
         }
 
+        std::vector<Row> EventRows() {
+            std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kEvents; });
+            rows.push_back(SettingRow(Options::eventScope));
+            rows.push_back(SettingRow(Options::protectEvents));
+            rows.push_back(SettingRow(Options::messageScope));
+            if (Options::messageScope.Int() == Message::kUser) {
+                for (const auto& [id, name] : MenuUsers::InRoom()) {
+                    Row row = ActionRow("Message " + name, "Send the message to this menu user", [id = id] { Message::Pick(id); });
+                    row.fixed = false;
+                    row.active = Message::Picked() == id;
+                    rows.push_back(std::move(row));
+                }
+            }
+            const auto send = [](const std::string& text) { Runtime::Post([text] { Message::Send(text); }); };
+            rows.push_back(AskRow("Type A Message", "Sends a message with voice and on-screen subtitles", {"Message", "", send}));
+            for (const std::string& name : Message::Names()) {
+                rows.push_back(ActionRow("Send " + name, "Sends this saved message from your Blooded.AC/Messages folder", [name] { Runtime::Post([name] { Message::SendSaved(name); }); }));
+            }
+            rows.push_back(ActionRow("Stop The Message", "Ends your message for everyone who sees it", [] { Runtime::Post(Message::StopAll); }));
+            return rows;
+        }
+
+        std::vector<Row> HostRows() {
+            const RoomHost::Status room = RoomHost::Now();
+            std::vector<Row> rows;
+            rows.push_back(ActionRow(room.code.empty() ? "You are not in a room" : room.Who(), "Only the host can lock the room or pick the next host", {}));
+            if (!room.mine) return rows;
+            for (const PlayerEntry& entry : Runtime::Players()) {
+                if (entry.id == 0) continue;
+                const std::string label = RoomHost::Asking(static_cast<int>(entry.id)) ? "Press again for " + entry.name : "Make " + entry.name + " Host";
+                rows.push_back(ActionRow(label, "Hands your host role to this player", [number = static_cast<int>(entry.id), name = entry.name] {
+                    Runtime::Post([number, name] { RoomHost::Give(number, name); });
+                }));
+            }
+            if (rows.size() == 1) rows.push_back(ActionRow("Nobody else is here", "Players in your room show up here", {}));
+            return rows;
+        }
+
         std::vector<Row> RoomRows() {
             std::vector<Row> rows = ModsWhere([](const Mod& mod) { return mod.category == Category::kRoom; });
             for (Row& row : rows) {
                 if (row.mod->name == "Join Menu Code") row.label = std::string("Join ") + Room::kMenuCode;
                 if (row.mod->name == "Go To Last Room" && !Room::Last().empty()) row.label = "Go Back To " + Room::Last();
+                if (row.mod->name == "Lock Room" && row.mod->available.load() && !RoomHost::Now().open) row.label = "Unlock Room";
             }
             const auto join = [](const std::string& text) { Runtime::Post([text] { Room::Join(text); }); };
             rows.insert(rows.begin() + std::min<std::ptrdiff_t>(1, static_cast<std::ptrdiff_t>(rows.size())), AskRow("Join A Code", "Type the code of any room", {"Room code", "", join}));
@@ -484,7 +525,7 @@ namespace BloodedVR::Pages {
         }
 
         bool IsPage(const std::string& name) {
-            for (const char* page : {Category::kItemList, Category::kItemColor, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kRecovery, Category::kPlugins, Category::kRoom, Category::kEvents}) {
+            for (const char* page : {Category::kItemList, Category::kItemColor, Category::kPrefabList, Category::kWaypoints, Category::kKit, Category::kPlayers, Category::kSoundBoard, Category::kOnlineSounds, Category::kCar, Category::kAircraft, Category::kMusic, Category::kRock, Category::kBloodBot, Category::kOnline, Category::kGoop, Category::kInventions, Category::kRecovery, Category::kPlugins, Category::kRoom, Category::kHost, Category::kEvents}) {
                 if (name == page) return true;
             }
             return false;
@@ -574,7 +615,8 @@ namespace BloodedVR::Pages {
             if (category == Category::kRecovery) return RecoveryRows();
             if (category == Category::kPlugins) return PluginRows();
             if (category == Category::kRoom) return RoomRows();
-            if (category == Category::kEvents) return ModsWhere([](const Mod& mod) { return mod.category == Category::kEvents; });
+            if (category == Category::kHost) return HostRows();
+            if (category == Category::kEvents) return EventRows();
             if (category == Category::kBloodBot) return BurgerBotRows();
             if (category == Category::kSoundBoard) return SoundRows();
             if (category == Category::kOnlineSounds) return OnlineSoundRows();
