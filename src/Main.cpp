@@ -204,7 +204,6 @@ namespace {
         if (newFrame) QuickWheel::Tick();
         CarMode::Tick(newFrame);
         if (newFrame) CarCrowd::Tick();
-        Message::Frame();
         Runtime::Tick();
         Plugins::EndFrame();
         HollowPurple::Tick();
