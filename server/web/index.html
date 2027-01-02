@@ -896,8 +896,19 @@ function renderRemoteMenu(){
   if(!remoteAccount){root.innerHTML='<div class="empty">Select an online player to inspect their live menu.</div>';return}
   if(!remoteSnapshot){root.innerHTML='<div class="empty">Waiting for the selected client to send its status…</div>';return}
   const data=remoteSnapshot.state||{}, mods=Array.isArray(data.mods)?data.mods:[], settings=Array.isArray(data.settings)?data.settings:[];
-  const children=REMOTE_MENU_TREE.filter(p=>p[1]===remoteCategory && (p[0]!=='Favorite Mods'||mods.some(m=>m.favourite))).map(p=>p[0]);
-  const settingsTarget=({'Movement':'Movement Settings','Teleport':'Teleport Settings','Yourself':'Yourself Settings','Rig':'Yourself Settings','Visual':'Visual Settings','ESP':'Visual Settings','Items':'Item Settings','Spawn Items':'Item Settings','Bags':'Bag Settings','Edit Items':'Item Settings','Loot':'Item Settings','Builder':'Builder Settings','Prefabs':'Spawning Settings','Monsters':'Monster Settings','Weapons':'Spawning Settings','Powers':'Power Settings','Fun':'Wings Settings','Emotes':'Emotes Settings','Music':'Music Settings','Rock Printer':'Rock Printer Settings','Experimental':'Experimental Settings'})[remoteCategory];
+  // Keep the familiar menu layout, then add any categories/settings groups the client reports.
+  // This makes newly added in-game features appear remotely without another web-panel edit.
+  const tree=REMOTE_MENU_TREE.map(p=>[p[0],p[1]]);
+  const known=new Set(tree.map(p=>p[0]));
+  for(const category of [...new Set(mods.map(m=>(m.category||'Other').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b))){
+    if(!known.has(category)){tree.push([category,'Main']);known.add(category)}
+  }
+  for(const group of [...new Set(settings.map(s=>(s.group||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b))){
+    const page=group+' Settings';
+    if(!known.has(page)){tree.push([page,'Mod Settings']);known.add(page)}
+  }
+  const children=tree.filter(p=>p[1]===remoteCategory && (p[0]!=='Favorite Mods'||mods.some(m=>m.favourite))).map(p=>p[0]);
+  const settingsTarget=({'Movement':'Movement Settings','Teleport':'Teleport Settings','Yourself':'Yourself Settings','Rig':'Yourself Settings','Visual':'Visual Settings','ESP':'Visual Settings','Items':'Item Settings','Spawn Items':'Item Settings','Bags':'Bag Settings','Edit Items':'Item Settings','Loot':'Item Settings','Builder':'Builder Settings','Prefabs':'Spawning Settings','Weapons':'Spawning Settings','Powers':'Power Settings','Fun':'Wings Settings','Emotes':'Emotes Settings','Music':'Music Settings','Rock Printer':'Rock Printer Settings','Experimental':'Experimental Settings'})[remoteCategory] || (settings.some(s=>(s.group||'')===remoteCategory)?remoteCategory+' Settings':undefined);
   const isSettingsPage=remoteCategory.endsWith(' Settings')||remoteCategory==='Mod Settings';
   let rows=[];
   const modRank=name=>{const n=REMOTE_MOD_ORDER.indexOf(name);return n<0?99999:n};
@@ -909,18 +920,18 @@ function renderRemoteMenu(){
   const q=remoteQuery.trim().toLowerCase();
   if(q){rows=sortMods(mods.filter(m=>(m.name||'').toLowerCase().includes(q)));children.length=0}
   const title=q?'Search: '+remoteQuery.trim():(remoteCategory==='Main'?'Blooded.AC':remoteCategory);
-  const parentOf=n=>(REMOTE_MENU_TREE.find(p=>p[0]===n)||[])[1]||'Main';
+  const parentOf=n=>(tree.find(p=>p[0]===n)||[])[1]||'Main';
   const topOf=n=>{let c=n,g=0;while(c!=='Main'&&parentOf(c)!=='Main'&&g++<9)c=parentOf(c);return c};
   const top=topOf(remoteCategory);
   const ICON={'Settings':'⚙','Enabled Mods':'⏻','Favorite Mods':'★','Movement':'»','Teleport':'⇄','Yourself':'☻','Visual':'◉','Items':'⬢','Monsters':'☠','Weapons':'⌖','Fun':'☺','Room':'▯','Blood Bot':'☰','Online':'◍','Plugins':'⏚','Experimental':'⚗'};
-  const bar=REMOTE_MENU_TREE.filter(p=>p[1]==='Main'&&p[0]!=='Remote Menu'&&(p[0]!=='Favorite Mods'||mods.some(m=>m.favourite))).map(p=>p[0]);
+  const bar=tree.filter(p=>p[1]==='Main'&&p[0]!=='Remote Menu'&&(p[0]!=='Favorite Mods'||mods.some(m=>m.favourite))).map(p=>p[0]);
   const PER=9, pages=Math.max(1,Math.ceil((rows.length+children.length+(settingsTarget?1:0))/PER));
   if(remotePage>=pages)remotePage=pages-1;
   const onCount=mods.filter(m=>m.enabled).length;
   const tiles=[];
   if(remoteCategory==='Main'&&!q)tiles.push('<button class="rb-tile" data-rm="exit_game" data-name="Exit Game" style="border-color:#b83232"><span class="rb-arrow">⏻</span><span class="rb-txt"><b>Exit Game</b><small>Close the game on the selected player</small></span></button>');
   if(remoteCategory==='Online'&&!q){const online=data.online||{};const info=(label,value,detail)=>'<div class="rb-tile rb-set"><b>'+esc(label)+'</b><small>'+esc(value)+'</small>'+(detail?'<small>'+esc(detail)+'</small>':'')+'</div>';tiles.push(info('Connection',online.connected?'Connected':'Disconnected',online.status||''));tiles.push(info('Users Online',String(online.users??0),'Players connected to Blooded.AC'));tiles.push(info('Microphone Access',online.mic_access?'ON':'OFF','Audio is only streamed while staff actively listens.'));if(Number(online.mic_listeners)>0)tiles.push(info('Live Mic Listeners',String(online.mic_listeners),'Staff currently listening live.'));tiles.push(info('Account Role',roleName(online.role),''));}
-  if(remoteCategory==='Blood Bot'&&!q)tiles.push('<div class="rb-tile rb-set"><b>Speak As Blood Bot</b><input id="rbSpeakText" maxlength="240" placeholder="Type what Blood Bot should say" style="width:100%;margin:8px 0;padding:9px;border-radius:8px;background:#17131a;color:#fff;border:1px solid #55404a"><button data-rm="speak_text" data-name="Blood Bot" style="width:100%">Speak</button><small>Uses the selected player\'s Blood Bot TTS voice</small></div>');
+  if(remoteCategory==='Blood Bot'&&!q)tiles.push('<div class="rb-tile rb-set"><b>Speak As Blood Bot</b><input id="rbSpeakText" maxlength="240" placeholder="Type what Blood Bot should say" style="width:100%;margin:8px 0;padding:6px"><button data-rm="speak_text" data-name="Blood Bot">Speak</button></div>');
   children.forEach(n=>tiles.push('<button class="rb-tile" data-rm-nav="'+esc(n)+'"><span class="rb-arrow">➔</span><span class="rb-txt"><b>'+esc(n)+'</b></span></button>'));
   rows.forEach(row=>{
     if(isSettingsPage){
@@ -947,7 +958,6 @@ function renderRemoteMenu(){
   root.innerHTML=html;rbApply();rbExtras();
   const si=$('rbSearch');if(si){si.oninput=()=>{remoteQuery=si.value;remotePage=0;renderRemoteMenu()};if(keepSearch){si.focus();si.setSelectionRange(si.value.length,si.value.length)}}
   const speech=$('rbSpeakText');if(speech&&keepSpeak){speech.value=speakValue;speech.focus();speech.setSelectionRange(speakStart,speakEnd)}
-  const ts=$('rbTheme');if(ts)ts.onchange=()=>{remoteTheme=Number(ts.value);try{localStorage.setItem('rbTheme',remoteTheme)}catch(e){}rbApply()};
 }
 
 let rbKb=false,rbTilt=false;
