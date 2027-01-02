@@ -150,6 +150,18 @@ add_library(BloodedAC SHARED
         src/Game/SpawnGuard.cpp
         src/Game/XRInput.cpp
         src/Event/Concert.cpp
+        src/Event/Bundle.cpp
+        src/Event/Royale.cpp
+        src/Event/RoyaleArmory.cpp
+        src/Event/RoyaleBoard.cpp
+        src/Event/RoyaleDrops.cpp
+        src/Event/RoyaleEyes.cpp
+        src/Event/RoyaleField.cpp
+        src/Event/RoyaleFight.cpp
+        src/Event/RoyaleKit.cpp
+        src/Event/RoyalePeople.cpp
+        src/Event/RoyaleShots.cpp
+        src/Event/RoyaleTrip.cpp
         src/Event/Fetch.cpp
         src/Event/Lyrics.cpp
         src/Event/MapHide.cpp
@@ -282,6 +294,7 @@ add_library(BloodedAC SHARED
         src/Mods/Wings.cpp
         src/Net/Link.cpp
         src/Net/Online.cpp
+        src/Net/RoyaleWire.cpp
         src/Net/Socket.cpp
         src/Plugins/PluginGame.cpp
         src/Plugins/Plugins.cpp
