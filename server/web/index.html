@@ -879,28 +879,42 @@ function fillRemotePlayers(){
   select.innerHTML='<option value="">Select an online player…</option><option value="__all__">All · everyone online ('+users.length+')</option>'+users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.display_name||'Unknown player')+' · '+esc(u.room||'No room')+'</option>').join('');
   if(old==='__all__'||users.some(u=>u.id===old))select.value=old;else{remoteAccount='';remoteSnapshot=null;}}
 const REMOTE_MOD_ORDER=["Stick Walk","Jump Button","Glider","Soft Landing","Web Shooters","Noclip","Gravity Modifier","Joystick Fly","Head Fly","Velo Fly","Iron Man","Up & Down","Fly Towards Gun","Speed Boost","Grip Speed Boost","No Item Weight","Dash","Pull Mod","Slow Time","Time Changer","Climb Anywhere","Platforms","Frozone","Spider Walk","Wall Assist","No Slip","Teleport Gun","Ender Pearl","Home Trip","Go Back","Rewind","Unstuck","Void Rescue","Show Waypoints","Menu User Markers","Join Menu Code","Join Random Room","Go To Last Room","Leave Room","RPC Blocker","Size Changer","Voice Changer","Long Arms","Quick Wheel","Punch Mod","Give Self Money","Ghost Monkey","Invisible","Rig Gun","Grab Rig","Fake Lag","Spin Bot","Head Trick","Night Vision","Head Lamp","Wrist Info","Performance Mode","Radar","Player Names","Player Boxes","Player Tracers","Loot Names","Monster Names","Monster Boxes","Monster Tracers","Breadcrumb Trail","Recall Item","Bring My Items","Item Finder","Spawn Item","Item Gun","Item Launcher","Picked Item Batch","Item Rain","Random Item","Random Item Gun","Random Item Launcher","Random Item Batch","Giveaway Bags","Money Bags","Resize Held Item","Color Held Item","Randomize Held Item","Reset Held Item","Duplicate Held Item","Stick Item Editor","Rainbow Held Item","Resize Spawned Items","Color Spawned Items","Randomize Spawned Items","Randomize My Items","Loot Gun","Gather Loot","Send Nearby Loot","Auto Send Loot","Builder Mode","Undo Block","Clear Build","Save Build","Load Build","Spawn Goop Build","Spawn Prefab","Prefab Gun","Prefab Delete Gun","Delete Last Prefab","Delete All Prefabs","Unblock Crashed Spawns","Spawn Monster","Monster Gun","Monster Shield","Monster Alarm","Freeze Monsters","Kill All Monsters","Rainbow Monsters","Projectile Gun","Spawn Projectiles","Infinite Ammo","Rapid Fire","No Gun Cooldown","No Shotgun Cooldown","No Recoil","No Laser Overheat","Infinite Laser Range","Air Strike","Hollow Purple","Item Domain","Item Black Hole","Item Wings","Hand Effects","Effect Gun","Sound Button","Laser Pointer","Emote Wheel","Stop Emote","Play Theremin","Play Ukulele","Song Player","Tracking Missiles","Rock Printer","Undo Print","Blood Bot","Voice Control","Test Voice","Bot Movement","Bag Of Held Item","Item Kit Bag","Increase Sell Value","Sell From Anywhere","Il2Cpp Dump"];
-const REMOTE_MENU_TREE=[
-['Settings','Main'],['Enabled Mods','Main'],['Favorite Mods','Main'],['Remote Menu','Main'],
-['Movement','Main'],['Flying','Movement'],['Speed','Movement'],['Climbing','Movement'],
-['Teleport','Main'],['Waypoints','Teleport'],['Players','Teleport'],
-['Yourself','Main'],['Rig','Yourself'],['Visual','Main'],['ESP','Visual'],
-['Items','Main'],['Spawn Items','Items'],['Item List','Spawn Items'],['Item Kit','Items'],['Bags','Items'],['Edit Items','Items'],['Loot','Items'],['Builder','Items'],['Goop Builds','Items'],['Inventions','Items'],['Prefabs','Items'],['Prefab List','Prefabs'],
-['Monsters','Main'],['Monster List','Monsters'],['Weapons','Main'],['Held Weapons','Weapons'],['Powers','Weapons'],
-['Fun','Main'],['Emotes','Fun'],['Sound Board','Fun'],['Music','Fun'],['Rock Printer','Fun'],
-['Room','Main'],['Blood Bot','Main'],['Online','Main'],['Plugins','Main'],['Experimental','Main'],
-['Mod Settings','Settings'],['Themes','Settings'],['Menu Settings','Settings'],['Color Settings','Settings'],['Animation Settings','Settings'],['Sound Settings','Settings'],['Notification Settings','Settings'],['Laser Panel Settings','Settings'],['Config','Settings'],['Credits','Settings'],
-['Movement Settings','Mod Settings'],['Platform Settings','Movement Settings'],['Teleport Settings','Mod Settings'],['Yourself Settings','Mod Settings'],['Visual Settings','Mod Settings'],['Item Settings','Mod Settings'],['Spawning Settings','Item Settings'],['Bag Settings','Item Settings'],['Builder Settings','Item Settings'],['Monster Settings','Mod Settings'],['Gun Settings','Mod Settings'],['Power Settings','Mod Settings'],['Air Strike Settings','Power Settings'],['Domain Settings','Power Settings'],['Black Hole Settings','Power Settings'],['Wings Settings','Mod Settings'],['Emotes Settings','Mod Settings'],['Music Settings','Mod Settings'],['Missiles Settings','Mod Settings'],['Rock Printer Settings','Mod Settings'],['Blood Bot Settings','Mod Settings'],['Experimental Settings','Mod Settings']
+const REMOTE_FIXED_TREE=[
+ ['Settings','Main'],['Enabled Mods','Main'],['Favorite Mods','Main'],['Remote Menu','Main'],
+ ['Mod Settings','Settings'],['Themes','Settings'],['Config','Settings'],['Credits','Settings']
 ];
+function remoteMenuTree(data,mods){
+ const tree=REMOTE_FIXED_TREE.map(item=>item.slice());
+ const add=(name,parent)=>{
+  name=String(name||'').trim();parent=String(parent||'Main').trim();
+  if(!name||name==='Main'||tree.some(item=>item[0]===name))return;
+  tree.push([name,parent||'Main']);
+ };
+ (Array.isArray(data.categories)?data.categories:[]).forEach(item=>add(item.name,item.parent));
+ (Array.isArray(mods)?mods:[]).forEach(mod=>add(mod.category,'Main'));
+ (Array.isArray(data.setting_groups)?data.setting_groups:[]).forEach(group=>{
+  const name=String(group.name||'').trim();
+  if(name)add(name+' Settings',group.parent?String(group.parent)+' Settings':'Mod Settings');
+ });
+ (Array.isArray(data.menu_setting_groups)?data.menu_setting_groups:[]).forEach(group=>{
+  const name=String(group||'').trim();
+  if(name)add(name+' Settings','Settings');
+ });
+ return tree;
+}
 function renderRemoteMenu(){
   const root=$('remoteMenuContent');
   if(!remoteAccount){root.innerHTML='<div class="empty">Select an online player to inspect their live menu.</div>';return}
   if(!remoteSnapshot){root.innerHTML='<div class="empty">Waiting for the selected client to send its status…</div>';return}
   const data=remoteSnapshot.state||{}, mods=Array.isArray(data.mods)?data.mods:[], settings=Array.isArray(data.settings)?data.settings:[];
-  const children=REMOTE_MENU_TREE.filter(p=>p[1]===remoteCategory && (p[0]!=='Favorite Mods'||mods.some(m=>m.favourite))).map(p=>p[0]);
-  const settingsTarget=({'Movement':'Movement Settings','Teleport':'Teleport Settings','Yourself':'Yourself Settings','Rig':'Yourself Settings','Visual':'Visual Settings','ESP':'Visual Settings','Items':'Item Settings','Spawn Items':'Item Settings','Bags':'Bag Settings','Edit Items':'Item Settings','Loot':'Item Settings','Builder':'Builder Settings','Prefabs':'Spawning Settings','Monsters':'Monster Settings','Weapons':'Spawning Settings','Powers':'Power Settings','Fun':'Wings Settings','Emotes':'Emotes Settings','Music':'Music Settings','Rock Printer':'Rock Printer Settings','Experimental':'Experimental Settings'})[remoteCategory];
+  const menuTree=remoteMenuTree(data,mods);
+  const children=menuTree.filter(p=>p[1]===remoteCategory && (p[0]!=='Favorite Mods'||mods.some(m=>m.favourite))).map(p=>p[0]);
+  const categoryInfo=(Array.isArray(data.categories)?data.categories:[]).find(p=>p.name===remoteCategory);
+  const settingsTarget=categoryInfo&&categoryInfo.settings_group?String(categoryInfo.settings_group)+' Settings':'';
   const isSettingsPage=remoteCategory.endsWith(' Settings')||remoteCategory==='Mod Settings';
   let rows=[];
-  const modRank=name=>{const n=REMOTE_MOD_ORDER.indexOf(name);return n<0?99999:n};
+  const modOrder=Array.isArray(data.mod_order)?data.mod_order:REMOTE_MOD_ORDER;
+  const modRank=name=>{const n=modOrder.indexOf(name);return n<0?99999:n};
   const sortMods=list=>list.sort((a,b)=>modRank(a.name)-modRank(b.name)||a.name.localeCompare(b.name));
   if(remoteCategory==='Enabled Mods')rows=sortMods(mods.filter(m=>m.enabled));
   else if(remoteCategory==='Favorite Mods')rows=sortMods(mods.filter(m=>m.favourite));
@@ -909,11 +923,11 @@ function renderRemoteMenu(){
   const q=remoteQuery.trim().toLowerCase();
   if(q){rows=sortMods(mods.filter(m=>(m.name||'').toLowerCase().includes(q)));children.length=0}
   const title=q?'Search: '+remoteQuery.trim():(remoteCategory==='Main'?'Blooded.AC':remoteCategory);
-  const parentOf=n=>(REMOTE_MENU_TREE.find(p=>p[0]===n)||[])[1]||'Main';
+  const parentOf=n=>(menuTree.find(p=>p[0]===n)||[])[1]||'Main';
   const topOf=n=>{let c=n,g=0;while(c!=='Main'&&parentOf(c)!=='Main'&&g++<9)c=parentOf(c);return c};
   const top=topOf(remoteCategory);
   const ICON={'Settings':'⚙','Enabled Mods':'⏻','Favorite Mods':'★','Movement':'»','Teleport':'⇄','Yourself':'☻','Visual':'◉','Items':'⬢','Monsters':'☠','Weapons':'⌖','Fun':'☺','Room':'▯','Blood Bot':'☰','Online':'◍','Plugins':'⏚','Experimental':'⚗'};
-  const bar=REMOTE_MENU_TREE.filter(p=>p[1]==='Main'&&p[0]!=='Remote Menu'&&(p[0]!=='Favorite Mods'||mods.some(m=>m.favourite))).map(p=>p[0]);
+  const bar=menuTree.filter(p=>p[1]==='Main'&&p[0]!=='Remote Menu'&&(p[0]!=='Favorite Mods'||mods.some(m=>m.favourite))).map(p=>p[0]);
   const PER=9, pages=Math.max(1,Math.ceil((rows.length+children.length+(settingsTarget?1:0))/PER));
   if(remotePage>=pages)remotePage=pages-1;
   const onCount=mods.filter(m=>m.enabled).length;
