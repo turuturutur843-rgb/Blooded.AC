@@ -4,6 +4,15 @@
 #include "Categories.hpp"
 #include "Core.hpp"
 #include "Data.hpp"
+#include "Arms.hpp"
+#include "DevMode.hpp"
+#include "Message.hpp"
+#include "Missiles.hpp"
+#include "MonsterGrab.hpp"
+#include "Monsters.hpp"
+#include "PetShow.hpp"
+#include "RoomHost.hpp"
+#include "Tutorial.hpp"
 #include "BagInBag.hpp"
 #include "StashDupe.hpp"
 #include "WorldExploits.hpp"
@@ -313,6 +322,51 @@ namespace BloodedVR::Mods {
             return result;
         }
 
+        std::vector<std::unique_ptr<Ref<::Component>>> cachedMobs;
+        double nextMobScan = 0.0;
+
+        BNM::Class MobType() {
+            static BNM::Class type = Find("MobController");
+            return type;
+        }
+
+        std::vector<::Component*> Mobs() {
+            const double now = Runtime::Now();
+            if (now >= nextMobScan) {
+                nextMobScan = now + 0.5;
+                cachedMobs.clear();
+                for (const BNM::Class& type : {MobType(), Monsters::NewerType()}) {
+                    if (!type.IsValid()) continue;
+                    for (UnityObject* object : Objects(type)) {
+                        auto entry = std::make_unique<Ref<::Component>>();
+                        entry->Set(reinterpret_cast<::Component*>(object));
+                        cachedMobs.push_back(std::move(entry));
+                    }
+                }
+            }
+            std::vector<::Component*> result;
+            for (const auto& entry : cachedMobs) {
+                ::Component* mob = entry->Get();
+                if (mob && Monsters::Ready(mob)) result.push_back(mob);
+            }
+            return result;
+        }
+
+        struct DamageSource {
+            std::uint8_t team;
+            std::uint32_t object;
+            std::int32_t behaviour;
+            std::int32_t player;
+            std::uint8_t flags;
+        };
+
+        struct DamageTarget {
+            std::uint8_t part;
+            float multiplier;
+        };
+
+        constexpr int kDeadly = 999999;
+
         std::vector<std::pair<NetPlayer*, std::pair<Vector3, Vector3>>> punchHands;
 
         void PunchMod() {
@@ -571,9 +625,30 @@ namespace BloodedVR::Mods {
         double nextList = 0.0;
     }
 
+    std::vector<::Component*> Creatures() { return Mobs(); }
+
     std::vector<NetPlayer*> OtherPlayers() { return Others(); }
 
     bool NoclipActive() { return noclipActive; }
+
+    bool CanHitMonsters() {
+        return HasMethod("MobController", "RPC_Hit", 4) || HasMethod("MobController", "RPC_Hit", 2);
+    }
+
+    void HitMonster(::Component* mob) {
+        if (!mob || !mob->Alive()) return;
+        static BNM::Method<void> method = MobType().GetMethod("RPC_Hit", {"damage", "point", "isCritical", "playerId"});
+        static BNM::Method<void> older = MobType().GetMethod("RPC_Hit", {"damage", "point"});
+        static BNM::Method<int> own = NetPlayer::Type().GetMethod("get_localPlayerID", 0);
+        static BNM::Method<int> hitNew = Monsters::NewerType().GetMethod("Hit", {"damage", "type", "position", "force", "sourceInfo", "targetInfo"});
+        static BNM::Method<DamageSource> source = Find("DamageSourceInfo").GetMethod("get_LocalPlayer", 0);
+        static BNM::Method<DamageTarget> target = Find("DamageTargetInfo").GetMethod("get_Default", 0);
+        const Vector3 point = mob->GetTransform()->GetPosition();
+        if (Monsters::Newer(mob)) {
+            if (hitNew.IsValid() && source.IsValid() && target.IsValid()) hitNew[mob](kDeadly, std::uint8_t{0}, point, Vector3(), source(), target());
+        } else if (method.IsValid()) method[mob](kDeadly, point, false, own.IsValid() ? own() : -1);
+        else if (older.IsValid()) older[mob](kDeadly, point);
+    }
 
     void Register() {
         using namespace Registry;
@@ -605,7 +680,7 @@ namespace BloodedVR::Mods {
         AddToggle(Category::kClimbing, "Wall Assist", "Hold grip on a wall to be pulled towards it", WallAssist);
         AddToggle(Category::kSpeed, "Pull Mod", "Hold grip while pushing off to go further", PullMod);
         AddToggle(Category::kClimbing, "No Slip", "Your hands never slide", [] { slipFields.Apply(0.0f); }, {}, [] { slipFields.Restore(); });
-        AddToggle(Category::kSelf, "Long Arms", "Uses the arm length from Yourself Settings", LongArms, {}, RestoreArms, {"Size Changer"});
+        Arms::Register();
         Size::Register();
         AddToggle(Category::kSpeed, "Time Changer", "Uses the time scale from Movement Settings",
                   [] { ::Time::SetTimeScale(Options::timeScale.Float()); }, {}, [] { ::Time::SetTimeScale(1.0f); });
@@ -634,15 +709,7 @@ namespace BloodedVR::Mods {
         AddButton(Category::kPowers, "Hollow Purple", "Red and blue balls merge into a purple ball that shoots forward", HollowPurple::Cast)
                 .supported = HollowPurple::Supported;
         AddButton(Category::kSelf, "Give Self Money", "Adds 999999 to your own money", [] { AddMoney(999999); });
-        AddToggle(Category::kSelf, "Dev Mode", "Enables the developer flag, watch developer menus and vending machine developer items",
-                  [] { Game::SetDevMode(true); },
-                  [] {
-                      Runtime::Post([] {
-                          if (Game::SetDevMode(true)) Runtime::Notify("Dev Mode", "Developer mode enabled");
-                          else Runtime::Notify("Dev Mode", "Developer mode could not be enabled in this game version");
-                      });
-                  },
-                  [] { Runtime::Post([] { Game::SetDevMode(false); }); });
+        DevMode::Register();
         AddToggle(Category::kFun, "Hand Effects", "Hold right grip to play the picked effect", HandEffects);
         AddToggle(Category::kFun, "Sound Button", "Press X to play a sound", SoundButton, {}, {}, {"Dash"});
 
@@ -662,19 +729,24 @@ namespace BloodedVR::Mods {
         Projectiles::Register();
         Domain::Register();
         Wings::Register();
+        PetShow::Register();
         Music::Register();
         RockPrinter::Register();
         Room::Register();
+        RoomHost::Register();
         BlackHole::Register();
         AirStrike::Register();
+        Missiles::Register();
         Builder::Register();
         Goop::Register();
         Emotes::Register();
         BurgerBot::Register();
         Experimental::Register();
+        DevMode::Register();
         BotWalk::Register();
         Dumper::Register();
         MenuUsers::Register();
+        Tutorial::Register();
         JoinRandom::Register();
         Whitelist::Register();
         BloodedVR::MomBoss::Register();
@@ -693,6 +765,7 @@ namespace BloodedVR::Mods {
         RedBlue::Register();
         CarMode::Register();
         Concert::Register();
+        Message::Register();
         Jutsus::Register();
         DragonBall::Register();
         WaterBall::Register();
@@ -707,6 +780,7 @@ namespace BloodedVR::Mods {
         AddToggle(Category::kEsp, "Player Boxes", "Boxes around every player", [] { Boxes(playerBoxes); }, {}, [] { playerBoxes.Clear(); });
 
         OwnerControl::Register();
+        MonsterGrab::Register();
 
         const auto needs = [](std::initializer_list<const char*> names, std::function<bool()> test) {
             for (const auto& mod : Registry::Mods()) {
