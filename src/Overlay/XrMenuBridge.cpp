@@ -583,7 +583,13 @@ namespace {
         ImVec4 V(const Rgba& c, float alpha = 1.0f) { return ImVec4(c.r, c.g, c.b, c.a * alpha); }
         ImU32 Col(const Rgba& c, float alpha = 1.0f) { return ImGui::GetColorU32(V(c, alpha)); }
 
-        enum class Icon { Home, Music, Grid, Star, Brush, Flask, List, Gear, Heart };
+        enum class Icon { Home, Music, Grid, Star, Brush, Flask, List, Gear, Heart, Runner, Person, Gun, Cube, Shield, Dot };
+
+        ImU32 Dim(ImU32 colour, float factor) {
+            ImVec4 v = ImGui::ColorConvertU32ToFloat4(colour);
+            v.w *= factor;
+            return ImGui::ColorConvertFloat4ToU32(v);
+        }
 
         struct RailItem {
             Icon icon;
@@ -647,6 +653,43 @@ namespace {
                     }
                     d->AddCircle(c, 0.66f * s, col, 24, 0.3f * s);
                     break;
+                case Icon::Runner:
+                    d->AddCircleFilled(ImVec2(c.x + 0.3f * s, c.y - 0.82f * s), 0.27f * s, col);
+                    d->AddLine(ImVec2(c.x + 0.1f * s, c.y - 0.4f * s), ImVec2(c.x - 0.15f * s, c.y + 0.2f * s), col, 0.3f * s);
+                    d->AddLine(ImVec2(c.x + 0.05f * s, c.y - 0.3f * s), ImVec2(c.x + 0.75f * s, c.y - 0.05f * s), col, 0.24f * s);
+                    d->AddLine(ImVec2(c.x + 0.05f * s, c.y - 0.3f * s), ImVec2(c.x - 0.6f * s, c.y - 0.2f * s), col, 0.24f * s);
+                    d->AddLine(ImVec2(c.x - 0.15f * s, c.y + 0.2f * s), ImVec2(c.x + 0.35f * s, c.y + 0.55f * s), col, 0.28f * s);
+                    d->AddLine(ImVec2(c.x + 0.35f * s, c.y + 0.55f * s), ImVec2(c.x + 0.2f * s, c.y + 1.0f * s), col, 0.28f * s);
+                    d->AddLine(ImVec2(c.x - 0.15f * s, c.y + 0.2f * s), ImVec2(c.x - 0.6f * s, c.y + 0.6f * s), col, 0.28f * s);
+                    d->AddLine(ImVec2(c.x - 0.6f * s, c.y + 0.6f * s), ImVec2(c.x - 0.95f * s, c.y + 0.85f * s), col, 0.28f * s);
+                    break;
+                case Icon::Person:
+                    d->AddCircleFilled(ImVec2(c.x, c.y - 0.45f * s), 0.42f * s, col);
+                    d->AddRectFilled(ImVec2(c.x - 0.85f * s, c.y + 0.15f * s), ImVec2(c.x + 0.85f * s, c.y + 1.0f * s), col, 0.7f * s, ImDrawFlags_RoundCornersTop);
+                    break;
+                case Icon::Gun:
+                    d->AddRectFilled(ImVec2(c.x - 1.05f * s, c.y - 0.55f * s), ImVec2(c.x + 0.95f * s, c.y + 0.05f * s), col, 0.12f * s);
+                    d->AddQuadFilled(ImVec2(c.x + 0.05f * s, c.y), ImVec2(c.x + 0.6f * s, c.y), ImVec2(c.x + 0.4f * s, c.y + 0.95f * s), ImVec2(c.x - 0.1f * s, c.y + 0.95f * s), col);
+                    d->AddLine(ImVec2(c.x - 0.25f * s, c.y + 0.05f * s), ImVec2(c.x - 0.25f * s, c.y + 0.4f * s), col, 0.16f * s);
+                    d->AddLine(ImVec2(c.x - 0.25f * s, c.y + 0.4f * s), ImVec2(c.x + 0.05f * s, c.y + 0.4f * s), col, 0.16f * s);
+                    break;
+                case Icon::Cube: {
+                    const ImVec2 top(c.x, c.y - 1.0f * s), tr(c.x + 0.9f * s, c.y - 0.5f * s), br(c.x + 0.9f * s, c.y + 0.55f * s);
+                    const ImVec2 bottom(c.x, c.y + 1.0f * s), bl(c.x - 0.9f * s, c.y + 0.55f * s), tl(c.x - 0.9f * s, c.y - 0.5f * s), mid(c.x, c.y);
+                    d->AddQuadFilled(top, tr, ImVec2(c.x, c.y + 0.02f * s), tl, col);
+                    d->AddQuadFilled(tl, mid, bottom, bl, Dim(col, 0.62f));
+                    d->AddQuadFilled(mid, tr, br, bottom, Dim(col, 0.4f));
+                    break;
+                }
+                case Icon::Shield: {
+                    const ImVec2 points[5] = {ImVec2(c.x - 0.85f * s, c.y - 0.85f * s), ImVec2(c.x + 0.85f * s, c.y - 0.85f * s), ImVec2(c.x + 0.85f * s, c.y + 0.1f * s),
+                                              ImVec2(c.x, c.y + 1.05f * s), ImVec2(c.x - 0.85f * s, c.y + 0.1f * s)};
+                    d->AddPolyline(points, 5, col, ImDrawFlags_Closed, 0.24f * s);
+                    break;
+                }
+                case Icon::Dot:
+                    d->AddCircleFilled(c, 0.5f * s, col);
+                    break;
                 case Icon::Heart:
                     d->AddCircleFilled(ImVec2(c.x - 0.45f * s, c.y - 0.3f * s), 0.58f * s, col);
                     d->AddCircleFilled(ImVec2(c.x + 0.45f * s, c.y - 0.3f * s), 0.58f * s, col);
@@ -679,32 +722,40 @@ namespace {
             ShadowText(d, low, high, text, V(colour), centred);
         }
 
+        // Panel frame: thick dark outline plus a thin lighter line just inside it.
+        void Frame(ImDrawList* d, ImVec2 low, ImVec2 high, float round) {
+            using namespace ConsoleDesign;
+            d->AddRectFilled(low, high, Col(kPanelBg), round);
+            d->AddRect(low, high, Col(kPanelEdge), round, 0, S(3.5f));
+            d->AddRect(ImVec2(low.x + S(2.5f), low.y + S(2.5f)), ImVec2(high.x - S(2.5f), high.y - S(2.5f)), Col(kRowEdge, 0.7f), round - S(2.0f), 0, S(1.2f));
+        }
+
+        // Icon centres, relative to the panel top (measured from the screenshot).
+        const float kRailY[] = {160.0f, 208.0f, 253.0f, 295.0f, 335.0f, 376.0f, 416.0f, 460.0f, 500.0f};
+
         void DrawRail(ImVec2 origin) {
+            using namespace ConsoleDesign;
             ImDrawList* d = ImGui::GetWindowDrawList();
-            const float pitch = 64.0f;
-            const float count = static_cast<float>(std::size(kRail));
-            const ImVec2 low(origin.x + 12.0f, origin.y + 96.0f);
-            const ImVec2 high(low.x + ConsoleDesign::kRailWidth - 20.0f, low.y + pitch * count + 16.0f);
-            d->AddRectFilled(low, high, Col(ConsoleDesign::kPanelEdge), 18.0f);
-            d->AddRect(low, high, Col(ConsoleDesign::kRowEdge), 18.0f, 0, 1.5f);
+            const ImVec2 low(origin.x, origin.y + S(kRailTop));
+            const ImVec2 high(origin.x + S(kRailWidth), origin.y + S(kRailTop + kRailHeight));
+            Frame(d, low, high, S(16.0f));
             const std::vector<std::string> pages = Pages::Categories();
             for (int i = 0; i < static_cast<int>(std::size(kRail)); ++i) {
                 const RailItem& item = kRail[i];
                 const std::string target = item.page[0] ? item.page : (pages.empty() ? Pages::kMain : pages.front());
                 const bool exists = item.page[0] == 0 || PageExists(target);
-                const bool active = search.empty() && (current == target || (item.page[0] == 0 && Tab() == target));
-                const float x = (low.x + high.x) * 0.5f;
-                const float y = low.y + 8.0f + pitch * (i + 0.5f);
-                const ImVec2 a(low.x + 4.0f, y - pitch * 0.5f + 4.0f);
-                const ImVec2 b(high.x - 4.0f, y + pitch * 0.5f - 4.0f);
+                const bool active = item.page[0] != 0 && search.empty() && current == target;
+                const float x = origin.x + S(kRailWidth * 0.5f);
+                const float y = origin.y + S(kRailY[i]);
+                const ImVec2 a(low.x + S(5.0f), y - S(20.0f));
+                const ImVec2 b(high.x - S(8.0f), y + S(20.0f));
                 ImGui::PushID(i);
                 bool hovered = false;
                 const bool pressed = Hit("rail", a, b, false, hovered);
-                if (active) d->AddRectFilled(a, b, Col(ConsoleDesign::kChipActive), 12.0f);
-                else if (hovered) d->AddRectFilled(a, b, Col(ConsoleDesign::kRowBg), 12.0f);
-                const float alpha = exists ? 1.0f : 0.3f;
-                DrawIcon(d, item.icon, ImVec2(x, y), 15.0f, Col(ConsoleDesign::kText, alpha));
+                if (active) d->AddRectFilled(a, b, Col(kChipActive), S(10.0f));
+                else if (hovered) d->AddRectFilled(a, b, Col(kRowBg), S(10.0f));
                 ImGui::PopID();
+                DrawIcon(d, item.icon, ImVec2(x, y), S(12.5f), Col(kText, exists ? 1.0f : 0.3f));
                 if (pressed && exists) {
                     search.clear();
                     typing = Typing::None;
@@ -713,103 +764,132 @@ namespace {
             }
         }
 
+        void Bold(ImDrawList* d, ImVec2 pos, float size, ImU32 col, const char* text) {
+            d->AddText(ImGui::GetFont(), size, pos, col, text);
+            d->AddText(ImGui::GetFont(), size, ImVec2(pos.x + size * 0.035f, pos.y), col, text);
+        }
+
+        float TextWidth(float size, const std::string& text) { return ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str()).x; }
+
+        // The five chips of the mock-up and the page each one opens.
+        struct Chip {
+            const char* label;
+            Icon icon;
+            const char* page;
+        };
+        const Chip kChips[] = {
+                {"Movement", Icon::Runner, "Movement"}, {"Player", Icon::Person, "Yourself"}, {"Gun Mods", Icon::Gun, "Weapons"},
+                {"Items", Icon::Cube, "Items"},         {"Protection", Icon::Shield, "Whitelist"},
+        };
+
+        // Icon shown in the header bar for the current top-level page.
+        bool HeaderIcon(Icon& icon) {
+            const std::string top = Tab();
+            for (const Chip& chip : kChips) {
+                if (top == chip.page) {
+                    icon = chip.icon;
+                    return true;
+                }
+            }
+            for (const RailItem& item : kRail) {
+                if (item.page[0] && current == item.page) {
+                    icon = item.icon;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         void DrawSearch(ImVec2 low, ImVec2 high) {
+            using namespace ConsoleDesign;
             ImDrawList* d = ImGui::GetWindowDrawList();
             ImGui::PushID("console-search");
             bool hovered = false;
             const bool editing = typing == Typing::Search;
-            if (Flat("bar", low, high, ConsoleDesign::kPanelEdge, editing ? ConsoleDesign::kCheck : ConsoleDesign::kRowEdge, (high.y - low.y) * 0.3f, hovered)) OpenSearch();
+            if (Flat("bar", low, high, Rgba{0.035f, 0.042f, 0.062f, 1.0f}, editing ? kCheck : kRowEdge, S(12.0f), hovered)) OpenSearch();
             ImGui::PopID();
             const float cy = (low.y + high.y) * 0.5f;
-            const ImVec2 lens(low.x + 30.0f, cy - 2.0f);
-            d->AddCircle(lens, 9.0f, Col(ConsoleDesign::kText), 20, 2.6f);
-            d->AddLine(ImVec2(lens.x + 6.5f, lens.y + 6.5f), ImVec2(lens.x + 13.0f, lens.y + 13.0f), Col(ConsoleDesign::kText), 3.0f);
+            const ImVec2 lens(low.x + S(20.0f), cy - S(1.5f));
+            d->AddCircle(lens, S(7.5f), Col(kText), 20, S(2.3f));
+            d->AddLine(ImVec2(lens.x + S(5.5f), lens.y + S(5.5f)), ImVec2(lens.x + S(10.5f), lens.y + S(10.5f)), Col(kText), S(2.6f));
+            const float size = S(17.0f);
             const std::string text = search.empty() ? (editing ? std::string("_") : std::string("Search mods...")) : search + (editing ? "_" : "");
-            Text(d, ImVec2(low.x + 58.0f, low.y), ImVec2(high.x - 16.0f, high.y), text, search.empty() && !editing ? ConsoleDesign::kTextDim : ConsoleDesign::kText, false);
+            d->PushClipRect(ImVec2(low.x + S(44.0f), low.y), ImVec2(high.x - S(12.0f), high.y), true);
+            d->AddText(ImGui::GetFont(), size, ImVec2(low.x + S(44.0f), cy - size * 0.5f), Col(kText, search.empty() && !editing ? 0.92f : 1.0f), text.c_str());
+            d->PopClipRect();
         }
 
-        void DrawChips(ImVec2 low, float right) {
+        void DrawChips(float y, float left, float right) {
+            using namespace ConsoleDesign;
             ImDrawList* d = ImGui::GetWindowDrawList();
-            const std::vector<std::string> pages = Pages::Categories();
-            const float height = ConsoleDesign::kChipHeight;
-            float x = low.x;
-            const int count = std::min(5, static_cast<int>(pages.size()));
-            for (int i = 0; i < count; ++i) {
-                const std::string label = Pages::Label(pages[i]);
-                const float width = ImGui::CalcTextSize(label.c_str()).x + 66.0f;
-                if (x + width > right) break;
-                const bool active = search.empty() && Tab() == pages[i];
+            const float size = S(17.0f);
+            const float height = S(35.0f);
+            const float gap = S(30.0f);
+            float widths[std::size(kChips)];
+            float total = -gap;
+            for (size_t i = 0; i < std::size(kChips); ++i) {
+                widths[i] = S(40.0f) + TextWidth(size, kChips[i].label) + S(14.0f);
+                total += widths[i] + gap;
+            }
+            float x = (left + right) * 0.5f - total * 0.5f;
+            for (int i = 0; i < static_cast<int>(std::size(kChips)); ++i) {
+                const Chip& chip = kChips[i];
+                const bool exists = PageExists(chip.page);
+                const bool active = search.empty() && Tab() == chip.page;
+                const ImVec2 a(x, y);
+                const ImVec2 b(x + widths[i], y + height);
                 ImGui::PushID(i);
                 bool hovered = false;
-                const ImVec2 a(x, low.y);
-                const ImVec2 b(x + width, low.y + height);
                 const bool pressed = Hit("chip", a, b, false, hovered);
-                if (active) d->AddRectFilled(a, b, Col(ConsoleDesign::kChipActive), height * 0.32f);
-                else if (hovered) d->AddRectFilled(a, b, Col(ConsoleDesign::kRowBg), height * 0.32f);
-                d->AddCircleFilled(ImVec2(a.x + 26.0f, low.y + height * 0.5f), 7.0f, Col(active ? ConsoleDesign::kText : ConsoleDesign::kTextDim));
-                Text(d, ImVec2(a.x + 44.0f, a.y), ImVec2(b.x - 10.0f, b.y), label, active ? ConsoleDesign::kText : ConsoleDesign::kTextDim, false);
                 ImGui::PopID();
-                if (pressed) {
+                if (active) d->AddRectFilled(a, b, Col(kChipActive), S(12.0f));
+                else if (hovered) d->AddRectFilled(a, b, Col(kRowBg), S(12.0f));
+                const float alpha = exists ? 1.0f : 0.35f;
+                DrawIcon(d, chip.icon, ImVec2(a.x + S(21.0f), y + height * 0.5f), S(9.5f), Col(kText, alpha));
+                d->AddText(ImGui::GetFont(), size, ImVec2(a.x + S(40.0f), y + height * 0.5f - size * 0.5f), Col(kText, alpha), chip.label);
+                if (pressed && exists) {
                     search.clear();
                     typing = Typing::None;
-                    Open(pages[i]);
+                    Open(chip.page);
                 }
-                x += width + 14.0f;
+                x += widths[i] + gap;
             }
         }
 
         void DrawHeaderBar(ImVec2 low, ImVec2 high) {
             using namespace ConsoleDesign;
             ImDrawList* d = ImGui::GetWindowDrawList();
-            d->AddRectFilled(low, high, Col(ConsoleDesign::kHeaderBar), 14.0f);
-            d->AddRect(low, high, Col(ConsoleDesign::kRowEdge), 14.0f, 0, 1.5f);
-            float right = high.x - 16.0f;
-            {
-                // "2D mode" chip (toggles Follow Hand) and "UI" chip (opens Menu Settings)
-                const float top = low.y + 8.0f;
-                const float bottom = high.y - 8.0f;
-                const float mid = (top + bottom) * 0.5f;
-                struct Pill {
-                    const char* id;
-                    const char* label;
-                    float width;
-                    bool on;
-                    bool arrow;
-                };
-                const Pill pills[] = {{"mode", "2D mode", 112.0f, !Options::docked.On(), false}, {"ui", "UI", 76.0f, false, true}};
-                for (const Pill& pill : pills) {
-                    const ImVec2 a(right - pill.width, top);
-                    const ImVec2 b(right, bottom);
-                    ImGui::PushID(pill.id);
-                    bool hovered = false;
-                    const bool pressed = Hit("pill", a, b, false, hovered);
-                    ImGui::PopID();
-                    d->AddRectFilled(a, b, Col(pill.on ? kCheck : kPanelBg, hovered ? 1.0f : 0.92f), (bottom - top) * 0.5f);
-                    d->AddRect(a, b, Col(kRowEdge), (bottom - top) * 0.5f, 0, 1.5f);
-                    Text(d, ImVec2(a.x + 14.0f, a.y), ImVec2(b.x - (pill.arrow ? 34.0f : 10.0f), b.y), pill.label, kText, !pill.arrow);
-                    if (pill.arrow) d->AddTriangleFilled(ImVec2(b.x - 30.0f, mid - 4.0f), ImVec2(b.x - 14.0f, mid - 4.0f), ImVec2(b.x - 22.0f, mid + 6.0f), Col(kText));
-                    if (pressed && pill.arrow && PageExists("Menu Settings")) {
-                        search.clear();
-                        Open("Menu Settings");
-                    } else if (pressed && !pill.arrow) {
-                        Options::docked.Set(Options::docked.On() ? 0.0f : 1.0f);
-                    }
-                    right = a.x - 10.0f;
-                }
-            }
+            const float round = S(10.0f);
+            d->AddRectFilled(low, high, Col(Rgba{0.235f, 0.285f, 0.41f, 1.0f}), round);
+            d->AddRectFilled(low, ImVec2(high.x, (low.y + high.y) * 0.5f), Col(Rgba{0.32f, 0.38f, 0.54f, 0.55f}), round, ImDrawFlags_RoundCornersTop);
+            d->AddRect(low, high, Col(Rgba{0.40f, 0.46f, 0.63f, 0.8f}), round, 0, S(1.2f));
+
             const std::string back = search.empty() ? Back() : std::string();
-            float textLow = low.x + 16.0f;
-            if (!back.empty() && back != Pages::kMain) {
+            const bool hasBack = !back.empty() && back != Pages::kMain;
+            if (hasBack) {
                 ImGui::PushID("console-back");
                 bool hovered = false;
-                if (Hit("back", low, ImVec2(low.x + 56.0f, high.y), false, hovered)) Open(back);
+                if (Hit("back", low, ImVec2(low.x + S(48.0f), high.y), false, hovered)) Open(back);
                 ImGui::PopID();
                 const float cy = (low.y + high.y) * 0.5f;
-                d->AddLine(ImVec2(low.x + 30.0f, cy - 9.0f), ImVec2(low.x + 20.0f, cy), Col(ConsoleDesign::kText), 3.0f);
-                d->AddLine(ImVec2(low.x + 20.0f, cy), ImVec2(low.x + 30.0f, cy + 9.0f), Col(ConsoleDesign::kText), 3.0f);
-                textLow = low.x + 64.0f;
+                d->AddLine(ImVec2(low.x + S(26.0f), cy - S(8.0f)), ImVec2(low.x + S(18.0f), cy), Col(kText), S(2.6f));
+                d->AddLine(ImVec2(low.x + S(18.0f), cy), ImVec2(low.x + S(26.0f), cy + S(8.0f)), Col(kText), S(2.6f));
             }
-            Text(d, ImVec2(textLow, low.y), ImVec2(right, high.y), PageTitle(), ConsoleDesign::kText, false);
+
+            // Centred: icon + bold title
+            const float size = S(18.0f);
+            const std::string title = PageTitle();
+            Icon icon = Icon::Dot;
+            const bool hasIcon = search.empty() && HeaderIcon(icon);
+            const float iconRoom = hasIcon ? S(26.0f) : 0.0f;
+            const float room = (high.x - low.x) - S(110.0f);
+            const float text = std::min(TextWidth(size, title), room);
+            float x = (low.x + high.x) * 0.5f - (iconRoom + text) * 0.5f;
+            const float cy = (low.y + high.y) * 0.5f;
+            if (hasIcon) DrawIcon(d, icon, ImVec2(x + S(9.0f), cy), S(9.0f), Col(kText));
+            d->PushClipRect(ImVec2(x + iconRoom, low.y), ImVec2(x + iconRoom + text + S(2.0f), high.y), true);
+            Bold(d, ImVec2(x + iconRoom, cy - size * 0.5f), size, Col(kText), title.c_str());
+            d->PopClipRect();
         }
 
         void TextFit(ImDrawList* d, ImVec2 pos, float size, ImU32 colour, const std::string& text, float room) {
@@ -824,7 +904,134 @@ namespace {
             d->AddLine(ImVec2(c.x - s * 0.3f, c.y + s * 0.7f), ImVec2(c.x + s, c.y - s * 0.6f), col, 2.6f);
         }
 
-        // One mod / setting row: star button, title + description, control on the right.
+        // Row geometry (screenshot px, scaled with S()): every row is kRowH high, rows are kRowPitch apart.
+        constexpr float kRowH = 46.0f;
+        constexpr float kRowPitch = 52.0f;
+        constexpr float kCategoryH = 48.0f;
+        constexpr float kCategoryGap = 15.0f;  // extra space after the category row
+        constexpr float kRowRound = 12.0f;
+        constexpr float kBadgeX = 30.0f;       // badge centre from the row's left edge
+        constexpr float kBadgeR = 19.0f;
+        constexpr float kTextX = 71.0f;        // title x from the row's left edge
+
+        // Dark circle that holds a star or an icon.
+        void DrawBadge(ImDrawList* d, ImVec2 c, bool gold, float alpha) {
+            using namespace ConsoleDesign;
+            d->AddCircleFilled(c, S(kBadgeR), Col(gold ? Rgba{0.24f, 0.19f, 0.07f, 1.0f} : Rgba{0.15f, 0.17f, 0.24f, 1.0f}, alpha), 32);
+            d->AddCircle(c, S(kBadgeR), Col(gold ? kStarOn : Rgba{0.27f, 0.30f, 0.40f, 1.0f}, alpha), 32, S(gold ? 2.0f : 1.4f));
+        }
+
+        void DrawRowFrame(ImDrawList* d, ImVec2 low, ImVec2 high, bool hovered, bool lit, float alpha) {
+            using namespace ConsoleDesign;
+            const Rgba fill{kRowBg.r + (hovered ? 0.03f : 0.0f), kRowBg.g + (hovered ? 0.035f : 0.0f), kRowBg.b + (hovered ? 0.05f : 0.0f), 1.0f};
+            d->AddRectFilled(low, high, Col(fill, alpha), S(kRowRound));
+            d->AddRect(low, high, Col(lit ? kCheck : kRowEdge, alpha), S(kRowRound), 0, S(lit ? 2.0f : 1.2f));
+        }
+
+        // Pill switch, 52 x 26: off = dark track + white knob left, on = light track + dark knob right.
+        void DrawPill(ImDrawList* d, ImVec2 a, ImVec2 b, bool on, float alpha) {
+            using namespace ConsoleDesign;
+            const float cy = (a.y + b.y) * 0.5f;
+            const float r = (b.y - a.y) * 0.5f;
+            d->AddRectFilled(a, b, Col(on ? Rgba{0.80f, 0.85f, 0.96f, 1.0f} : Rgba{0.16f, 0.18f, 0.24f, 1.0f}, alpha), r);
+            if (!on) d->AddRect(a, b, Col(Rgba{0.36f, 0.40f, 0.52f, 1.0f}, alpha), r, 0, S(1.3f));
+            d->AddCircleFilled(ImVec2(on ? b.x - r : a.x + r, cy), r - S(3.5f), Col(on ? Rgba{0.10f, 0.12f, 0.20f, 1.0f} : kKnob, alpha), 24);
+        }
+
+        // Short line under a top-level page's name (no subtitle exists in Pages, so the five chip pages get one here).
+        std::string PageSubtitle(const std::string& page) {
+            if (page == "Movement") return "Walk, speed and more.";
+            if (page == "Yourself") return "Your body and how you look.";
+            if (page == "Weapons") return "Guns and shooting.";
+            if (page == "Items") return "Spawn and change items.";
+            if (page == "Whitelist") return "Protection and trusted players.";
+            return std::string();
+        }
+
+        bool TopLevelPage() {
+            return search.empty() && current != Pages::kMain && current != aside && Back() == Pages::kMain;
+        }
+
+        // A toggle mod followed by a slider whose label starts with the mod's name ("Fly" + "Fly Speed")
+        // becomes one row: the mod's star, title and switch, with the slider track under the title.
+        std::vector<Row> ConsoleRows() {
+            std::vector<Row> rows = CurrentRows();
+            std::vector<Row> merged;
+            for (size_t i = 0; i < rows.size(); ++i) {
+                Row& row = rows[i];
+                const bool next = i + 1 < rows.size();
+                if (next && row.mod && !row.fixed && !row.setting && rows[i + 1].Steps() && rows[i + 1].setting->kind != SettingKind::Choice && !rows[i + 1].mod &&
+                    rows[i + 1].label.rfind(row.mod->name, 0) == 0) {
+                    row.setting = rows[i + 1].setting;
+                    ++i;
+                }
+                merged.push_back(std::move(row));
+            }
+            return merged;
+        }
+
+        // First row of a top-level page: icon, page name, sub text, "UI v" and "2D mode" pills.
+        void DrawCategoryRow(ImVec2 low, ImVec2 high, int index) {
+            using namespace ConsoleDesign;
+            const Entrance entrance = Enter(index);
+            if (!entrance.visible) return;
+            low.x += entrance.slide;
+            high.x += entrance.slide;
+            const float alpha = entrance.alpha;
+            ImDrawList* d = ImGui::GetWindowDrawList();
+            const float cy = (low.y + high.y) * 0.5f;
+            ImGui::PushID("console-category");
+            DrawRowFrame(d, low, high, false, false, alpha);
+
+            const ImVec2 badge(low.x + S(kBadgeX), cy);
+            DrawBadge(d, badge, false, alpha);
+            Icon icon = Icon::Grid;
+            HeaderIcon(icon);
+            DrawIcon(d, icon, badge, S(10.5f), Col(kText, alpha));
+
+            const float textX = low.x + S(kTextX);
+            const std::string sub = PageSubtitle(current);
+            const float size = S(16.0f);
+            if (sub.empty()) {
+                Bold(d, ImVec2(textX, cy - size * 0.5f), size, Col(kText, alpha), Pages::Label(current).c_str());
+            } else {
+                Bold(d, ImVec2(textX, low.y + S(14.0f) - size * 0.5f), size, Col(kText, alpha), Pages::Label(current).c_str());
+                d->AddText(ImGui::GetFont(), S(12.5f), ImVec2(textX, low.y + S(34.0f) - S(12.5f) * 0.5f), Col(kTextDim, alpha), sub.c_str());
+            }
+
+            const Rgba pillFill{0.10f, 0.12f, 0.18f, 1.0f};
+            const Rgba pillLit{0.24f, 0.29f, 0.42f, 1.0f};
+            const Rgba pillEdge{0.36f, 0.40f, 0.53f, 1.0f};
+            const float h = S(28.0f);
+            const float top = cy - h * 0.5f;
+            const float label = S(15.0f);
+
+            // "UI v" x 723..785 in the screenshot (row right edge = 893)
+            const ImVec2 ua(high.x - S(170.0f), top);
+            const ImVec2 ub(high.x - S(108.0f), top + h);
+            const bool hasUi = PageExists("Menu Settings");
+            bool hovered = false;
+            ImGui::PushID("ui");
+            if (Flat("pill", ua, ub, pillFill, pillEdge, h * 0.5f, hovered) && hasUi) Open("Menu Settings");
+            ImGui::PopID();
+            Bold(d, ImVec2(ua.x + S(14.0f), cy - label * 0.5f), label, Col(kText, hasUi ? alpha : alpha * 0.5f), "UI");
+            const ImVec2 tri(ub.x - S(16.0f), cy);
+            d->AddTriangleFilled(ImVec2(tri.x - S(6.0f), tri.y - S(3.0f)), ImVec2(tri.x + S(6.0f), tri.y - S(3.0f)), ImVec2(tri.x, tri.y + S(4.5f)), Col(kText, hasUi ? alpha : alpha * 0.5f));
+
+            // "2D mode" x 800..882, lit when Follow Hand is off
+            const ImVec2 da(high.x - S(93.0f), top);
+            const ImVec2 db(high.x - S(11.0f), top + h);
+            const bool flat = !Options::docked.On();
+            hovered = false;
+            ImGui::PushID("2d");
+            if (Flat("pill", da, db, flat ? pillLit : pillFill, pillEdge, h * 0.5f, hovered)) Options::docked.Set(Options::docked.On() ? 0.0f : 1.0f);
+            ImGui::PopID();
+            const float w = TextWidth(label, "2D mode");
+            Bold(d, ImVec2((da.x + db.x) * 0.5f - w * 0.5f, cy - label * 0.5f), label, Col(kText, alpha), "2D mode");
+            ImGui::PopID();
+        }
+
+        // One mod / setting row: star badge, title + description, control on the right.
         void DrawModRow(Row& row, int index, ImVec2 low, ImVec2 high) {
             using namespace ConsoleDesign;
             const Entrance entrance = Enter(index);
@@ -843,42 +1050,37 @@ namespace {
 
             bool hovered = false;
             const bool pressed = Hit("card", low, high, false, hovered);
-            const Rgba fill{kRowBg.r + (hovered ? 0.03f : 0.0f), kRowBg.g + (hovered ? 0.04f : 0.0f), kRowBg.b + (hovered ? 0.06f : 0.0f), 1.0f};
-            d->AddRectFilled(low, high, Col(fill, alpha), 16.0f);
-            d->AddRect(low, high, Col(row.active && link ? kCheck : kRowEdge, alpha), 16.0f, 0, row.active && link ? 2.4f : 1.5f);
+            DrawRowFrame(d, low, high, hovered, row.active && link, alpha);
+            if (hovered && !row.tooltip.empty()) hoveredTip = row.tooltip;
 
             // Left badge: star button for mods, a plain icon for pages and settings
-            const ImVec2 badge(low.x + 14.0f + 23.0f, cy);
+            const ImVec2 badge(low.x + S(kBadgeX), cy);
             const bool favourite = row.mod && row.mod->favourite.load();
-            d->AddCircleFilled(badge, 23.0f, Col(favourite ? Rgba{0.30f, 0.24f, 0.07f, 1.0f} : kChipActive, alpha));
-            if (favourite) d->AddCircle(badge, 23.0f, Col(kStarOn, alpha), 28, 2.0f);
+            DrawBadge(d, badge, favourite, alpha);
             if (row.mod) {
                 bool starHover = false;
-                if (Hit("star", ImVec2(badge.x - 25.0f, cy - 25.0f), ImVec2(badge.x + 25.0f, cy + 25.0f), false, starHover)) ToggleFavourite(*row.mod);
-                DrawIcon(d, Icon::Star, badge, starHover ? 14.0f : 12.5f, Col(favourite ? kStarOn : kText, alpha));
+                const float hit = S(kBadgeR);
+                if (Hit("star", ImVec2(badge.x - hit, cy - hit), ImVec2(badge.x + hit, cy + hit), false, starHover)) ToggleFavourite(*row.mod);
+                DrawIcon(d, Icon::Star, badge, S(starHover ? 11.5f : 10.5f), Col(favourite ? kStarOn : kText, alpha));
             } else {
-                DrawIcon(d, row.Steps() ? Icon::Gear : (link ? Icon::Grid : Icon::List), badge, 11.0f, Col(kText, alpha));
+                DrawIcon(d, row.Steps() ? Icon::Gear : (link ? Icon::Grid : Icon::List), badge, S(9.5f), Col(kText, alpha));
             }
 
-            // Right control
-            float zone = 16.0f;
-            if (slider) zone = 330.0f;
-            else if (chooser) zone = 290.0f;
-            else if (toggle) zone = 102.0f;
-            else zone = row.target.empty() ? 16.0f : 58.0f;
-            const float zoneLeft = high.x - zone;
-
+            // Right control. rightEdge is where the title must stop.
+            float rightEdge = high.x - S(12.0f);
+            const bool sliderToggle = slider && row.mod && !row.fixed;
             if (toggle) {
-                const ImVec2 a(high.x - 86.0f, cy - 18.0f);
-                const ImVec2 b(high.x - 16.0f, cy + 18.0f);
-                d->AddRectFilled(a, b, Col(row.active ? Rgba{0.62f, 0.70f, 0.92f, 1.0f} : kTrack, alpha), 18.0f);
-                d->AddCircleFilled(ImVec2(row.active ? b.x - 18.0f : a.x + 18.0f, cy), 13.0f, Col(row.active ? Rgba{0.10f, 0.12f, 0.20f, 1.0f} : kKnob, alpha));
+                const ImVec2 a(high.x - S(63.0f), cy - S(13.0f));
+                const ImVec2 b(high.x - S(11.0f), cy + S(13.0f));
+                DrawPill(d, a, b, row.active, alpha);
+                rightEdge = a.x - S(12.0f);
             } else if (slider) {
                 Setting& setting = *row.setting;
-                const float x0 = zoneLeft + 8.0f;
-                const float x1 = high.x - 86.0f;
-                ImGui::SetCursorScreenPos(ImVec2(x0 - 10.0f, low.y));
-                ImGui::InvisibleButton("slide", ImVec2(x1 - x0 + 20.0f, height));
+                const float x0 = low.x + S(kTextX);
+                const float x1 = high.x - S(sliderToggle ? 146.0f : 79.0f);
+                const float ty = low.y + S(34.0f);
+                ImGui::SetCursorScreenPos(ImVec2(x0 - S(10.0f), ty - S(12.0f)));
+                ImGui::InvisibleButton("slide", ImVec2(x1 - x0 + S(20.0f), S(24.0f)));
                 if (ImGui::IsItemActive()) {
                     const float t = std::clamp((ImGui::GetIO().MousePos.x - x0) / (x1 - x0), 0.0f, 1.0f);
                     float value = setting.minimum + t * (setting.maximum - setting.minimum);
@@ -887,45 +1089,64 @@ namespace {
                 }
                 const float span = setting.maximum - setting.minimum;
                 const float t = span > 0.0f ? std::clamp((setting.Float() - setting.minimum) / span, 0.0f, 1.0f) : 0.0f;
-                d->AddRectFilled(ImVec2(x0, cy - 3.0f), ImVec2(x1, cy + 3.0f), Col(kTrack, alpha), 3.0f);
-                d->AddRectFilled(ImVec2(x0, cy - 3.0f), ImVec2(x0 + (x1 - x0) * t, cy + 3.0f), Col(kText, alpha), 3.0f);
-                d->AddCircleFilled(ImVec2(x0 + (x1 - x0) * t, cy), ImGui::IsItemActive() ? 13.0f : 11.0f, Col(kKnob, alpha));
-                Text(d, ImVec2(x1 + 16.0f, low.y), ImVec2(high.x - 12.0f, high.y), setting.Text(), kText, false);
+                const float half = S(2.5f);
+                if (sliderToggle) {
+                    const ImVec2 a(high.x - S(63.0f), cy - S(13.0f));
+                    const ImVec2 b(high.x - S(11.0f), cy + S(13.0f));
+                    bool pillHover = false;
+                    if (Hit("switch", ImVec2(a.x - S(4.0f), a.y - S(4.0f)), ImVec2(b.x + S(4.0f), b.y + S(4.0f)), false, pillHover) && row.click) row.click();
+                    DrawPill(d, a, b, row.active, alpha);
+                }
+                d->AddRectFilled(ImVec2(x0, ty - half), ImVec2(x1, ty + half), Col(kTrack, alpha), half);
+                d->AddRectFilled(ImVec2(x0, ty - half), ImVec2(x0 + (x1 - x0) * t, ty + half), Col(kText, alpha), half);
+                d->AddCircleFilled(ImVec2(x0 + (x1 - x0) * t, ty), S(ImGui::IsItemActive() ? 10.5f : 9.0f), Col(kKnob, alpha), 24);
+                const std::string value = setting.Text();
+                const float size = S(16.0f);
+                Bold(d, ImVec2(high.x - S(sliderToggle ? 84.0f : 22.0f) - TextWidth(size, value), ty - size * 0.5f), size, Col(kText, alpha), value.c_str());
             } else if (chooser) {
                 Setting& setting = *row.setting;
                 const bool repeat = Options::holdRepeat.On();
-                const ImVec2 la(zoneLeft, cy - 20.0f);
-                const ImVec2 ra(high.x - 56.0f, cy - 20.0f);
+                const float b = S(30.0f);
+                const ImVec2 la(high.x - S(214.0f), cy - b * 0.5f);
+                const ImVec2 ra(high.x - S(46.0f), cy - b * 0.5f);
                 bool h1 = false, h2 = false;
                 ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, repeat);
-                const bool less = Hit("less", la, ImVec2(la.x + 40.0f, la.y + 40.0f), repeat, h1);
-                const bool more = Hit("more", ra, ImVec2(ra.x + 40.0f, ra.y + 40.0f), repeat, h2);
+                const bool less = Hit("less", la, ImVec2(la.x + b, la.y + b), repeat, h1);
+                const bool more = Hit("more", ra, ImVec2(ra.x + b, ra.y + b), repeat, h2);
                 ImGui::PopItemFlag();
                 if (less) setting.Step(-1);
                 if (more) setting.Step(1);
-                d->AddRectFilled(la, ImVec2(la.x + 40.0f, la.y + 40.0f), Col(h1 ? kChipActive : kPanelEdge, alpha), 12.0f);
-                d->AddRectFilled(ra, ImVec2(ra.x + 40.0f, ra.y + 40.0f), Col(h2 ? kChipActive : kPanelEdge, alpha), 12.0f);
-                d->AddLine(ImVec2(la.x + 24.0f, la.y + 12.0f), ImVec2(la.x + 15.0f, la.y + 20.0f), Col(kText, alpha), 2.8f);
-                d->AddLine(ImVec2(la.x + 15.0f, la.y + 20.0f), ImVec2(la.x + 24.0f, la.y + 28.0f), Col(kText, alpha), 2.8f);
-                d->AddLine(ImVec2(ra.x + 16.0f, ra.y + 12.0f), ImVec2(ra.x + 25.0f, ra.y + 20.0f), Col(kText, alpha), 2.8f);
-                d->AddLine(ImVec2(ra.x + 25.0f, ra.y + 20.0f), ImVec2(ra.x + 16.0f, ra.y + 28.0f), Col(kText, alpha), 2.8f);
-                Text(d, ImVec2(la.x + 46.0f, low.y), ImVec2(ra.x - 6.0f, high.y), setting.Text(), kText, true);
+                d->AddRectFilled(la, ImVec2(la.x + b, la.y + b), Col(h1 ? kChipActive : kPanelEdge, alpha), S(9.0f));
+                d->AddRectFilled(ra, ImVec2(ra.x + b, ra.y + b), Col(h2 ? kChipActive : kPanelEdge, alpha), S(9.0f));
+                const float lx = la.x + b * 0.5f, rx = ra.x + b * 0.5f;
+                d->AddLine(ImVec2(lx + S(3.5f), cy - S(7.0f)), ImVec2(lx - S(3.5f), cy), Col(kText, alpha), S(2.4f));
+                d->AddLine(ImVec2(lx - S(3.5f), cy), ImVec2(lx + S(3.5f), cy + S(7.0f)), Col(kText, alpha), S(2.4f));
+                d->AddLine(ImVec2(rx - S(3.5f), cy - S(7.0f)), ImVec2(rx + S(3.5f), cy), Col(kText, alpha), S(2.4f));
+                d->AddLine(ImVec2(rx + S(3.5f), cy), ImVec2(rx - S(3.5f), cy + S(7.0f)), Col(kText, alpha), S(2.4f));
+                Text(d, ImVec2(la.x + b + S(4.0f), low.y), ImVec2(ra.x - S(4.0f), high.y), setting.Text(), kText, true);
+                rightEdge = la.x - S(10.0f);
             } else if (!row.target.empty()) {
-                const ImVec2 c(high.x - 30.0f, cy);
-                d->AddLine(ImVec2(c.x - 5.0f, c.y - 10.0f), ImVec2(c.x + 5.0f, c.y), Col(kTextDim, alpha), 3.0f);
-                d->AddLine(ImVec2(c.x + 5.0f, c.y), ImVec2(c.x - 5.0f, c.y + 10.0f), Col(kTextDim, alpha), 3.0f);
+                const ImVec2 c(high.x - S(24.0f), cy);
+                d->AddLine(ImVec2(c.x - S(4.0f), c.y - S(8.0f)), ImVec2(c.x + S(4.0f), c.y), Col(kTextDim, alpha), S(2.4f));
+                d->AddLine(ImVec2(c.x + S(4.0f), c.y), ImVec2(c.x - S(4.0f), c.y + S(8.0f)), Col(kTextDim, alpha), S(2.4f));
+                rightEdge = c.x - S(14.0f);
             }
 
-            // Title and description
-            const float textX = low.x + 14.0f + 46.0f + 16.0f;
-            const float room = zoneLeft - 12.0f - textX;
-            const float size = ImGui::GetFontSize();
-            const bool described = !row.tooltip.empty() && !slider && !chooser;
-            if (described) {
-                TextFit(d, ImVec2(textX, cy - size * 0.98f), size, Col(kText, alpha), row.label, room);
-                TextFit(d, ImVec2(textX, cy + size * 0.05f), size * 0.7f, Col(kTextDim, alpha), row.tooltip, room);
+            // Title and description (sliders: title on top, the track sits below it)
+            const float textX = low.x + S(kTextX);
+            const float room = rightEdge - textX;
+            const float size = S(16.0f);
+            if (slider) {
+                Bold(d, ImVec2(textX, low.y + S(14.0f) - size * 0.5f), size, Col(kText, alpha), row.label.c_str());
+            } else if (!row.tooltip.empty() && !chooser) {
+                d->PushClipRect(ImVec2(textX, low.y), ImVec2(textX + std::max(room, 1.0f), high.y), true);
+                Bold(d, ImVec2(textX, low.y + S(13.0f) - size * 0.5f), size, Col(kText, alpha), row.label.c_str());
+                d->PopClipRect();
+                TextFit(d, ImVec2(textX, low.y + S(33.0f) - S(12.5f) * 0.5f), S(12.5f), Col(kTextDim, alpha), row.tooltip, room);
             } else {
-                TextFit(d, ImVec2(textX, cy - size * 0.5f), size, Col(kText, alpha), row.label, room);
+                d->PushClipRect(ImVec2(textX, low.y), ImVec2(textX + std::max(room, 1.0f), high.y), true);
+                Bold(d, ImVec2(textX, cy - size * 0.5f), size, Col(kText, alpha), row.label.c_str());
+                d->PopClipRect();
             }
 
             if (pressed && row.click && !slider && !chooser) row.click();
@@ -936,8 +1157,20 @@ namespace {
 
         void DrawSide(ImVec2 pos) {
             using namespace ConsoleDesign;
+            std::vector<Mod*> enabled;
+            std::vector<Mod*> favourites;
+            for (const auto& mod : Registry::Mods()) {
+                if (!mod->Shown()) continue;
+                if (mod->enabled.load()) enabled.push_back(mod.get());
+                if (mod->favourite.load()) favourites.push_back(mod.get());
+            }
+            const std::vector<Mod*>& list = sideTab == 0 ? enabled : favourites;
+            // Height follows the list like in the screenshot: 8 rows = 328 px.
+            const float rows = static_cast<float>(std::max<size_t>(list.size(), 2));
+            const float height = std::min(kSideListTop + rows * kSideRowPitch + kSideBottomPad, kPanelHeight);
+
             ImGui::SetNextWindowPos(pos);
-            ImGui::SetNextWindowSize(ImVec2(kSideWidth, kSideHeight));
+            ImGui::SetNextWindowSize(ImVec2(S(kSideWidth), S(height)));
             ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -947,80 +1180,79 @@ namespace {
 
             ImDrawList* d = ImGui::GetWindowDrawList();
             const ImVec2 origin = ImGui::GetWindowPos();
-            const ImVec2 end(origin.x + kSideWidth, origin.y + kSideHeight);
-            d->AddRectFilled(origin, end, Col(kPanelBg), kRounding);
-            d->AddRect(origin, end, Col(kPanelEdge), kRounding, 0, 4.0f);
-            d->AddRect(ImVec2(origin.x + 2.0f, origin.y + 2.0f), ImVec2(end.x - 2.0f, end.y - 2.0f), Col(kRowEdge, 0.7f), kRounding, 0, 1.5f);
+            const ImVec2 end(origin.x + S(kSideWidth), origin.y + S(height));
+            Frame(d, origin, end, S(kRounding));
 
-            std::vector<Mod*> enabled;
-            std::vector<Mod*> favourites;
-            for (const auto& mod : Registry::Mods()) {
-                if (!mod->Shown()) continue;
-                if (mod->enabled.load()) enabled.push_back(mod.get());
-                if (mod->favourite.load()) favourites.push_back(mod.get());
-            }
+            // Darker list area under the tabs
+            d->AddRectFilled(ImVec2(origin.x + S(3.0f), origin.y + S(kSideListTop)), ImVec2(end.x - S(3.0f), end.y - S(3.0f)),
+                             Col(Rgba{0.035f, 0.042f, 0.062f, 1.0f}), S(kRounding - 3.0f), ImDrawFlags_RoundCornersBottom);
+            d->AddLine(ImVec2(origin.x + S(3.0f), origin.y + S(kSideListTop)), ImVec2(end.x - S(3.0f), origin.y + S(kSideListTop)), Col(kRowEdge, 0.8f), S(1.2f));
 
-            // Tabs
-            const float tabHeight = 56.0f;
-            const float half = (kSideWidth - 24.0f) * 0.5f;
+            // Tabs: Enabled x 2..162, Favorites x 166..328 (relative to the panel)
             const char* names[] = {"Enabled", "Favorites"};
             const size_t counts[] = {enabled.size(), favourites.size()};
+            const float tabX[] = {2.0f, 166.0f};
+            const float tabW = 160.0f;
+            const float labelSize = S(17.0f);
             for (int i = 0; i < 2; ++i) {
-                const ImVec2 a(origin.x + 12.0f + half * i, origin.y + 12.0f);
-                const ImVec2 b(a.x + half, a.y + tabHeight);
+                const ImVec2 a(origin.x + S(tabX[i]), origin.y + S(kSideTabTop));
+                const ImVec2 b(a.x + S(tabW), a.y + S(kSideTabHeight));
                 ImGui::PushID(i);
                 bool hovered = false;
                 if (Hit("tab", a, b, false, hovered)) sideTab = i;
                 ImGui::PopID();
-                d->AddRectFilled(a, b, Col(sideTab == i ? kChipActive : kRowBg), 14.0f);
+                d->AddRectFilled(a, b, Col(sideTab == i ? kChipActive : kRowBg), S(12.0f));
                 const std::string number = std::to_string(counts[i]);
-                const float numberWidth = ImGui::CalcTextSize(number.c_str()).x + 18.0f;
-                const float labelWidth = ImGui::CalcTextSize(names[i]).x;
-                const float start = (a.x + b.x) * 0.5f - (labelWidth + 10.0f + numberWidth) * 0.5f;
-                Text(d, ImVec2(start, a.y), ImVec2(start + labelWidth + 4.0f, b.y), names[i], sideTab == i ? kText : kTextDim, false);
-                const ImVec2 na(start + labelWidth + 10.0f, a.y + 14.0f);
-                const ImVec2 nb(na.x + numberWidth, b.y - 14.0f);
-                d->AddRectFilled(na, nb, Col(kText), 8.0f);
-                Text(d, na, nb, number, kPanelEdge, true);
+                ImFont* font = ImGui::GetFont();
+                const float labelWidth = font->CalcTextSizeA(labelSize, FLT_MAX, 0.0f, names[i]).x;
+                const float numberText = font->CalcTextSizeA(S(14.0f), FLT_MAX, 0.0f, number.c_str()).x;
+                const float badgeWidth = std::max(numberText + S(12.0f), S(20.0f));
+                const float start = (a.x + b.x) * 0.5f - (labelWidth + S(8.0f) + badgeWidth) * 0.5f;
+                const float cy = (a.y + b.y) * 0.5f;
+                d->AddText(font, labelSize, ImVec2(start, cy - labelSize * 0.5f), Col(sideTab == i ? kText : kTextDim), names[i]);
+                const ImVec2 na(start + labelWidth + S(8.0f), cy - S(11.0f));
+                const ImVec2 nb(na.x + badgeWidth, cy + S(11.0f));
+                d->AddRectFilled(na, nb, Col(kText), S(6.0f));
+                d->AddText(font, S(14.0f), ImVec2((na.x + nb.x) * 0.5f - numberText * 0.5f, cy - S(7.0f)), Col(kPanelEdge), number.c_str());
             }
 
-            // List
-            const std::vector<Mod*>& list = sideTab == 0 ? enabled : favourites;
-            ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + tabHeight + 24.0f));
-            ImGui::BeginChild("console-side-list", ImVec2(kSideWidth, kSideHeight - tabHeight - 34.0f), false, ImGuiWindowFlags_NoBackground);
+            // List: rows every 32 px, first centre 75 px below the top
+            ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + S(kSideListTop + 1.0f)));
+            ImGui::BeginChild("console-side-list", ImVec2(S(kSideWidth), S(height - kSideListTop - 4.0f)), false, ImGuiWindowFlags_NoBackground);
             ImDrawList* cd = ImGui::GetWindowDrawList();
+            const float rowSize = S(17.0f);
             for (int i = 0; i < static_cast<int>(list.size()); ++i) {
                 const ImVec2 a = ImGui::GetCursorScreenPos();
-                const ImVec2 b(a.x + kSideWidth - 24.0f, a.y + 44.0f);
+                const ImVec2 b(a.x + S(kSideWidth - 12.0f), a.y + S(kSideRowPitch));
                 ImGui::PushID(i);
                 bool hovered = false;
-                const bool pressed = Hit("entry", ImVec2(a.x + 12.0f, a.y), b, false, hovered);
+                const bool pressed = Hit("entry", ImVec2(a.x + S(8.0f), a.y), b, false, hovered);
                 ImGui::PopID();
-                if (hovered) cd->AddRectFilled(ImVec2(a.x + 12.0f, a.y), b, Col(kRowBg), 10.0f);
-                const ImVec2 c(a.x + 40.0f, a.y + 22.0f);
-                cd->AddCircleFilled(c, 15.0f, Col(sideTab == 0 ? kCheck : Rgba{0.30f, 0.24f, 0.07f, 1.0f}));
-                if (sideTab == 0) DrawTick(cd, c, 7.0f, Col(kText));
-                else DrawIcon(cd, Icon::Star, c, 8.5f, Col(kStarOn));
-                Text(cd, ImVec2(a.x + 68.0f, a.y), ImVec2(b.x - 6.0f, b.y), list[i]->name, kText, false);
+                if (hovered) cd->AddRectFilled(ImVec2(a.x + S(8.0f), a.y + S(1.0f)), ImVec2(b.x, b.y - S(1.0f)), Col(kRowBg), S(8.0f));
+                const ImVec2 c(a.x + S(25.0f), a.y + S(kSideRowPitch * 0.5f));
+                cd->AddCircleFilled(c, S(12.0f), Col(sideTab == 0 ? kCheck : Rgba{0.30f, 0.24f, 0.07f, 1.0f}));
+                if (sideTab == 0) DrawTick(cd, c, S(5.5f), Col(kText));
+                else DrawIcon(cd, Icon::Star, c, S(7.0f), Col(kStarOn));
+                TextFit(cd, ImVec2(a.x + S(53.0f), c.y - rowSize * 0.5f), rowSize, Col(kText), list[i]->name, b.x - a.x - S(60.0f));
                 if (pressed && !list[i]->category.empty() && PageExists(list[i]->category)) {
                     search.clear();
                     typing = Typing::None;
                     Open(list[i]->category);
                 }
-                ImGui::SetCursorScreenPos(ImVec2(a.x, a.y));
-                ImGui::Dummy(ImVec2(kSideWidth - 24.0f, 48.0f));
+                ImGui::SetCursorScreenPos(a);
+                ImGui::Dummy(ImVec2(S(kSideWidth - 12.0f), S(kSideRowPitch)));
             }
-            if (list.empty()) ImGui::TextDisabled(sideTab == 0 ? "  Nothing enabled" : "  No favorites yet");
+            if (list.empty()) ImGui::TextDisabled("   %s", sideTab == 0 ? "Nothing enabled" : "No favorites yet");
             ImGui::EndChild();
             ImGui::End();
         }
 
         void Draw(float screenWidth) {
             using namespace ConsoleDesign;
-            const float total = kPanelWidth + kGap + kSideWidth;
+            const float total = S(kRailOverhang + kPanelWidth + kGap + kSideWidth);
             const float startX = std::max((screenWidth - total) * 0.5f, 0.0f);
             ImGui::SetNextWindowPos(ImVec2(startX, 10.0f));
-            ImGui::SetNextWindowSize(ImVec2(kPanelWidth, kMenuHeight - 20.0f));
+            ImGui::SetNextWindowSize(ImVec2(S(kRailOverhang + kPanelWidth), S(kPanelHeight)));
             ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
@@ -1030,47 +1262,53 @@ namespace {
 
             ImDrawList* d = ImGui::GetWindowDrawList();
             const ImVec2 origin = ImGui::GetWindowPos();
-            const float width = ImGui::GetWindowWidth();
-            const float height = ImGui::GetWindowHeight();
-            const ImVec2 end(origin.x + width, origin.y + height);
+            const ImVec2 panelLow(origin.x + S(kRailOverhang), origin.y);
+            const ImVec2 end(origin.x + ImGui::GetWindowWidth(), origin.y + ImGui::GetWindowHeight());
 
-            // Shell
-            d->AddRectFilled(origin, end, Col(kPanelBg), kRounding);
-            d->AddRect(origin, end, Col(kPanelEdge), kRounding, 0, 4.0f);
-            d->AddRect(ImVec2(origin.x + 2.0f, origin.y + 2.0f), ImVec2(end.x - 2.0f, end.y - 2.0f), Col(kRowEdge, 0.7f), kRounding, 0, 1.5f);
+            DrawRail(origin);  // behind the panel: the panel's frame covers the rail's right edge
+            Frame(d, panelLow, end, S(kRounding));
 
-            DrawRail(origin);
+            const float left = panelLow.x + S(kInset);
+            const float right = end.x - S(kInset);
+            DrawSearch(ImVec2(panelLow.x + S(13.0f), origin.y + S(12.0f)), ImVec2(end.x - S(13.0f), origin.y + S(52.0f)));
+            DrawChips(origin.y + S(66.0f), left, right);
+            DrawHeaderBar(ImVec2(left, origin.y + S(110.0f)), ImVec2(right, origin.y + S(148.0f)));
+            const float y = origin.y + S(161.0f);
 
-            const float left = origin.x + kRailWidth + 24.0f;
-            const float right = end.x - 22.0f;
-            float y = origin.y + 18.0f;
-            DrawSearch(ImVec2(left, y), ImVec2(right, y + kSearchHeight));
-            y += kSearchHeight + 14.0f;
-            DrawChips(ImVec2(left, y), right);
-            y += kChipHeight + 12.0f;
-            DrawHeaderBar(ImVec2(left, y), ImVec2(right, y + kHeaderHeight));
-            y += kHeaderHeight + 12.0f;
-
-            // Rows
+            // Rows: the category row first (top-level pages only), then one row per entry
             ImGui::SetCursorScreenPos(ImVec2(left, y));
+            // The child is wider than the rows: the thin scrollbar sits in the right margin and never shifts the rows.
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-            ImGui::BeginChild("console-rows", ImVec2(right - left, end.y - y - 56.0f), false, ImGuiWindowFlags_NoBackground);
-            std::vector<Row> rows = CurrentRows();
+            ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, S(6.0f));
+            ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImVec4(0, 0, 0, 0));
+            ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, V(kTrack, 0.8f));
+            ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, V(kCheck));
+            ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, V(kKnob));
+            ImGui::BeginChild("console-rows", ImVec2(right - left + S(12.0f), end.y - y - S(44.0f)), false, ImGuiWindowFlags_NoBackground);
+            std::vector<Row> rows = ConsoleRows();
+            const float rowWidth = right - left;
+            int slot = 0;
+            if (TopLevelPage()) {
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                DrawCategoryRow(at, ImVec2(at.x + rowWidth, at.y + S(kCategoryH)), slot++);
+                ImGui::SetCursorScreenPos(at);
+                ImGui::Dummy(ImVec2(rowWidth, S(kCategoryH + kCategoryGap)));
+            }
             for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
                 const ImVec2 at = ImGui::GetCursorScreenPos();
-                const float rowWidth = ImGui::GetContentRegionAvail().x;
-                DrawModRow(rows[i], std::min(i, 12), at, ImVec2(at.x + rowWidth, at.y + kRowHeight));
+                DrawModRow(rows[i], std::min(slot++, 12), at, ImVec2(at.x + rowWidth, at.y + S(kRowH)));
                 ImGui::SetCursorScreenPos(at);
-                ImGui::Dummy(ImVec2(rowWidth, kRowHeight + kRowGap));
+                ImGui::Dummy(ImVec2(rowWidth, S(kRowPitch)));
             }
             if (rows.empty()) ImGui::TextDisabled("Nothing here yet");
             ImGui::EndChild();
-            ImGui::PopStyleVar();
+            ImGui::PopStyleColor(4);
+            ImGui::PopStyleVar(2);
 
-            DrawTip(ImVec2(left, end.y - 50.0f), ImVec2(right, end.y - 10.0f));
+            DrawTip(ImVec2(left, end.y - S(40.0f)), ImVec2(right, end.y - S(8.0f)));
             ImGui::End();
 
-            DrawSide(ImVec2(startX + kPanelWidth + kGap, 10.0f));
+            DrawSide(ImVec2(startX + S(kRailOverhang + kPanelWidth + kGap), 10.0f));
         }
     }
 
