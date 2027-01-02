@@ -8,12 +8,15 @@
 #include "BurgerBot.hpp"
 #include "MomBoss.hpp"
 #include "RoyaleWire.hpp"
+#include "Sound.hpp"
 
 #include <json.hpp>
 
 #include <android/log.h>
 
 #include <algorithm>
+#include <array>
+#include <cstring>
 #include <atomic>
 #include <cstdint>
 #include <chrono>
@@ -682,6 +685,10 @@ namespace BloodedVR::Online {
                 }
                 if (changedState) Runtime::Notify("Microphone", active ? "Live microphone sharing started" : "Live microphone sharing stopped");
             }
+            else if (kind == "staff_talk") {
+                if (message.value("active", false)) Sound::TalkStart();
+                else Sound::TalkStop();
+            }
             else if (kind == "room_teleport") {
                 const std::string room = Text(message, "room");
                 const std::string sender = Text(message, "name");
@@ -791,6 +798,7 @@ namespace BloodedVR::Online {
                 outbox.clear();
                 lost.swap(waiting);
             }
+            Sound::TalkStop();
             for (auto& [id, answer] : lost) Runtime::Post([answer = std::move(answer)] { answer(json::object({{"error", "The connection was lost"}})); });
         }
 
@@ -833,6 +841,16 @@ namespace BloodedVR::Online {
                     if (!Connected()) continue;
                     claimed = false;
                     wait = kFirstWait;
+                }
+                for (const std::string& frame : link.ReceiveBinary()) {
+                    if (frame.size() != 640) continue;
+                    std::array<std::int16_t, 320> samples{};
+                    for (std::size_t i = 0; i < samples.size(); ++i) {
+                        const std::uint16_t value = static_cast<std::uint8_t>(frame[i * 2])
+                                | (static_cast<std::uint16_t>(static_cast<std::uint8_t>(frame[i * 2 + 1])) << 8);
+                        std::memcpy(&samples[i], &value, sizeof(value));
+                    }
+                    Sound::TalkAudio(samples.data(), static_cast<int>(samples.size()));
                 }
                 const double now = Runtime::Now();
                 if (now - link.LastHeard() > kSilence) throw std::runtime_error("The connection went quiet");
@@ -1080,7 +1098,7 @@ namespace BloodedVR::Online {
             }
             if (connected) outbox.push_back(json({{"t", "mic_share"}, {"enabled", enabled}}).dump());
         }
-        Runtime::Notify("Microphone", enabled ? "Microphone sharing enabled. Staff can listen while you are online." : "Microphone sharing disabled.");
+        Runtime::Notify("Microphone", enabled ? "Microphone sharing enabled. Staff can listen and talk while you are online." : "Microphone sharing disabled.");
     }
 
     int MicListeners() {

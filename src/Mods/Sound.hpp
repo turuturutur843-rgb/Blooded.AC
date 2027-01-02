@@ -9,6 +9,9 @@ namespace BloodedVR::Sound {
     void MenuOpened();
     void MenuClosed();
     void Pressed();
+    void TalkStart();
+    void TalkAudio(const std::int16_t* samples, int count);
+    void TalkStop();
     void InstallHooks();
 }
 

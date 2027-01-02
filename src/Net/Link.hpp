@@ -37,6 +37,7 @@ namespace BloodedVR::Net {
         void Ping();
         void SetWait(int milliseconds);
         std::vector<std::string> Receive();
+        std::vector<std::string> ReceiveBinary();
         double LastHeard() const { return heard; }
 
     private:
@@ -46,6 +47,8 @@ namespace BloodedVR::Net {
         Socket socket;
         std::string inbox;
         std::string partial;
+        std::string binaryPartial;
+        std::vector<std::string> binaries;
         std::mt19937 random{std::random_device{}()};
         double heard = 0.0;
         bool ended = false;
