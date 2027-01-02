@@ -241,6 +241,7 @@ TICKETS: dict[str, tuple[str, float]] = {}
 CONNECTIONS: dict[web.WebSocketResponse, dict] = {}
 REMOTE_REQUESTS: dict[str, tuple[web.WebSocketResponse, web.WebSocketResponse, float]] = {}
 REMOTE_SESSIONS: dict[str, tuple[web.WebSocketResponse, web.WebSocketResponse]] = {}
+ACTIVE_MESSAGES: dict[str, list[web.WebSocketResponse]] = {}
 ACTIVE_SHOW: dict | None = None
 STAFF_REMOTE_STATE: dict[str, dict] = {}
 STAFF_AUDIO: dict[web.WebSocketResponse, str] = {}
@@ -434,7 +435,7 @@ async def send_room(room: str) -> None:
         if game_id <= 0:
             continue
         role = int(state.get("role") or 0)
-        user = {"id": game_id, "role": role}
+        user = {"id": game_id, "role": role, "music": bool(state.get("music", False))}
         role_name = role_names.get(role)
         if role_name:
             user["role_info"] = {"id": role, "name": role_name}
@@ -448,6 +449,17 @@ async def send_room(room: str) -> None:
             await ws.send_str(text)
         except Exception:
             pass
+    cars = [
+        {"t": "car", "by": int(state.get("game_id") or 0), "on": True,
+         "look": state["car"].get("look", []), "items": state["car"].get("items", [])}
+        for ws, state in list(CONNECTIONS.items())
+        if not ws.closed and state.get("room") == room and int(state.get("game_id") or 0) > 0 and state.get("car")
+    ]
+    for payload in cars:
+        for ws, state in list(CONNECTIONS.items()):
+            if ws.closed or state.get("room") != room or int(state.get("game_id") or 0) == payload["by"]:
+                continue
+            await send_ws(ws, payload)
 
 
 def event_snapshot() -> dict:
@@ -481,7 +493,11 @@ async def send_show(target: web.WebSocketResponse | None = None) -> None:
         message.update({
             "show": show["show"],
             "id": show["id"],
+            "room": show.get("room", ""),
             "by": show["by"],
+            "everywhere": bool(show.get("everywhere", False)),
+            "placed": bool(show.get("placed", True)),
+            "guard": bool(show.get("guard", False)),
             "at": int((time.monotonic() - show["started"]) * 1000),
             "x": show["x"],
             "y": show["y"],
@@ -489,15 +505,19 @@ async def send_show(target: web.WebSocketResponse | None = None) -> None:
             "yaw": show["yaw"],
         })
     if target is not None:
-        if show:
-            message["mine"] = CONNECTIONS.get(target, {}).get("account_id") == show.get("owner_account")
-        await send_ws(target, message)
+        target_state = CONNECTIONS.get(target, {})
+        visible = show and (show.get("everywhere") or target_state.get("room") == show.get("room"))
+        payload = dict(message) if visible else {"t": "show"}
+        if visible:
+            payload["mine"] = target_state.get("account_id") == show.get("owner_account")
+        await send_ws(target, payload)
         return
     for ws, state in list(CONNECTIONS.items()):
         if ws.closed or not state.get("hello"):
             continue
-        payload = dict(message)
-        if show:
+        visible = show and (show.get("everywhere") or state.get("room") == show.get("room"))
+        payload = dict(message) if visible else {"t": "show"}
+        if visible:
             payload["mine"] = state.get("account_id") == show.get("owner_account")
         await send_ws(ws, payload)
 
@@ -1304,7 +1324,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
     account_id = entry[0]
     ws = web.WebSocketResponse(heartbeat=None, autoping=True, max_msg_size=MAX_WS_BYTES, compress=False)
     await ws.prepare(request)
-    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "joinable": False}
+    state = {"account_id": account_id, "role": account_role(account_id), "room": "", "game_id": 0, "blackhole": None, "watch": True, "hello": False, "display_name": "", "mic_share": False, "mic_listeners": 0, "joinable": False, "music": False, "car": None, "guard_room": "", "last_message_at": 0.0}
     CONNECTIONS[ws] = state
     await broadcast_online()
     try:
