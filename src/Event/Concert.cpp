@@ -561,12 +561,12 @@ namespace BloodedVR::Concert {
 
     void Register() {
         for (Event& event : events) {
-            event.toggle = &Registry::AddToggle(Category::kRoom, event.title, event.about, [&event] { Watch(event); }, [&event] { Ask(event); }, [&event] { Stop(event); });
+            event.toggle = &Registry::AddToggle(Category::kEvents, event.title, event.about, [&event] { Watch(event); }, [&event] { Ask(event); }, [&event] { Stop(event); });
             event.toggle->supported = Stage::Supported;
             event.toggle->shown = [] { return Online::Role() == Online::kOwner; };
             event.toggle->remembered = false;
         }
-        Mod& skip = Registry::AddButton(Category::kRoom, "Skip 10 Seconds", "Jumps the running event 10 seconds ahead for everyone", Skip);
+        Mod& skip = Registry::AddButton(Category::kEvents, "Skip 10 Seconds", "Jumps the running event 10 seconds ahead for everyone", Skip);
         skip.shown = [] { return Online::Role() == Online::kOwner; };
     }
 }
