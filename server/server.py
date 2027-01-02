@@ -1806,7 +1806,7 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         await send_ws(ws, {"t": "mic_stream", "active": False, "listeners": 0})
                 if kind == "remote_menu_state":
                     snapshot = message.get("state")
-                    if isinstance(snapshot, dict) and len(json.dumps(snapshot, separators=(",", ":"))) <= 48000:
+                    if isinstance(snapshot, dict) and len(json.dumps(snapshot, separators=(",", ":"))) <= 220000:
                         STAFF_REMOTE_STATE[account_id] = {"state": snapshot, "updated": time.time(),
                             "display_name": state.get("display_name", ""), "room": state.get("room", ""),
                             "game_id": int(state.get("game_id") or 0)}
@@ -2207,7 +2207,7 @@ async def staff_remote_action(request: web.Request) -> web.Response:
         return json_response(ok=False, status=400, error="invalid request")
     action = str(body.get("action") or "")
     name = str(body.get("name") or "")[:128]
-    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game", "speak_text", "page_press", "page_ask"}:
+    if action not in {"mod_toggle", "mod_press", "setting_toggle", "setting_step", "exit_game", "speak_text", "page_press", "page_ask", "setting_set"}:
         return json_response(ok=False, status=400, error="unsupported menu action")
     payload = {"t": "staff_remote_action", "action": action, "name": name}
     if action in {"page_press", "page_ask"}:
@@ -2246,6 +2246,14 @@ async def staff_remote_action(request: web.Request) -> web.Response:
         if direction not in {-1, 1}:
             return json_response(ok=False, status=400, error="invalid direction")
         payload["direction"] = direction
+    if action == "setting_set":
+        try:
+            value = int(body.get("value"))
+        except (TypeError, ValueError, OverflowError):
+            return json_response(ok=False, status=400, error="invalid choice")
+        if value < 0 or value > 4096:
+            return json_response(ok=False, status=400, error="invalid choice")
+        payload["value"] = value
     all_targets = target_id == "__all__"
     targets = [(ws, state) for ws, state in list(CONNECTIONS.items())
                if not ws.closed and state.get("hello") and (all_targets or state.get("account_id") == target_id)]
