@@ -644,6 +644,13 @@ namespace BloodedVR::Pages {
 
     std::vector<std::string> Categories() { return Children(kMain); }
 
+    std::vector<std::string> AllCategories() {
+        std::vector<std::string> names;
+        names.reserve(Tree().size());
+        for (const Page& page : Tree()) names.push_back(page.name);
+        return names;
+    }
+
     std::vector<Row> Rows(const std::string& category) {
         std::vector<Row> rows;
         const bool mixed = category != kMain && category != kSettings && category != kModSettings;
@@ -687,13 +694,23 @@ namespace BloodedVR::Pages {
         return category;
     }
 
-    bool RemotePress(const std::string& category, int index) {
-        if (index < 0 || index > 512) return false;
+    bool RemotePress(const std::string& category, int index, const std::string& expected) {
+        if (category.empty() || category.size() > 128 || index < 0 || index > 512) return false;
         std::vector<Row> rows = Rows(category);
         if (index >= static_cast<int>(rows.size())) return false;
         Row& row = rows[static_cast<std::size_t>(index)];
-        if (row.ask || !row.click || !row.target.empty()) return false;
+        if (row.ask || !row.click || row.mod || row.setting || !row.target.empty() || (!expected.empty() && row.label != expected)) return false;
         row.click();
+        return true;
+    }
+
+    bool RemoteAsk(const std::string& category, int index, const std::string& text, const std::string& expected) {
+        if (category.empty() || category.size() > 128 || text.empty() || text.size() > 512 || index < 0 || index > 512) return false;
+        std::vector<Row> rows = Rows(category);
+        if (index >= static_cast<int>(rows.size())) return false;
+        Row& row = rows[static_cast<std::size_t>(index)];
+        if (!row.ask || !row.ask->done || !row.target.empty() || (!expected.empty() && row.label != expected)) return false;
+        row.ask->done(text);
         return true;
     }
 
