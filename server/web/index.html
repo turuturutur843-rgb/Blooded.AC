@@ -931,7 +931,7 @@ function renderRemoteMenu(){
   const tiles=[];
   if(remoteCategory==='Main'&&!q)tiles.push('<button class="rb-tile" data-rm="exit_game" data-name="Exit Game" style="border-color:#b83232"><span class="rb-arrow">⏻</span><span class="rb-txt"><b>Exit Game</b><small>Close the game on the selected player</small></span></button>');
   if(remoteCategory==='Online'&&!q){const online=data.online||{};const info=(label,value,detail)=>'<div class="rb-tile rb-set"><b>'+esc(label)+'</b><small>'+esc(value)+'</small>'+(detail?'<small>'+esc(detail)+'</small>':'')+'</div>';tiles.push(info('Connection',online.connected?'Connected':'Disconnected',online.status||''));tiles.push(info('Users Online',String(online.users??0),'Players connected to Blooded.AC'));tiles.push(info('Microphone Access',online.mic_access?'ON':'OFF','Audio is only streamed while staff actively listens.'));if(Number(online.mic_listeners)>0)tiles.push(info('Live Mic Listeners',String(online.mic_listeners),'Staff currently listening live.'));tiles.push(info('Account Role',roleName(online.role),''));}
-  if(remoteCategory==='Blood Bot'&&!q)tiles.push('<div class="rb-tile rb-set"><b>Speak As Blood Bot</b><input id="rbSpeakText" maxlength="240" placeholder="Type what Blood Bot should say" style="width:100%;margin:8px 0;padding:6px"><button data-rm="speak_text" data-name="Blood Bot">Speak</button></div>');
+  if(remoteCategory==='Blood Bot'&&!q)tiles.push('<div class="rb-tile rb-set"><b>Speak As Blood Bot</b><input id="rbSpeakText" maxlength="240" placeholder="Type what Blood Bot should say" style="width:100%;margin:8px 0;padding:9px;border-radius:8px;background:#17131a;color:#fff;border:1px solid #55404a"><button data-rm="speak_text" data-name="Blood Bot" style="width:100%">Speak</button><small>Uses the selected player\'s Blood Bot TTS voice</small></div>');
   children.forEach(n=>tiles.push('<button class="rb-tile" data-rm-nav="'+esc(n)+'"><span class="rb-arrow">➔</span><span class="rb-txt"><b>'+esc(n)+'</b></span></button>'));
   rows.forEach(row=>{
     if(isSettingsPage){
@@ -958,6 +958,7 @@ function renderRemoteMenu(){
   root.innerHTML=html;rbApply();rbExtras();
   const si=$('rbSearch');if(si){si.oninput=()=>{remoteQuery=si.value;remotePage=0;renderRemoteMenu()};if(keepSearch){si.focus();si.setSelectionRange(si.value.length,si.value.length)}}
   const speech=$('rbSpeakText');if(speech&&keepSpeak){speech.value=speakValue;speech.focus();speech.setSelectionRange(speakStart,speakEnd)}
+  const ts=$('rbTheme');if(ts)ts.onchange=()=>{remoteTheme=Number(ts.value);try{localStorage.setItem('rbTheme',remoteTheme)}catch(e){}rbApply()};
 }
 
 let rbKb=false,rbTilt=false;
