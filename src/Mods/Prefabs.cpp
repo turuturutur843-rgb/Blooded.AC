@@ -125,10 +125,12 @@ namespace BloodedVR::Prefabs {
             if (prefabListReady) return true;
 
             const BNM::Class sheetType = Find("NetworkPrefabSheet");
+            if (!sheetType.IsValid()) return false;
+
             const BNM::Class collectionType = sheetType.GetInnerClass("GlobalCollection");
             const BNM::Class networkType = ObjectType();
             const BNM::Method<Il2CppObject*> getGlobalRefs = sheetType.GetMethod("get_globalRefs", 0);
-            if (!sheetType.IsValid() || !collectionType.IsValid() || !networkType.IsValid() || !getGlobalRefs.IsValid()) return false;
+            if (!collectionType.IsValid() || !networkType.IsValid() || !getGlobalRefs.IsValid()) return false;
 
             Il2CppObject* global = getGlobalRefs();
             if (!global) return false;
