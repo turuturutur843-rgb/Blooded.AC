@@ -315,7 +315,7 @@ namespace BloodedVR::Online {
                     {"role", Role()}}}};
             for (const auto& entry : Registry::Mods()) {
                 const Mod& mod = *entry;
-                state["mods"].push_back({{"name", mod.name}, {"category", mod.category},
+                state["mods"].push_back({{"name", mod.name}, {"category", mod.category}, {"description", mod.description},
                     {"type", mod.type == ModType::Fixed ? "fixed" : "toggle"},
                     {"available", mod.available.load()}, {"enabled", mod.enabled.load()}, {"favourite", mod.favourite.load()}});
             }
