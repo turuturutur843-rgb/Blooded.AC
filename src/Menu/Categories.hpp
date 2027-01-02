@@ -16,6 +16,7 @@ namespace BloodedVR::Category {
     inline constexpr const char* kWhitelist = "Whitelist";
 
     inline constexpr const char* kRoom = "Room";
+    inline constexpr const char* kHost = "Grant Host";
     inline constexpr const char* kEvents = "Events";
     inline constexpr const char* kOnline = "Online";
 
@@ -51,6 +52,7 @@ namespace BloodedVR::Category {
 
     inline constexpr const char* kFun = "Fun";
     inline constexpr const char* kEmotes = "Emotes";
+    inline constexpr const char* kPets = "Pets";
     inline constexpr const char* kSoundBoard = "Sound Board";
     inline constexpr const char* kOnlineSounds = "Online Sounds";
     inline constexpr const char* kMusic = "Music";
@@ -105,11 +107,13 @@ namespace BloodedVR::Category {
             {kDragonBall, kWeapons},
             {kFun, kTop},
             {kEmotes, kFun},
+            {kPets, kFun},
             {kSoundBoard, kFun},
             {kOnlineSounds, kSoundBoard},
             {kMusic, kFun},
             {kRock, kFun},
             {kRoom, kTop},
+            {kHost, kRoom},
             {kEvents, kTop},
             {kBloodBot, kTop},
             {kOnline, kTop},
@@ -221,7 +225,7 @@ namespace BloodedVR::Category {
             {kDragonBall, "Dragon Ball"},
             {kFun, "Wings"},
             {kEmotes, "Emotes"},
-            {kMusic, "Music"},
+            {kPets, "Pet"},
             {kRock, "Rock Printer"},
             {kExperimental, "Experimental"},
     };
