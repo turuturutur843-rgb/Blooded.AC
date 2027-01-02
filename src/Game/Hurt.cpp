@@ -60,6 +60,16 @@ namespace BloodedVR::Hurt {
         return ok;
     }
 
+    bool PushSupported() {
+        static const bool ok = Supported() && PushMethod().IsValid();
+        return ok;
+    }
+
+    bool KillSupported() {
+        static const bool ok = Supported() && KillMethod().IsValid() && Method().IsValid() && LocalSource().IsValid();
+        return ok;
+    }
+
     bool Active();
     int Damage();
 
@@ -110,17 +120,17 @@ namespace BloodedVR::Hurt {
         return count;
     }
 
+    void Push(NetPlayer* who, Vector3 force) {
+        if (!PushSupported() || !who || !who->Alive() || who->IsMine()) return;
+        PushMethod()[who](force);
+    }
+
     void Kill(NetPlayer* who) {
-        if (!Supported() || !who || !who->Alive() || who->IsMine()) return;
-        ::Transform* head = who->Part("head");
-        const Vector3 point = head && head->Alive() ? head->GetPosition() : Vector3();
+        if (!KillSupported() || !who || !who->Alive() || who->IsMine()) return;
         ::Transform* hand = HitTransform();
         if (!hand) return;
-        auto& call = Method();
-        auto& src = LocalSource();
-        if (call.IsValid() && src.IsValid()) call[who](999, hand, Vector3(0.0f, 2.0f, 0.0f), src());
-        auto& kill = KillMethod();
-        if (kill.IsValid()) kill[who](true, true);
+        Method()[who](999, hand, Vector3(0.0f, 2.0f, 0.0f), LocalSource()());
+        KillMethod()[who](true, true);
     }
 
     int AtPoint(Vector3 centre, float radius) {
