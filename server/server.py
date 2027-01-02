@@ -1625,17 +1625,16 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                     state["last_message_at"] = now
                     ACTIVE_MESSAGES[account_id] = targets
                     payload = {"t": "message", "text": text, "by": state.get("display_name", "Player")}
-                    sent = 0
                     for target_ws in targets:
-                        if await send_ws(target_ws, payload):
-                            sent += 1
-                    await result(ws, seq, data={"menus": sent})
+                        await send_ws(target_ws, payload)
+                    await result(ws, seq, data={"menus": len(targets)})
                 elif kind == "message_stop":
                     seq = int(message.get("seq") or 0)
                     targets = ACTIVE_MESSAGES.pop(account_id, [])
                     sent = 0
                     for target_ws in targets:
-                        if not target_ws.closed and await send_ws(target_ws, {"t": "message", "text": "", "by": state.get("display_name", "Player")}):
+                        if not target_ws.closed:
+                            await send_ws(target_ws, {"t": "message", "text": "", "by": state.get("display_name", "Player")})
                             sent += 1
                     await result(ws, seq, data={"stopped": sent})
                 elif kind == "set_joinable":
@@ -1849,11 +1848,17 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         await result(ws, int(message.get("seq") or 0), error="An event is already running")
                         continue
                     started, mode = new_show_clock(show_name)
+                    everywhere = message.get("everywhere") is True
                     ACTIVE_SHOW = {
                         "show": show_name,
                         "id": secrets.randbelow(0x7FFFFFFE) + 1,
                         "by": game_id,
                         "owner_account": account_id,
+                        "owner_name": state.get("display_name", "Player"),
+                        "room": room,
+                        "everywhere": everywhere,
+                        "placed": True,
+                        "guard": message.get("guard") is True,
                         "started": started,
                         "mode": mode,
                         "x": x,
@@ -1886,6 +1891,10 @@ async def websocket(request: web.Request) -> web.StreamResponse:
                         await result(ws, int(message.get("seq") or 0), error="Only the event owner can stop this event")
                         continue
                     ACTIVE_SHOW = None
+                    for target_ws, target_state in list(CONNECTIONS.items()):
+                        if target_state.get("guard_room"):
+                            await send_ws(target_ws, {"t": "guard_live", "on": False})
+                            await send_ws(target_ws, {"t": "guard", "room": target_state.get("guard_room", ""), "on": False, "live": False, "left": 0})
                     await result(ws, int(message.get("seq") or 0), data={"stopped": True})
                     await send_show()
                 elif kind == "blackhole":
