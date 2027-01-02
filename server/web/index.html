@@ -941,6 +941,7 @@ function renderRemoteMenu(){
   rows.forEach(row=>{
     if(isSettingsPage){
       if(row.kind==='toggle'){const on=Number(row.value)!==0;tiles.push('<button class="rb-tile'+(on?' on':'')+'" data-rm="setting_toggle" data-name="'+esc(row.key)+'"><span class="rb-txt"><b>'+esc(row.label||row.key)+'</b><small>'+(on?'On':'Off')+'</small></span></button>')}
+      else if(row.kind==='choice'){const options=Array.isArray(row.options)?row.options:[];tiles.push('<div class="rb-tile rb-set"><b>'+esc(row.label||row.key)+'</b><select class="rb-theme" style="width:100%">'+options.map((v,i)=>'<option value="'+i+'"'+(i===Number(row.value)?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select><button data-rm="setting_set" data-name="'+esc(row.key)+'">Apply</button></div>')}
       else tiles.push('<div class="rb-tile rb-set"><b>'+esc(row.label||row.key)+'</b><div class="rb-step"><button data-rm="setting_step" data-dir="-1" data-name="'+esc(row.key)+'">‹</button><span>'+esc(row.text!=null?row.text:row.value)+'</span><button data-rm="setting_step" data-dir="1" data-name="'+esc(row.key)+'">›</button></div></div>');
     }else if(row.type==='toggle')tiles.push('<button class="rb-tile'+(row.enabled?' on':'')+'" data-rm="mod_toggle" data-enabled="'+(!row.enabled)+'" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'><span class="rb-ic">✲</span><span class="rb-txt"><b>'+esc(row.name)+'</b>'+(row.description?'<small>'+esc(row.description)+'</small>':'')+'</span>'+(row.favourite?'<span class="rb-star">★</span>':'')+'</button>');
     else tiles.push('<button class="rb-tile" data-rm="mod_press" data-name="'+esc(row.name)+'" '+(row.available===false?'disabled':'')+'><span class="rb-arrow">➔</span><span class="rb-txt"><b>'+esc(row.name)+'</b>'+(row.description?'<small>'+esc(row.description)+'</small>':'')+'</span>'+(row.favourite?'<span class="rb-star">★</span>':'')+'</button>');
@@ -951,6 +952,9 @@ function renderRemoteMenu(){
     const attrs=' data-category="'+esc(remoteCategory)+'" data-index="'+index+'" data-label="'+esc(label)+'"';
     if(row.type==='ask'){
       tiles.push('<div class="rb-tile rb-set"><b>'+esc(label)+'</b>'+(row.tooltip?'<small>'+esc(row.tooltip)+'</small>':'')+'<input data-page-input="'+index+'" maxlength="512" value="'+esc(row.value||'')+'" placeholder="'+esc(row.title||'Enter a value')+'"><button data-rm="page_ask"'+attrs+'>Submit</button></div>');
+    }else if(row.type==='choice'){
+      const setting=settings.find(item=>item.key===row.key), options=Array.isArray(setting?.options)?setting.options:[];
+      tiles.push('<div class="rb-tile rb-set"><b>'+esc(label)+'</b><select class="rb-theme" style="width:100%">'+options.map((v,i)=>'<option value="'+i+'"'+(i===Number(setting?.value)?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select><button data-rm="setting_set" data-name="'+esc(row.key)+'">Apply</button></div>');
     }else if(row.type==='press'){
       tiles.push('<button class="rb-tile" data-rm="page_press"'+attrs+(row.active?' data-active="true"':'')+'><span class="rb-arrow">➔</span><span class="rb-txt"><b>'+esc(label)+'</b>'+(row.tooltip?'<small>'+esc(row.tooltip)+'</small>':'')+'</span></button>');
     }
@@ -1021,6 +1025,10 @@ $('remoteMenuContent').addEventListener('click',async e=>{
   }
   if(payload.action==='mod_toggle')payload.enabled=button.dataset.enabled==='true';
   if(payload.action==='setting_step')payload.direction=Number(button.dataset.dir);
+  if(payload.action==='setting_set'){
+    payload.value=Number(button.closest('.rb-tile')?.querySelector('select')?.value);
+    if(!Number.isInteger(payload.value)||payload.value<0){toast('Choose an option first');return}
+  }
   button.disabled=true;
   try{await api('/remote-menu/'+encodeURIComponent(remoteAccount)+'/action',{method:'POST',body:JSON.stringify(payload)});toast(remoteAccount==='__all__'?'Action sent to '+(state?.online||0)+' online players':'Action sent to player');setTimeout(loadRemoteMenu,400)}
   catch(err){toast(err.message);button.disabled=false}
