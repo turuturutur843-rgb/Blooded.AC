@@ -35,6 +35,7 @@ namespace BloodedVR::Net {
         void Send(const std::string& text);
         void SendBinary(const std::string& data);
         void Ping();
+        void SetWait(int milliseconds);
         std::vector<std::string> Receive();
         double LastHeard() const { return heard; }
 
