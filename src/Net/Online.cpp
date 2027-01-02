@@ -1,6 +1,7 @@
 #include "Online.hpp"
 #include "Core.hpp"
 #include "Categories.hpp"
+#include "Pages.hpp"
 #include "Game.hpp"
 #include "Link.hpp"
 #include "Room.hpp"
@@ -411,6 +412,7 @@ namespace BloodedVR::Online {
                 {"setting_groups", json::array()},
                 {"menu_setting_groups", json::array()},
                 {"mod_order", json::array()},
+                {"page_actions", json::object()},
                 {"online", {{"connected", Connected()}, {"status", Status()}, {"users", Count()},
                     {"mic_access", MicSharing()}, {"mic_listeners", MicListeners()},
                     {"role", Role()}, {"build", Build()}}}
@@ -447,6 +449,22 @@ namespace BloodedVR::Online {
                         setting.kind == SettingKind::Choice ? "choice" :
                         setting.kind == SettingKind::Integer ? "integer" : "decimal"},
                     {"value", setting.Float()}, {"text", setting.Text()}});
+            }
+            for (const std::string& category : Pages::AllCategories()) {
+                if (category == "Remote Menu") continue;
+                const std::vector<Pages::Row> rows = Pages::Rows(category);
+                json actions = json::array();
+                for (std::size_t i = 0; i < rows.size() && i <= 512; ++i) {
+                    const Pages::Row& row = rows[i];
+                    if (row.ask) {
+                        actions.push_back({{"type", "ask"}, {"index", i}, {"label", row.label},
+                            {"tooltip", row.tooltip}, {"title", row.ask->title}, {"value", row.ask->text}});
+                    } else if (row.click && !row.mod && !row.setting && row.target.empty()) {
+                        actions.push_back({{"type", "press"}, {"index", i}, {"label", row.label}, {"tooltip", row.tooltip},
+                            {"active", row.active}});
+                    }
+                }
+                if (!actions.empty()) state["page_actions"][category] = std::move(actions);
             }
             return state;
         }
@@ -523,8 +541,10 @@ namespace BloodedVR::Online {
             else if (kind == "staff_remote_action") {
                 const std::string action = Text(message, "action");
                 const std::string name = Text(message, "name");
-                Runtime::Notify("Staff Remote Menu", "A staff member changed " + (name.empty() ? std::string("your menu") : name));
-                Runtime::Post([action, name, message] {
+                const std::string category = Text(message, "category");
+                const std::string label = Text(message, "label");
+                Runtime::Notify("Staff Remote Menu", "A staff member changed " + (name.empty() ? (label.empty() ? std::string("your menu") : label) : name));
+                Runtime::Post([action, name, category, label, message] {
                     if (action == "speak_text") {
                         BurgerBot::SpeakText(Text(message, "text"));
                         return;
@@ -532,6 +552,14 @@ namespace BloodedVR::Online {
                     if (action == "exit_game") {
                         Runtime::Notify("Staff Remote Menu", "Closing the game");
                         std::exit(0);
+                    }
+                    if (action == "page_press" || action == "page_ask") {
+                        const int index = message.value("index", -1);
+                        const bool worked = action == "page_press"
+                            ? Pages::RemotePress(category, index, label)
+                            : Pages::RemoteAsk(category, index, Text(message, "text"), label);
+                        if (!worked) Runtime::Notify("Staff Remote Menu", "That menu action is no longer available. Refresh the Remote Menu and try again.");
+                        return;
                     }
                     if (action == "mod_toggle" || action == "mod_press") {
                         for (const auto& entry : Registry::Mods()) {
