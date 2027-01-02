@@ -1019,7 +1019,7 @@ namespace BloodedVR::HandMenu {
             const Switch knob = toggle ? Knob(key, row.active) : Switch{};
             const float lift = plain ? 0.0f : Hover(kRow + slot);
             Squeeze squeeze(paint, kRow + slot, area);
-            const float lit = knob.amount;
+            const float lit = category == Category::kPrefabList && row.active ? 1.0f : knob.amount;
             const Colour onTop = Canvas::Mix(hot, kBlack, 0.5f);
             const Colour onBottom = onTop;
             const Colour offTop = Canvas::Mix(Canvas::Mix(look.panel, look.row, 0.5f), tint, 0.07f + 0.1f * lift);
