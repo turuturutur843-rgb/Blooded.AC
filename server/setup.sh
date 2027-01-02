@@ -26,7 +26,7 @@ say '========================================='
 printf '\nThis will configure the server, Tailscale and staff panel, then build and start Docker.\n'
 printf 'Your Tailscale auth key and staff password are stored in server/.env with owner-only permissions.\n\n'
 
-# Docker installation and command permissions.
+
 if ! command -v docker >/dev/null 2>&1; then
     warn 'Docker is not installed.'
     read -r -p 'Install Docker Engine and the Compose plugin using Docker official install script? [y/N]: ' install_docker
@@ -95,7 +95,7 @@ BLOODED_PANEL_USER="${BLOODED_PANEL_USER:-admin}"
 while :; do
     read -r -s -p 'Staff panel password (minimum 16 characters): ' BLOODED_PANEL_PASSWORD
     printf '\n'
-    (( ${#BLOODED_PANEL_PASSWORD} >= 16 )) || { warn 'Use at least 16 characters.'; continue; }
+    (( ${
     read -r -s -p 'Confirm staff panel password: ' BLOODED_PANEL_PASSWORD_CONFIRM
     printf '\n'
     [[ "$BLOODED_PANEL_PASSWORD" == "$BLOODED_PANEL_PASSWORD_CONFIRM" ]] || { warn 'Passwords did not match; try again.'; unset BLOODED_PANEL_PASSWORD_CONFIRM; continue; }
@@ -136,7 +136,7 @@ if [[ -f .env ]]; then
     warn "Existing .env backed up to $backup"
 fi
 
-# Quote values as single-quoted Compose .env values; escape literal backslashes and quotes.
+
 env_quote() {
     local value="$1"
     value="${value//\\/\\\\}"

@@ -60,8 +60,8 @@ EVENT_SHOWS = {
 }
 EVENT_LOCAL = ROOT / "events"
 EVENT_LOCAL_ONLY_SHOWS = {"fight", "travis"}
-# New Year 2027: the show is scheduled so that second NEWYEAR_PRE_SECONDS of the show lands on real midnight.
-# NEWYEAR_PRE_SECONDS must match NewYearBuild.Midnight in tools/newyear-show.
+
+
 NEWYEAR_MIDNIGHT = os.environ.get("NEWYEAR_MIDNIGHT", "2027-01-01T00:00:00+01:00")
 NEWYEAR_PRE_SECONDS = 150.0
 NEWYEAR_WINDOW_SECONDS = float(os.environ.get("NEWYEAR_WINDOW_SECONDS", "1800"))
@@ -97,9 +97,9 @@ def new_show_clock(show_name: str) -> tuple[float, str]:
     if NEWYEAR_MODE != "rehearsal" and midnight is not None:
         to_midnight = midnight - time.time()
         if 0.0 < to_midnight <= NEWYEAR_PRE_SECONDS + NEWYEAR_WINDOW_SECONDS:
-            # Show second NEWYEAR_PRE_SECONDS lands on real midnight (joins in progress if already late).
+            
             return now + (to_midnight - NEWYEAR_PRE_SECONDS), "live"
-    # Too early (or too late): run the whole show once, with a pretend midnight, so it can be tested.
+    
     return now + NEWYEAR_REHEARSAL_LEAD, "rehearsal"
 
 
