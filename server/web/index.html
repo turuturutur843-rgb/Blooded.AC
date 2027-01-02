@@ -361,6 +361,7 @@ td.empty { text-align: center; }
             <button class="tab" data-tab="builds" aria-label="Builds"><svg class="i"><use href="#i-cube"/></svg><em>Builds</em></button>
             <button class="tab" data-tab="activity" aria-label="Activity"><svg class="i"><use href="#i-chevrons"/></svg><em>Activity</em></button>
             <button class="tab" data-tab="ai-voice" aria-label="AI and Voice"><svg class="i"><use href="#i-globe"/></svg><em>AI &amp; Voice</em></button>
+            <button class="tab" data-tab="discord" aria-label="Discord"><svg class="i"><use href="#i-globe"/></svg><em>Discord</em></button>
             <button class="tab" data-tab="server" aria-label="Server"><svg class="i"><use href="#i-globe"/></svg><em>Server</em></button>
         </nav>
         <div class="rule"></div>
@@ -445,6 +446,44 @@ td.empty { text-align: center; }
                     <div class="card"><div class="cardhead"><h2>Server controls</h2></div><form id="buildForm"><div class="field"><label for="buildInput">Current build number</label><input id="buildInput" type="number" min="1" step="1" required></div><button>Publish build number</button></form><p class="statusline" style="margin:8u 0 0">Connected clients receive the update notice immediately.</p></div>
                     <div class="card"><div class="cardhead"><h2>Owner claim</h2><span class="pill" id="ownerStatus">Checking</span></div><p class="muted" style="font-size:7.4u;margin:0 0 8u">The first account that claims this one-time key becomes the server owner. Put the key in <span class="code">files/Blooded.AC/owner.txt</span> on the headset, then connect once.</p><div class="field"><input id="ownerKey" readonly value="Owner key already claimed"></div><button class="subtle" id="copyOwner">Copy owner key</button></div>
                     <div class="card" style="grid-column:1/-1"><div class="cardhead"><h2>Global announcement</h2></div><form id="announceForm"><div class="field"><label for="announcementTitle">Title</label><input id="announcementTitle" maxlength="48" value="Blooded.AC Staff"></div><div class="field"><label for="announcementMessage">Message</label><textarea id="announcementMessage" maxlength="500" required placeholder="Message shown to every connected player…"></textarea></div><button>Broadcast to online users</button></form></div>
+                </div>
+            </section>
+
+
+            <section class="page hidden" data-page="discord">
+                <div class="head"><div><h2>Discord</h2><p>Connect the Discord bot to Blooded.AC account linking and optional menu unlocks</p></div><span class="pill" id="discordStatus">Checking</span></div>
+                <form id="discordForm">
+                    <div class="layout2">
+                        <div class="card">
+                            <div class="cardhead"><h2>Bot connection</h2><span class="pill" id="discordBotStatus">Offline</span></div>
+                            <label class="toggleline"><input id="discordEnabled" type="checkbox"><span>Enable Discord account linking</span></label>
+                            <p class="muted" style="margin:5u 0 8u">The bot runs beside the Blooded.AC server and reads its token from the private server data volume. The token is never sent back to this page.</p>
+                            <div class="field"><label for="discordToken">Discord bot token</label><input id="discordToken" type="password" autocomplete="new-password" placeholder="Enter token once; blank keeps the saved token"></div>
+                            <div class="field"><label for="discordGuild">Discord server ID</label><input id="discordGuild" inputmode="numeric" maxlength="22" placeholder="Right-click your server and Copy Server ID"></div>
+                            <div class="field"><label for="discordInvite">Discord invite URL</label><input id="discordInvite" type="url" maxlength="512" placeholder="https://discord.gg/your-invite"></div>
+                        </div>
+                        <div class="card">
+                            <div class="cardhead"><h2>Bot status</h2></div>
+                            <p id="discordBotDetail" class="muted" style="margin:0">Waiting for the Discord bot heartbeat.</p>
+                            <p class="muted" style="margin:8u 0 0">The bot checks the private settings file automatically. Saving a new token or disabling the integration starts or stops the bot without requiring a manual container restart.</p>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="cardhead"><h2>Save Discord settings</h2></div>
+                        <p class="muted" style="margin:0 0 8u">The token is write-only here. Leave the token field blank to keep the current token, or use the checkbox to remove it.</p>
+                        <label class="toggleline"><input id="discordClearToken" type="checkbox"><span>Remove saved Discord bot token</span></label>
+                        <div class="actions"><button id="saveDiscord" type="submit">Save Discord settings</button><span class="statusline" id="discordSaveStatus"></span></div>
+                        <div class="error" id="discordError" role="alert"></div>
+                    </div>
+                </form>
+                <div class="card">
+                    <div class="cardhead"><h2>How to connect a player</h2></div>
+                    <ol style="margin:0;padding-left:18u">
+                        <li>Create a Discord bot in the Discord Developer Portal and invite it to the correct server with applications.commands.</li>
+                        <li>Enable Developer Mode in Discord, copy the server ID, and enter it here with the bot token and an invite URL.</li>
+                        <li>Enable Discord linking and save. Once the bot status is Online, a player can select a locked menu feature and receive a one-time code that expires after five minutes.</li>
+                        <li>The player joins the configured server and uses <span class="code">/link CODE</span>. The code can only be used once and links that Discord account to the player's existing Blooded.AC account.</li>
+                    </ol>
                 </div>
             </section>
 
@@ -597,6 +636,7 @@ function roleName(role){
 }
 function esc(text){return String(text??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 let servicesLoaded = false;
+let discordLoaded = false;
 async function loadServices(){
  const config=await api('/services');
  $('fishEnabled').checked=Boolean(config.fish_enabled);
@@ -617,6 +657,38 @@ async function loadServices(){
  $('servicesStatus').className='pill'+(config.ai_ready||config.fish_ready?' online':'');
  servicesLoaded=true;
 }
+
+async function loadDiscord(){
+ const config=await api('/discord');
+ $('discordEnabled').checked=!!config.enabled;
+ $('discordGuild').value=config.guild_id||'';
+ $('discordInvite').value=config.invite_url||'';
+ $('discordToken').value='';
+ $('discordToken').placeholder=config.token_configured?'Token saved; blank keeps it':'Enter token once; saved on server';
+ $('discordBotStatus').textContent=config.bot_online?'Online':'Offline';
+ $('discordBotStatus').className='pill'+(config.bot_online?' online':'');
+ $('discordBotDetail').textContent=config.bot_online
+  ? 'Connected as '+(config.bot_username||'Discord bot')+'. Account linking is ready.'
+  : (config.token_configured?'Token saved. Waiting for the bot to connect.':'No bot token has been saved yet.');
+ $('discordStatus').textContent=config.enabled?(config.bot_online?'Connected':'Bot offline'):'Disabled';
+ $('discordStatus').className='pill'+(config.enabled&&config.bot_online?' online':'');
+ discordLoaded=true;
+}
+$('discordForm').addEventListener('submit',async e=>{
+ e.preventDefault();$('discordError').textContent='';$('discordSaveStatus').textContent='';$('saveDiscord').disabled=true;
+ try{
+  await api('/discord',{method:'POST',body:JSON.stringify({
+   enabled:$('discordEnabled').checked,
+   token:$('discordToken').value.trim(),
+   guild_id:$('discordGuild').value.trim(),
+   invite_url:$('discordInvite').value.trim(),
+   clear_token:$('discordClearToken').checked
+  })});
+  $('discordToken').value='';$('discordClearToken').checked=false;
+  await loadDiscord();$('discordSaveStatus').textContent='Saved securely on this server';toast('Discord settings saved');
+ }catch(error){$('discordError').textContent=error.message}
+ finally{$('saveDiscord').disabled=false}
+});
 $('servicesForm').addEventListener('submit',async e=>{
  e.preventDefault();$('servicesError').textContent='';$('servicesSaveStatus').textContent='';
  $('saveServices').disabled=true;
@@ -1098,13 +1170,14 @@ $('roleForm').addEventListener('submit',async e=>{
 });
 
 /* ---------- menu-style page tabs ---------- */
-const TABS = ['overview', 'events', 'players', 'roles', 'remote', 'builds', 'activity', 'server'];
+const TABS = ['overview', 'events', 'players', 'roles', 'remote', 'builds', 'activity', 'ai-voice', 'discord', 'server'];
 function showTab(name){
   if(!TABS.includes(name)) name='overview';
   for(const tab of document.querySelectorAll('[data-tab]')) tab.classList.toggle('active',tab.dataset.tab===name);
   for(const page of document.querySelectorAll('[data-page]')) page.classList.toggle('hidden',page.dataset.page!==name);
   document.querySelector('.pane').scrollTop=0;document.querySelector('.pane').dataset.current=name;
   setTint(TABS.indexOf(name));
+  if(name==='discord'&&!discordLoaded)loadDiscord().catch(error=>{$('discordError').textContent=error.message});
   try{history.replaceState(null,'','#'+name)}catch(e){}
 }
 for(const tab of document.querySelectorAll('[data-tab]')) tab.addEventListener('click',()=>showTab(tab.dataset.tab));

@@ -81,6 +81,10 @@ namespace BloodedVR::Online {
         bool connected = false;
         bool botAIEnabled = false;
         bool fishVoiceEnabled = false;
+        bool discordLinked = false;
+        std::string discordLinkCode;
+        std::string discordInviteUrl;
+        double discordLinkExpires = 0.0;
         int count = 0;
         int role = 0;
         RoleInfo myRoleInfo;
@@ -261,6 +265,8 @@ namespace BloodedVR::Online {
                 count = online;
                 role = mine;
                 myRoleInfo = tag;
+                discordLinked = Yes(Part(message, "me"), "discord_linked");
+                if (discordLinked) { discordLinkCode.clear(); discordLinkExpires = 0.0; }
                 if (micSharing.load()) outbox.push_back(json({{"t", "mic_share"}, {"enabled", true}}).dump());
             }
             RequestRoleIcons({}, tag);
@@ -487,6 +493,12 @@ namespace BloodedVR::Online {
             const json message = json::parse(text, nullptr, false);
             const std::string kind = Text(message, "t");
             if (kind == "welcome") Welcome(message, claimed);
+            else if (kind == "discord_linked") {
+                std::scoped_lock guard(lock);
+                discordLinked = Yes(message, "linked", true);
+                discordLinkCode.clear();
+                discordLinkExpires = 0.0;
+            }
             else if (kind == "room") ShowRoom(message);
             else if (kind == "show") TakeShow(message);
             else if (kind == "guard_live") TakeGuardLive(Yes(message, "on"));
@@ -1349,6 +1361,92 @@ namespace BloodedVR::Online {
                 room.most = static_cast<int>(Number(data, "most"));
                 done(Worked(answer), Worked(answer) ? "" : Problem(answer), room);
             });
+    }
+
+
+    bool DiscordLinked() {
+        std::scoped_lock guard(lock);
+        return discordLinked;
+    }
+
+    std::string DiscordLinkCode() {
+        std::scoped_lock guard(lock);
+        if (discordLinkExpires > 0.0 && Runtime::Now() >= discordLinkExpires) {
+            discordLinkCode.clear();
+            discordLinkExpires = 0.0;
+        }
+        return discordLinkCode;
+    }
+
+    int DiscordLinkRemainingSeconds() {
+        std::scoped_lock guard(lock);
+        const double left = discordLinkExpires - Runtime::Now();
+        return left > 0.0 ? static_cast<int>(std::ceil(left)) : 0;
+    }
+
+    std::string DiscordInvite() {
+        std::scoped_lock guard(lock);
+        return discordInviteUrl;
+    }
+
+    void StartDiscordLink() {
+        if (DiscordLinked()) {
+            Runtime::Notify("Discord", "Your account is already connected");
+            return;
+        }
+        Ask({{"t", "discord_link_start"}}, [](const json& answer) {
+            if (!Worked(answer)) {
+                Runtime::Notify("Discord", Problem(answer));
+                return;
+            }
+            const json data = Part(answer, "data");
+            if (Yes(data, "linked")) {
+                {
+                    std::scoped_lock guard(lock);
+                    discordLinked = true;
+                    discordLinkCode.clear();
+                    discordLinkExpires = 0.0;
+                }
+                Runtime::Notify("Discord", "Your account is already connected");
+                return;
+            }
+            const std::string code = Text(data, "code");
+            const std::string invite = Text(data, "invite_url");
+            const int expires = static_cast<int>(Number(data, "expires_in"));
+            if (code.empty() || invite.empty() || expires <= 0) {
+                Runtime::Notify("Discord", "The server returned an invalid link code");
+                return;
+            }
+            {
+                std::scoped_lock guard(lock);
+                discordLinkCode = code;
+                discordInviteUrl = invite;
+                discordLinkExpires = Runtime::Now() + expires;
+            }
+            Runtime::Notify("Discord", "Code " + code + " · join Discord and use /link " + code + " within 5 minutes");
+        });
+    }
+
+    void CancelDiscordLink() {
+        Ask({{"t", "discord_link_cancel"}}, [](const json& answer) {
+            {
+                std::scoped_lock guard(lock);
+                discordLinkCode.clear();
+                discordLinkExpires = 0.0;
+            }
+            Runtime::Notify("Discord", Worked(answer) ? "Link request cancelled" : Problem(answer));
+        });
+    }
+
+    void OpenDiscord() {
+        const std::string invite = DiscordInvite();
+        if (invite.empty()) {
+            Runtime::Notify("Discord", "Request a link code first");
+            return;
+        }
+        BNM::Method<void> open = BNM::Class("UnityEngine", "Application").GetMethod("OpenURL", 1);
+        if (open.IsValid()) open(BNM::CreateMonoString(invite));
+        else Runtime::Notify("Join Discord", invite);
     }
 
     void OwnerPoke(std::uint32_t net, const std::string& room, const std::string& payload, Told done) {

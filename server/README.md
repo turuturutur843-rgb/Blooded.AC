@@ -132,6 +132,16 @@ Do not expose the plain HTTP panel directly to the internet. For a non-Tailscale
 
 Keep the firewall closed for port `8787` from the public internet; only the reverse proxy should reach it. Back up `server/data/` securely.
 
+## Discord account linking
+
+The Docker stack includes a Discord bot sidecar built from the bot package in `server/discord-bot/source.zip`. It shares the persistent `blooded-data` volume with the API service and calls the API through the private loopback interface. The bot token and an internal API secret are stored in `data/discord-bot.json` with mode `600`; neither value is returned to the staff panel or game clients.
+
+Open the staff panel's **Discord** tab, enter the bot token, the Discord server ID, and an invite URL, then enable and save Discord linking. The bot polls the private settings file and starts automatically. Its slash command is `/link CODE`. A code is single-use and expires after five minutes. Link records are stored in the server SQLite database and persist across container rebuilds while the existing Blooded.AC account is retained. Reinstalling the game may create a new local account and therefore require linking that account again.
+
+The player-facing gate is applied to Dev Mode, prefab features, themes, and menu customization pages. Players can still use the rest of the menu without Discord. The game client sends no Discord token or Discord user credentials; the bot redeems the short-lived code with the server over the private container network.
+
+Rebuild the stack with `docker compose up -d --build`. Check the sidecar with `docker compose logs -f blooded-discord`.
+
 ## Blood Bot AI and Fish Audio
 
 Sign in to the staff panel and open **AI & Voice**. Fish Audio and the AI provider are configured there; API keys remain on the server and are stored in the private `data/bot-services.json` file with restrictive permissions. The Docker deployment keeps this file in the persistent `blooded-data` volume.
