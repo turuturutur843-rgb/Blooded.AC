@@ -495,7 +495,7 @@ async def send_show(target: web.WebSocketResponse | None = None) -> None:
             "id": show["id"],
             "room": show.get("room", ""),
             "by": show["by"],
-            "everywhere": bool(show.get("everywhere", False)),
+            "everywhere": bool(show.get("everywhere", not show.get("room"))),
             "placed": bool(show.get("placed", True)),
             "guard": bool(show.get("guard", False)),
             "at": int((time.monotonic() - show["started"]) * 1000),
@@ -506,20 +506,22 @@ async def send_show(target: web.WebSocketResponse | None = None) -> None:
         })
     if target is not None:
         target_state = CONNECTIONS.get(target, {})
-        visible = show and (show.get("everywhere") or target_state.get("room") == show.get("room"))
+        visible = show and (show.get("everywhere", not show.get("room")) or target_state.get("room") == show.get("room"))
         payload = dict(message) if visible else {"t": "show"}
         if visible:
             payload["mine"] = target_state.get("account_id") == show.get("owner_account")
         await send_ws(target, payload)
+        await send_ws(target, {"t": "guard_live", "on": bool(visible and show and show.get("guard"))})
         return
     for ws, state in list(CONNECTIONS.items()):
         if ws.closed or not state.get("hello"):
             continue
-        visible = show and (show.get("everywhere") or state.get("room") == show.get("room"))
+        visible = show and (show.get("everywhere", not show.get("room")) or state.get("room") == show.get("room"))
         payload = dict(message) if visible else {"t": "show"}
         if visible:
             payload["mine"] = state.get("account_id") == show.get("owner_account")
         await send_ws(ws, payload)
+        await send_ws(ws, {"t": "guard_live", "on": bool(visible and show and show.get("guard"))})
 
 
 async def send_blackhole(room: str, state: dict, active: bool | None = None) -> None:
