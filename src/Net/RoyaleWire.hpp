@@ -10,6 +10,7 @@ namespace BloodedVR::RoyaleWire {
     using Told = std::function<void(bool worked, const std::string& problem)>;
 
     std::vector<Royale::News> Drain();
+    void Receive(const std::string& text);
     void Start(bool everywhere, Told done);
     void Stop(Told done);
     void Ready(const std::string& name, bool throne, Told done);
