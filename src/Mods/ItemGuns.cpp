@@ -22,6 +22,8 @@ namespace BloodedVR::ItemGuns {
         Gun deleteGun;
         Gun stealGun;
         Gun launchGun;
+        Gun killGun;
+        Gun flingGun;
 
         std::unordered_map<void*, double> deletePending;
 
@@ -48,6 +50,14 @@ namespace BloodedVR::ItemGuns {
 
         bool LaunchSupported() {
             return Hurt::Supported() || ::Rigidbody::GetClass().IsValid();
+        }
+
+        bool KillSupported() {
+            return Hurt::KillSupported();
+        }
+
+        bool FlingSupported() {
+            return Hurt::PushSupported();
         }
 
         ::Component* NetworkOf(::Component* object) {
@@ -174,6 +184,30 @@ namespace BloodedVR::ItemGuns {
             if (::Rigidbody* body = BodyOf(item)) body->AddForce(force, ::ForceMode::Impulse);
             else item->GetTransform()->SetPosition(item->GetTransform()->GetPosition() + direction * 0.5f);
         }
+
+        void ShootKill(const RaycastHit& hit) {
+            NetPlayer* target = FindPlayer(hit);
+            if (!target) {
+                Runtime::Notify("Kill Gun", "Aim directly at a player");
+                return;
+            }
+            if (Hurt::Ready(target)) Hurt::Kill(target);
+        }
+
+        void ShootFling(const RaycastHit& hit) {
+            NetPlayer* target = FindPlayer(hit);
+            if (!target) target = NearestPlayer(hit.point, kReach);
+            if (!target) {
+                Runtime::Notify("Fling Gun", "Aim at a player");
+                return;
+            }
+            ::Transform* head = target->Part("head");
+            const Vector3 origin = player->Head()->GetPosition();
+            const Vector3 point = head && head->Alive() ? head->GetPosition() : hit.point;
+            Vector3 direction = Vector3::Normalize(point - origin + Vector3(0.0f, 0.65f, 0.0f));
+            if (direction.sqrMagnitude() < 0.001f) direction = Vector3(0.0f, 1.0f, 0.0f);
+            if (Hurt::Ready(target)) Hurt::Push(target, direction * Options::launchForce.Float());
+        }
     }
 
     void Register() {
@@ -193,5 +227,15 @@ namespace BloodedVR::ItemGuns {
                   [] { launchGun.Tick(Options::launchRepeat.Float(), ShootLaunch); }, {},
                   [] { launchGun.Hide(); }, kGunNames)
                 .supported = LaunchSupported;
+        AddToggle(Category::kWeapons, "Kill Gun",
+                  "Aim at another player and pull the trigger to eliminate them",
+                  [] { killGun.Tick(kCooldown, ShootKill); }, {},
+                  [] { killGun.Hide(); }, kGunNames)
+                .supported = KillSupported;
+        AddToggle(Category::kWeapons, "Fling Gun",
+                  "Aim at another player and launch them away using Launch Gun Force",
+                  [] { flingGun.Tick(kCooldown, ShootFling); }, {},
+                  [] { flingGun.Hide(); }, kGunNames)
+                .supported = FlingSupported;
     }
 }
