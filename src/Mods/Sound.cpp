@@ -104,6 +104,8 @@ namespace BloodedVR {
             Samples samples;
             double position = 0.0;
             float gain = 1.0f;
+            double sampleRate = Pack::kClipRate;
+            bool streaming = false;
         };
 
         enum Path { WebRtc, Photon };
@@ -120,6 +122,7 @@ namespace BloodedVR {
 
         std::mutex lock;
         std::vector<Voice> voices;
+        Samples talkTrack;
         Board board;
         int request = 0;
         std::string preparedName;
@@ -187,14 +190,14 @@ namespace BloodedVR {
             for (std::int32_t frame = 0; frame < frames; ++frame) {
                 float value = 0.0f;
                 for (Voice& voice : voices) {
-                    value += Next(voice.samples, voice.position, Pack::kClipRate / rate, 0.0) * voice.gain;
+                    value += Next(voice.samples, voice.position, voice.sampleRate / rate, 0.0) * voice.gain;
                 }
                 if (board.samples) value += Next(board.samples, board.heard, kBoardRate / rate, board.dance) * boardGain;
                 value = std::clamp(value, -1.0f, 1.0f);
                 for (int channel = 0; channel < channels; ++channel) *out++ = value;
             }
             const bool engine = EngineVoice::Play(outputSamples, frames, channels, static_cast<int>(rate), Runtime::Now());
-            std::erase_if(voices, [](const Voice& voice) { return voice.position >= static_cast<double>(voice.samples->Size()); });
+            std::erase_if(voices, [](const Voice& voice) { return voice.position >= static_cast<double>(voice.samples->Size()) && (!voice.streaming || voice.samples->Done()); });
             const bool playing = !voices.empty() || (board.samples && (board.dance > 0.0 || !board.samples->Done() || board.heard < static_cast<double>(board.samples->Size())));
             const double now = Runtime::Now();
             if (playing || engine) lastSound = now;
@@ -566,6 +569,36 @@ namespace BloodedVR {
         void Pressed() {
             constexpr const char* clips[] = {"tick", "pop", "click", "bubble", "blip", "thud", "key", "drop", ""};
             PlayClip(clips[Options::pressSound.Int()]);
+        }
+
+        void TalkStart() {
+            Samples samples = std::make_shared<Track>();
+            {
+                std::scoped_lock guard(lock);
+                if (talkTrack) talkTrack->Finish();
+                talkTrack = samples;
+                voices.push_back({samples, 0.0, 1.0f, 16000.0, true});
+            }
+            EnsureOutput();
+        }
+
+        void TalkAudio(const std::int16_t* data, int count) {
+            if (!data || count <= 0) return;
+            Samples samples;
+            {
+                std::scoped_lock guard(lock);
+                samples = talkTrack;
+            }
+            if (!samples || samples->Done()) return;
+            for (int i = 0; i < count; ++i) {
+                if (!samples->Push(data[i])) break;
+            }
+        }
+
+        void TalkStop() {
+            std::scoped_lock guard(lock);
+            if (talkTrack) talkTrack->Finish();
+            talkTrack.reset();
         }
 
         void InstallHooks() {
